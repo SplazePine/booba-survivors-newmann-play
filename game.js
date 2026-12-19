@@ -1,11 +1,12 @@
-// Booba Survivors - Section 1: World & Feel + Section 2: Combat & Juice + Section 3: Loop & Progression (PROPOSED, not DONE; only Splaze sets DONE).
+// Booba Survivors - Sections 1-3 + Section 4 (incremental) on Newmann Engine Front Door v1.3 + Bot Sight (PROPOSED, not DONE; only Splaze sets DONE).
 // ONE import line brings in the whole engine through the front door ./vendor/newmann.js.
 import {
   createEngine, clamp, lerp, dist, norm,
-  clearFrame, drawTiledFloor, drawSprite, drawDecal, drawBar, drawRect, drawArcStroke, drawScreenFlash, withTransform, nameTag, sortByY,
+  clearFrame, drawTiledFloor, drawSprite, drawDecal, drawBar, drawRect, drawArcStroke, drawStrokeRect, drawEllipseStroke, drawScreenFlash, withTransform, nameTag, sortByY,
   breatheScale, drawPopups,
   stepBehaviors, hopBob, chase, orbit, flashDecay, despawnAfter,
-  hitJuice, stepHitJuice, waveSpawner, magneticPickup,
+  hitJuice, stepHitJuice, hitTarget, waveSpawner, magneticPickup,
+  createSceneManager, createScene, createSave,
   loadAssets, hashHex,
 } from "./vendor/newmann.js";
 
@@ -74,7 +75,12 @@ const E = createEngine({
   },
   camera: { mode: "free", x: WORLD_W / 2, y: WORLD_H / 2, bounds: { x: 0, y: 0, w: WORLD_W, h: WORLD_H }, free: { followEase: 0.0008 } },
   lighting: { seed: SEED + 7 },
+  // Bot Sight (Debug Tools v1.2) is auto-wired by Front Door v1.3 to the loop, input, camera and telemetry.
+  debug: { visible: params.get("cam") === "1", compact: false, edgeArrows: true, color: "#3ff0ff" },
+  save: { name: "booba-survivors" },
 });
+const DBG = E.debug;
+const SAVE = E.save;
 const { ctx, input, camera: cam, fx, loop, lighting, canvas, toasts } = E;
 
 const ART = {
@@ -103,39 +109,32 @@ const ART = {
 let IMG = {};
 let audioUnlocked = false;
 
-// ---------- pointer / touch (mouse-hold walks toward cursor, touch drag = floating joystick, UI card clicks) ----------
-const pointer = { x: VIEW_W / 2, y: VIEW_H / 2, inside: false, touchId: null, tx0: 0, ty0: 0, tx: 0, ty: 0, touch: false, downMode: null, clicked: null };
-const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"]);
-function toCanvas(e) {
-  const r = canvas.getBoundingClientRect();
-  const sx = r.width > 0 ? canvas.width / r.width : 1, sy = r.height > 0 ? canvas.height / r.height : 1;
-  return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy };
-}
-function clearPointer() { pointer.touch = false; pointer.touchId = null; pointer.downMode = null; }
-if (typeof window !== "undefined" && canvas) {
-  window.addEventListener("keydown", (e) => { if (MOVE_KEYS.has(e.code) && e.preventDefault) e.preventDefault(); });
-  canvas.addEventListener("pointermove", (e) => {
-    const p = toCanvas(e);
-    if (e.pointerType === "touch" || e.pointerType === "pen") { if (pointer.touchId === e.pointerId) { pointer.tx = p.x; pointer.ty = p.y; } }
-    else { pointer.x = p.x; pointer.y = p.y; pointer.inside = true; }
-  });
-  canvas.addEventListener("pointerdown", (e) => {
-    const p = toCanvas(e);
+// ---------- pointer / touch via Input System v1.1 (pointer() + joy()); no hand-written canvas pointer listeners ----------
+// mouse-hold walks toward cursor, touch drag = floating joystick (input.joy()), click/tap picks cards and restarts.
+const pointer = { x: VIEW_W / 2, y: VIEW_H / 2, inside: false, tx0: 0, ty0: 0, tx: 0, ty: 0, touch: false, downMode: null, clicked: null };
+function clearPointer() { pointer.touch = false; pointer.downMode = null; }
+let ptrWasTouch = false;
+function syncPointer() {
+  const p = input.pointer();
+  const j = input.joy();
+  if (p.active) { pointer.x = p.x; pointer.y = p.y; pointer.inside = true; }
+  if (p.justDown) {
     pointer.downMode = state ? state.mode : null;
-    if (e.pointerType === "touch" || e.pointerType === "pen") { pointer.touchId = e.pointerId; pointer.touch = true; pointer.tx0 = p.x; pointer.ty0 = p.y; pointer.tx = p.x; pointer.ty = p.y; }
-    else { pointer.x = p.x; pointer.y = p.y; pointer.inside = true; }
-  });
-  const up = (e) => {
-    const p = toCanvas(e);
-    if (state && pointer.downMode === state.mode && state.mode !== "play") pointer.clicked = { x: p.x, y: p.y, mode: state.mode };
+    ptrWasTouch = false;
+  }
+  if (j.on) {
+    if (!pointer.touch) { pointer.touch = true; pointer.tx0 = j.ox; pointer.ty0 = j.oy; }
+    pointer.tx = j.x; pointer.ty = j.y;
+    ptrWasTouch = true;
+  }
+  if (p.justUp) {
+    if (state && pointer.downMode === state.mode && state.mode !== "play" && !ptrWasTouch) pointer.clicked = { x: p.x, y: p.y, mode: state.mode };
     pointer.downMode = null;
-    if (pointer.touchId === e.pointerId) clearPointer();
-  };
-  canvas.addEventListener("pointerup", up);
-  canvas.addEventListener("pointercancel", clearPointer);
-  canvas.addEventListener("pointerleave", () => { pointer.inside = false; });
-  canvas.addEventListener("contextmenu", (e) => { if (e.preventDefault) e.preventDefault(); });
-  window.addEventListener("blur", clearPointer);
+    clearPointer();
+  }
+  if (!j.on && !p.down) pointer.touch = false;
+}
+if (typeof window !== "undefined") {
   const unlockAudio = () => {
     if (!E.audio || audioUnlocked) return;
     audioUnlocked = true;
@@ -146,7 +145,6 @@ if (typeof window !== "undefined" && canvas) {
   };
   window.addEventListener("keydown", unlockAudio);
   window.addEventListener("pointerdown", unlockAudio);
-  if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden) clearPointer(); });
 }
 
 // ---------- world layout (seeded) ----------
@@ -285,12 +283,14 @@ function rebuildSigils() {
   }
 }
 
+let nextEntityId = 1;
 function makeEnemy(type, x, y) {
   const T = ENEMY_TYPES[type] || ENEMY_TYPES.imp;
   const R = ROUND_CFG[state.round] || ROUND_CFG[3];
   const hp = Math.max(1, Math.round(T.hp * R.hpMult));
   const spd = T.speed * R.spdMult;
   const e = {
+    id: "e" + (nextEntityId++),
     kind: "enemy", type, sprite: type, isBoss: false, isFinal: false, name: type,
     x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp, maxHp: hp, flash: 0, bobOffset: 0,
     r: T.r, w: T.w, h: T.h, dmg: T.dmg, xp: T.xp + R.xpBonus, speed: spd, facing: 1, dead: false, hurtT: 0, sigilCd: new Map(), phase: E.rng() * 6.28,
@@ -309,6 +309,7 @@ function spawnBoss(spec) {
   const by = clamp(h.y + Math.sin(a) * 240, EDGE_TOP + 40, WORLD_H - BORDER - 60);
   const hp = Math.max(10, Math.round(spec.hp * BOSS_HP_SCALE));
   const b = {
+    id: "b" + (nextEntityId++),
     kind: "enemy", type: spec.id, sprite: spec.sprite, isBoss: true, isFinal: !!spec.isFinal, name: spec.name,
     x: bx, y: by, vx: 0, vy: 0, kx: 0, ky: 0, hp, maxHp: hp, flash: 0, bobOffset: 0,
     r: spec.r, w: spec.w, h: spec.h, dmg: spec.dmg, xp: spec.xp, speed: spec.speed, facing: 1, dead: false, hurtT: 99, sigilCd: new Map(), phase: 0,
@@ -344,6 +345,40 @@ function dropHeal(x, y) {
   state.heals.push({ x, y, vx: 0, vy: 0, heal: 25, bob: E.rng() * 6.28 });
 }
 
+// ---------- Scene Manager v1 owns the mode flow (play / levelup=pause / victory|defeat=over); ready for Title + Esc screens ----------
+const scenes = createSceneManager({
+  transition: 0, lock: 0,
+  onLevel: () => { if (typeof world.step === "function") world.step(); },
+});
+// Scene System v1: the run's entity-component world record (hero + run entities mirrored for inspection).
+const world = createScene("tick 1/60\nseed 42\norder input");
+function syncScene(mode) {
+  const m = scenes.mode();
+  if (mode === "play") {
+    if (m === "title") scenes.play("arena");
+    else if (m === "pause") scenes.resume();
+    else if (m === "over") scenes.restart();
+  } else if (mode === "levelup") {
+    if (m === "play") scenes.pause();
+  } else if (mode === "victory" || mode === "defeat") {
+    if (m === "play" || m === "pause") scenes.gameOver();
+  }
+  scenes.step(0);
+}
+function setMode(mode) { state.mode = mode; syncScene(mode); }
+
+// ---------- Save System v1: best run stats (never read back into the simulation) ----------
+function recordBest() {
+  if (!SAVE) return;
+  const prev = SAVE.read("best") || { kills: 0, round: 0, level: 0, runs: 0 };
+  SAVE.write("best", {
+    kills: Math.max(prev.kills || 0, state.kills),
+    round: Math.max(prev.round || 0, state.round),
+    level: Math.max(prev.level || 0, state.level),
+    runs: (prev.runs || 0) + 1,
+  });
+}
+
 function setupCombat() {
   E.hits.clear();
   if (E.impact) E.impact.reset();
@@ -353,7 +388,7 @@ function setupCombat() {
   boxSprite(h, 40, 60, true);
   E.hits.add(h, { group: "hero" });
   if (E.impact) E.impact.add(h, { mass: "hero", dynamic: false });
-  state.mode = "play";
+  setMode("play");
   state.uiGuard = 0;
   state.round = 1;
   state.roundT = 0;
@@ -403,7 +438,7 @@ function rollCards() {
 
 function openLevelUp() {
   state.pendingLevels -= 1;
-  state.mode = "levelup";
+  setMode("levelup");
   state.uiGuard = 0.35;
   state.cards = rollCards();
   ev("levelup", { level: state.level, cards: state.cards.map((c) => c.id).join("/") });
@@ -423,7 +458,7 @@ function applyUpgrade(u) {
   ev("upgrade", { id: u.id, lv: state.upgrades[u.id] });
   state.cards = [];
   if (state.pendingLevels > 0) openLevelUp();
-  else state.mode = "play";
+  else setMode("play");
 }
 
 function nearestEnemies(x, y, maxD, count) {
@@ -444,7 +479,8 @@ function onBossDefeated(boss) {
   fx.burst("goldburst", { x: boss.x, y: boss.y - boss.h * 0.5 });
   fx.shake(0.65);
   if (boss.isFinal) {
-    state.mode = "victory";
+    setMode("victory");
+    recordBest();
     state.uiGuard = 0.8;
     clearPointer();
     pointer.clicked = null;
@@ -481,6 +517,13 @@ function onBossDefeated(boss) {
   }
 }
 
+// Decay knockback on the kx/ky channel through Gameplay Presets v1.1 stepHitJuice (which decays vx/vy).
+function decayKnock(o, dt) {
+  const px = { vx: o.kx, vy: o.ky, _knockDecay: o._knockDecay || 9 };
+  stepHitJuice(E, dt, { targets: [px] });
+  o.kx = px.vx; o.ky = px.vy;
+}
+
 function damageEnemy(e, dmg, fromX, fromY, opts) {
   if (e.dead) return;
   const o = opts || {};
@@ -491,7 +534,8 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
   if (!killed) ev("hit", { type: e.type, dmg: Math.round(dmg) });
   const cy = e.y - e.h * 0.5;
   const kb = e.isBoss ? (o.knock || 120) * 0.2 : (o.knock || 160);
-  hitJuice(E, {
+  // Gameplay Presets v1.1 unified hit response: hitJuice drives weight-impact and the target flash.
+  const hj = hitJuice(E, {
     x: e.x, y: cy, from: { x: fromX, y: fromY },
     intensity: killed ? (e.isBoss ? 1.5 : 1.25) : 0.8,
     hitstop: killed ? (e.isBoss ? 0.12 : 0.06) : 0.02,
@@ -504,12 +548,14 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
     volume: killed ? 0.9 : 0.55,
     popup: String(Math.round(dmg)),
     popups: state.popups,
+    targetFlash: 0.14,
+    knockback: kb,
+    knockDecay: 9,
   });
   e.flash = 1;
+  // hitJuice put the knockback on vx/vy; move it onto the separate kx/ky channel (chase owns vx/vy)
   e.kx += e.vx; e.ky += e.vy; e.vx = 0; e.vy = 0;
-  if (E.impact && o.attacker) {
-    try { E.impact.hit(o.attacker, e, { dt: 1 / 60 }); } catch (err) { /* impact optional */ }
-  }
+  void hj;
   if (killed) {
     e.dead = true;
     state.kills += 1;
@@ -531,14 +577,22 @@ function hurtHero(e) {
   state.heroHitFlash = 1;
   const n = norm(h.x - e.x, h.y - e.y);
   const shove = e.isBoss ? 520 : 380;
-  h.kx = (n.len > 0.01 ? n.x : 1) * shove;
-  h.ky = (n.len > 0.01 ? n.y : 0) * shove;
-  fx.shake(e.isBoss ? 0.6 : 0.45);
-  if (E.audio) E.audio.play("hurt", { vol: 0.9 });
+  // symmetric hit response through hitTarget (Gameplay Presets v1.1); knock stays on hero kx/ky channel
+  const hvx = h.vx, hvy = h.vy;
+  hitTarget(E, h, {
+    x: h.x, y: h.y - 30, from: { x: e.x, y: e.y }, attacker: e,
+    intensity: e.isBoss ? 1.2 : 1, hitstop: 0, shake: e.isBoss ? 0.6 : 0.45, flash: false,
+    particles: false, knockback: shove, targetFlash: 0.14, sound: "hurt", volume: 0.9,
+  });
+  h.kx = h.vx - hvx; h.ky = h.vy - hvy;
+  h.vx = hvx; h.vy = hvy;
+  h._knockDecay = 8;
+  if (!(h.kx || h.ky)) { h.kx = (n.len > 0.01 ? n.x : 1) * shove; h.ky = (n.len > 0.01 ? n.y : 0) * shove; }
   state.popups.push({ x: h.x, y: h.y - HERO_H - 6, text: "-" + String(e.dmg), t: 0, color: "#ff5060" });
   ev("hero-hit", { by: e.type, dmg: e.dmg, hp: h.hp });
   if (h.hp <= 0) {
-    state.mode = "defeat";
+    setMode("defeat");
+    recordBest();
     ev("defeat", { kills: state.kills });
     state.uiGuard = 0.8;
     clearPointer();
@@ -583,8 +637,7 @@ function stepCombat(dt) {
   stepBehaviors(state.enemies, dt, { player: { x: h.x, y: h.y } });
   for (const e of state.enemies) {
     e.x += e.kx * dt; e.y += e.ky * dt;
-    const decay = Math.exp(-9 * dt);
-    e.kx *= decay; e.ky *= decay;
+    decayKnock(e, dt);
     e.x = clamp(e.x, BORDER + 10, WORLD_W - BORDER - 10);
     e.y = clamp(e.y, BORDER + 10, WORLD_H - BORDER - 10);
     if (e.hurtT > 0 && !e.isBoss) e.hurtT -= dt;
@@ -730,7 +783,7 @@ function stepCombat(dt) {
   if (state.heroHitFlash > 0) state.heroHitFlash = Math.max(0, state.heroHitFlash - dt * 3.2);
   h.x = clamp(h.x + h.kx * dt, BORDER + EDGE_PAD, WORLD_W - BORDER - EDGE_PAD);
   h.y = clamp(h.y + h.ky * dt, EDGE_TOP, WORLD_H - BORDER - EDGE_PAD);
-  h.kx *= Math.exp(-8 * dt); h.ky *= Math.exp(-8 * dt);
+  decayKnock(h, dt);
 
   for (const p of state.popups) p.t += dt;
   for (let i = state.popups.length - 1; i >= 0; i--) if (state.popups[i].t > 0.9) state.popups.splice(i, 1);
@@ -932,6 +985,13 @@ const GOLD = "#e8c36a", GOLD_DIM = "#8a6a2e", CRIMSON = "#b3122e", INK = "#12060
 function label(text, x, y, size, color) {
   nameTag(ctx, x, y, text, color, { font: "bold " + size + "px Georgia, 'Times New Roman', serif", stroke: INK, lineWidth: Math.max(3, size * 0.28) });
 }
+// Sprite System v2.7 nameTag align
+function labelLeft(text, x, y, size, color) {
+  nameTag(ctx, x, y, text, color, { font: "bold " + size + "px Georgia, 'Times New Roman', serif", stroke: INK, lineWidth: Math.max(3, size * 0.28), align: "left" });
+}
+function labelRight(text, x, y, size, color) {
+  nameTag(ctx, x, y, text, color, { font: "bold " + size + "px Georgia, 'Times New Roman', serif", stroke: INK, lineWidth: Math.max(3, size * 0.28), align: "right" });
+}
 
 function drawBorder(vx, vy) {
   const B = BORDER;
@@ -1008,10 +1068,10 @@ function drawHud() {
   drawRect(ctx, 0, 33, VIEW_W, 1.5, GOLD_DIM);
   drawRect(ctx, 10, 12, 62, 20, "#240a14", 0.9);
   drawRect(ctx, 10, 12, 62, 1.5, GOLD);
-  label("LV " + state.level, 41, 27, 14, "#f4e6c6");
+  labelLeft("LV " + state.level, 18, 27, 14, "#f4e6c6");
   const roundLabel = state.boss ? (state.boss.isFinal ? "FINAL BOSS" : "ROUND " + state.round + " · BOSS") : ("ROUND " + state.round + " · " + fmtTime(Math.max(0, ROUND_DUR - state.roundT)));
   label(roundLabel, VIEW_W / 2, 27, 15, "#f7ebd0");
-  label("KILLS " + state.kills, VIEW_W - 60, 27, 14, GOLD);
+  labelRight("KILLS " + state.kills, VIEW_W - 14, 27, 14, GOLD);
 
   // Boss HP bar under HUD
   if (state.boss && !state.boss.dead) {
@@ -1050,10 +1110,7 @@ function drawLevelUpOverlay() {
     const lv = state.upgrades[u.id] || 0;
     const hover = pointer.inside && pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h;
     drawRect(ctx, r.x, r.y, r.w, r.h, hover ? "#2b0d19" : "#1a0710", 0.96);
-    drawRect(ctx, r.x, r.y, r.w, 3, hover ? "#fff0b8" : GOLD);
-    drawRect(ctx, r.x, r.y + r.h - 3, r.w, 3, GOLD_DIM);
-    drawRect(ctx, r.x, r.y, 3, r.h, GOLD_DIM);
-    drawRect(ctx, r.x + r.w - 3, r.y, 3, r.h, GOLD_DIM);
+    drawStrokeRect(ctx, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, { color: hover ? "#fff0b8" : GOLD, width: 3 });
     // key badge
     drawRect(ctx, r.x + 10, r.y + 10, 28, 24, "#360d1c");
     drawRect(ctx, r.x + 10, r.y + 10, 28, 1.5, GOLD);
@@ -1073,8 +1130,7 @@ function drawEndOverlay() {
   drawRect(ctx, 0, 0, VIEW_W, VIEW_H, win ? "rgba(18,8,6,0.78)" : "rgba(16,2,6,0.82)");
   const pw = 460, ph = 250, px = (VIEW_W - pw) / 2, py = 110;
   drawRect(ctx, px, py, pw, ph, "#18060e", 0.96);
-  drawRect(ctx, px, py, pw, 3, win ? "#ffe08a" : CRIMSON);
-  drawRect(ctx, px, py + ph - 3, pw, 3, GOLD_DIM);
+  drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: win ? "#ffe08a" : CRIMSON, width: 3 });
   label(win ? "VICTORY" : "DEFEATED", VIEW_W / 2, py + 48, 30, win ? "#ffe394" : "#ff4d62");
   label(win ? "THE ABYSSAL OVERLORD HAS FALLEN" : "THE CRIMSON BLADE FELL IN BATTLE", VIEW_W / 2, py + 76, 13, "#e6d2b8");
   label("LEVEL " + state.level + "  ·  ROUND " + state.round + "  ·  TIME " + fmtTime(state.t), VIEW_W / 2, py + 124, 15, "#f7ebd0");
@@ -1103,48 +1159,47 @@ function render() {
     fx.draw(ctx, { width: VIEW_W, height: VIEW_H });
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
     lighting.draw();
-    if (OBS.on) drawObserverWorld();
+    if (camOn()) drawObserverWorld();
   });
   if (state.heroHitFlash > 0) drawScreenFlash(ctx, VIEW_W, VIEW_H, state.heroHitFlash, { alpha: 0.4 });
   drawHud();
-  if (OBS.on) drawObserverHud();
   if (state.mode === "levelup") drawLevelUpOverlay();
   else if (state.mode === "victory" || state.mode === "defeat") drawEndOverlay();
+  // Bot Sight overlay LAST so it stays on top of level-up / victory / defeat modals
+  if (DBG && camOn()) { updateBotSight(); DBG.drawOverlay(ctx, VIEW_W, VIEW_H, { viewX: viewX(), viewY: viewY(), edgeArrows: true }); }
 }
 
 
-// ======================= Section 4 (incremental): Observer / Debug Camera (?cam=1) =======================
-// Block 15 Debug Tools v1 (createDebug) is in the book but NOT exported by Front Door v1, and its draw() paints with raw
-// canvas calls, so the observer camera is drawn only with Sprite System v2.6 helpers re-exported by ./vendor/newmann.js.
-// Read-only: it never consumes E.rng, never writes gameplay state, and its own state lives outside "state".
-const OBS = { on: params.get("cam") === "1", events: [], seq: 0, fps: 0 };
+// ======================= Section 4 (incremental): Bot Sight observer camera (?cam=1) on Debug Tools v1.2 =======================
+// Front Door v1.3 exports createDebug and auto-wires E.debug (DBG) to the loop (pause/step), input, camera and telemetry.
+// E.debug draws the always-on-top telemetry panel, tracked entities with persistent IDs, onScreen flags and off-screen edge arrows.
+// The game adds only its own world rings (cleave / sigil / magnet / spawn band / viewport / camera reticle), drawn with
+// Sprite System v2.7 helpers. Read-only: never consumes E.rng, never writes gameplay state.
+const OBS = { events: [], seq: 0 };
 const OBS_EVENT_CAP = 64;
 const OBS_NAMES = ["kill", "hit", "hero-hit", "pickup", "heal", "levelup", "upgrade", "boss-spawn", "boss-defeat", "victory", "defeat", "round", "restart"];
 for (const n of OBS_NAMES) {
   E.events.on(n, (info) => {
     OBS.events.push({ seq: ++OBS.seq, tick: state ? state.tick : 0, t: state ? Math.round(state.t * 100) / 100 : 0, name: n, info: info || null });
     if (OBS.events.length > OBS_EVENT_CAP) OBS.events.shift();
+    if (DBG) { DBG.log(n + " @" + (state ? state.tick : 0), info || undefined); DBG.incMetric("ev." + n, 1); }
   });
 }
 function ev(name, info) { E.events.emit(name, info); }
+const camOn = () => !!(DBG && DBG.visible());
 
 if (typeof window !== "undefined") {
   window.addEventListener("keydown", (e) => {
-    if ((e.code === "Backquote" || e.code === "F3") && !e.repeat) { OBS.on = !OBS.on; if (e.preventDefault) e.preventDefault(); }
+    if (!DBG || e.repeat) return;
+    if (e.code === "Backquote" || e.code === "F3") { DBG.toggle(); if (e.preventDefault) e.preventDefault(); }
+    else if (e.code === "KeyC" && DBG.visible()) DBG.toggleCompact();
+    else if (e.code === "KeyP" && DBG.visible()) { if (DBG.isPaused()) DBG.resume(); else DBG.pause(); }
+    else if (e.code === "Period" && DBG.visible()) DBG.step(e.shiftKey ? 10 : 1);
   });
 }
 
 function obsRing(x, y, r, color, width, alpha) {
   drawArcStroke(ctx, x, y, Math.max(1, r), 0, Math.PI * 2, { color, width: width || 1.5, alpha: alpha === undefined ? 0.9 : alpha });
-}
-function obsBox(o, color) {
-  if (!o || typeof o.bounds !== "function") return;
-  const b = o.bounds();
-  if (!b) return;
-  drawRect(ctx, b.x, b.y, b.w, 1.5, color, 0.85);
-  drawRect(ctx, b.x, b.y + b.h - 1.5, b.w, 1.5, color, 0.85);
-  drawRect(ctx, b.x, b.y, 1.5, b.h, color, 0.85);
-  drawRect(ctx, b.x + b.w - 1.5, b.y, 1.5, b.h, color, 0.85);
 }
 function obsCross(x, y, s, color) {
   drawRect(ctx, x - s, y - 0.75, s * 2, 1.5, color, 0.95);
@@ -1154,19 +1209,37 @@ function obsText(text, x, y, color) {
   nameTag(ctx, x, y, text, color || "#e8f6ff", { font: "bold 11px monospace", stroke: "#05080c", lineWidth: 3 });
 }
 
+// Feed Bot Sight: tracked entities (hero, enemies, bosses, bolts, gems, chalices) + metrics. Runs only while the overlay is on.
+function updateBotSight() {
+  if (!DBG || !camOn()) return;
+  const h = state.hero;
+  DBG.clearTracked();
+  DBG.track("hero", { x: h.x, y: h.y - 30, w: 40, h: 60, label: "hero", hp: h.hp, maxHp: h.maxHp, kind: "hero", color: "#3ff0ff" });
+  for (const e of state.enemies) {
+    if (e.dead) continue;
+    DBG.track(e.id, { x: e.x, y: e.y - e.h * 0.45, w: e.w * 0.72, h: e.h * 0.8, label: e.isBoss ? e.name : e.type, hp: e.hp, maxHp: e.maxHp, kind: e.isBoss ? "boss" : "enemy", color: e.isBoss ? "#ff3cff" : "#ffb13c" });
+  }
+  state.bolts.forEach((b, i) => DBG.track("bolt" + i, { x: b.x, y: b.y, w: 26, h: 16, label: "bolt", kind: "bolt", color: "#ffe08a" }));
+  state.gems.forEach((g, i) => DBG.track("gem" + i, { x: g.x, y: g.y, w: 18, h: 18, label: "gem", kind: "gem", color: "#5dff7a" }));
+  state.heals.forEach((hl, i) => DBG.track("heal" + i, { x: hl.x, y: hl.y, w: 22, h: 22, label: "heal", kind: "heal", color: "#ff8fd0" }));
+  DBG.metric("mode", state.mode);
+  DBG.metric("scene", scenes.mode());
+  DBG.metric("round", state.round);
+  DBG.metric("level", state.level);
+  DBG.metric("kills", state.kills);
+  DBG.metric("enemies", state.enemies.length);
+  DBG.metric("gems", state.gems.length);
+  DBG.metric("hp", Math.ceil(h.hp));
+  DBG.metric("seed", SEED);
+}
+
 function drawObserverWorld() {
   const h = state.hero;
   const vx = viewX(), vy = viewY();
   // spawn perimeter: waveSpawner places enemies just outside the view (margin 60)
-  drawRect(ctx, vx - 60, vy - 60, VIEW_W + 120, 1.5, "#ff9a3c", 0.55);
-  drawRect(ctx, vx - 60, vy + VIEW_H + 58.5, VIEW_W + 120, 1.5, "#ff9a3c", 0.55);
-  drawRect(ctx, vx - 60, vy - 60, 1.5, VIEW_H + 120, "#ff9a3c", 0.55);
-  drawRect(ctx, vx + VIEW_W + 58.5, vy - 60, 1.5, VIEW_H + 120, "#ff9a3c", 0.55);
+  drawStrokeRect(ctx, vx - 60, vy - 60, VIEW_W + 120, VIEW_H + 120, { color: "#ff9a3c", width: 1.5, alpha: 0.55 });
   // active viewport bounds (drawn just inside the view so they are visible on screen)
-  drawRect(ctx, vx + 1, vy + 1, VIEW_W - 2, 2, "#7fd4ff", 0.8);
-  drawRect(ctx, vx + 1, vy + VIEW_H - 3, VIEW_W - 2, 2, "#7fd4ff", 0.8);
-  drawRect(ctx, vx + 1, vy + 1, 2, VIEW_H - 2, "#7fd4ff", 0.8);
-  drawRect(ctx, vx + VIEW_W - 3, vy + 1, 2, VIEW_H - 2, "#7fd4ff", 0.8);
+  drawStrokeRect(ctx, vx + 1, vy + 1, VIEW_W - 2, VIEW_H - 2, { color: "#7fd4ff", width: 2, alpha: 0.8 });
   // the spawn band (margin 60 outside the view) sits off-screen, so mark it with inward arrows at each edge midpoint
   const ax = vx + VIEW_W / 2, ay = vy + VIEW_H / 2;
   for (const [x, y, horiz] of [[ax, vy + 8, true], [ax, vy + VIEW_H - 8, true], [vx + 8, ay, false], [vx + VIEW_W - 8, ay, false]]) {
@@ -1180,20 +1253,8 @@ function drawObserverWorld() {
   obsRing(h.x, h.y - 40, CL.reach, "#ff4d6d", 1.5, 0.55);
   obsRing(h.x, h.y - 34, SG.radius, "#ff7ad9", 1.2, 0.5);
   obsRing(h.x, h.y - 26, state.vacuumT > 0 ? 240 : magnetRadius(), "#6dff8f", 1.5, 0.6);
-
-  // hitboxes
-  obsBox(h, "#3ff0ff");
-  obsRing(h.x, h.y - 30, 30, "#3ff0ff", 1.5, 0.9);
-  for (const e of state.enemies) {
-    if (e.dead) continue;
-    obsBox(e, e.isBoss ? "#ff3cff" : "#ffb13c");
-    obsRing(e.x, e.y - e.h * 0.45, e.r, e.isBoss ? "#ff3cff" : "#ff5a4a", e.isBoss ? 2.5 : 1.5, 0.9);
-    if (e.isBoss) obsText(e.name + " " + Math.ceil(e.hp) + "/" + e.maxHp, e.x, e.y - e.h - 14, "#ffb0ff");
-  }
-  for (const b of state.bolts) { obsBox(b, "#ffe08a"); obsRing(b.x, b.y, 12, "#ffe08a", 1.5, 0.9); }
-  for (const sl of state.slashes) obsBox(sl, "#ffd27a");
-  for (const g of state.gems) obsRing(g.x, g.y, 11, "#5dff7a", 1.5, 0.95);
-  for (const hl of state.heals) obsRing(hl.x, hl.y, 14, "#ff8fd0", 1.5, 0.95);
+  // flat elliptical ground ring under the hero (Sprite System v2.7 drawEllipseStroke)
+  drawEllipseStroke(ctx, h.x, h.y + 2, 40, 15, { color: "#3ff0ff", width: 1.5, alpha: 0.7 });
 
   // camera reticle: hero centre, look-ahead target, camera centre
   obsCross(h.x, h.y - 34, 10, "#3ff0ff");
@@ -1201,45 +1262,11 @@ function drawObserverWorld() {
   obsRing(cam.x, cam.y, 6, "#ffffff", 1.5, 0.8);
 }
 
-function drawObserverHud() {
-  const h = state.hero;
-  const st = loop.stats || {};
-  const x0 = 8, y0 = 40, w = 318, lh = 14;
-  const recent = OBS.events.slice(-4);
-  const lines = 11 + Math.max(1, recent.length);
-  drawRect(ctx, x0, y0, w, lines * lh + 10, "#04080d", 0.78);
-  drawRect(ctx, x0, y0, w, 1.5, "#3ff0ff", 0.9);
-  const put = (i, text, color) => {
-    // left-aligned monospace via nameTag centred on an estimated glyph width (nameTag is centred only)
-    const tw = text.length * 6.6;
-    nameTag(ctx, x0 + 8 + tw / 2, y0 + 16 + i * lh, text, color || "#dff3ff", { font: "bold 11px monospace", stroke: "#020406", lineWidth: 2.5 });
-  };
-  const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
-  put(0, "OBSERVER CAM  (~ / F3 to toggle)", "#3ff0ff");
-  put(1, "fps " + f1(st.fps || 0) + "  frame " + f1(st.lastFrameMs || 0) + "ms  tick " + state.tick + "  seed " + SEED);
-  put(2, "mode " + state.mode + "  round " + state.round + "  rt " + f1(state.roundT) + "/" + ROUND_DUR + "s  t " + f1(state.t) + "s" + (FAST ? "  FAST" : ""));
-  put(3, "enemies " + state.enemies.length + "/" + ENEMY_CAP + "  gems " + state.gems.length + "  heals " + state.heals.length + "  bolts " + state.bolts.length);
-  put(4, "hero " + Math.round(h.x) + "," + Math.round(h.y) + "  vel " + Math.round(h.vx) + "," + Math.round(h.vy) + "  hp " + Math.ceil(h.hp) + "/" + h.maxHp);
-  put(5, "cam " + Math.round(cam.x) + "," + Math.round(cam.y) + "  look " + Math.round(state.lookX) + "," + Math.round(state.lookY));
-  const u = state.upgrades;
-  put(6, "lv " + state.level + " xp " + state.xp + "/" + state.xpNext + "  cleave " + u.cleave + " sigil " + u.sigil + " bolt " + u.bolt);
-  put(7, "haste " + u.haste + " heart " + u.heart + " magnet " + u.magnet + "  kills " + state.kills + "  dmg " + Math.round(state.damageDealt));
-  put(8, "boss " + (state.boss ? state.boss.name + " " + Math.ceil(state.boss.hp) + "/" + state.boss.maxHp : "-"));
-  put(9, "legend: hero cyan | enemy amber | boss magenta", "#bcd4e6");
-  put(10, "events (last " + Math.max(1, recent.length) + "):", "#ffe6a0");
-  if (!recent.length) put(11, "  (none yet)", "#9fb3c4");
-  recent.forEach((e, i) => put(11 + i, "  #" + e.tick + " " + e.name + " " + obsInfo(e.info), "#ffe6a0"));
-}
-function obsInfo(info) {
-  if (!info || typeof info !== "object") return "";
-  return Object.keys(info).map((k) => k + "=" + (typeof info[k] === "number" ? Math.round(info[k] * 10) / 10 : String(info[k]))).join(" ").slice(0, 44);
-}
-
 function obsHitboxes() {
   const list = [];
   const add = (kind, o, extra) => { const b = o && typeof o.bounds === "function" ? o.bounds() : null; list.push(Object.assign({ kind, x: o.x, y: o.y, bounds: b }, extra || {})); };
   add("hero", state.hero);
-  for (const e of state.enemies) add(e.isBoss ? "boss" : "enemy", e, { type: e.type, hp: e.hp, maxHp: e.maxHp, r: e.r });
+  for (const e of state.enemies) add(e.isBoss ? "boss" : "enemy", e, { id: e.id, type: e.type, hp: e.hp, maxHp: e.maxHp, r: e.r });
   for (const b of state.bolts) add("bolt", b);
   for (const sl of state.slashes) add("slash", sl);
   for (const g of state.gems) list.push({ kind: "gem", x: g.x, y: g.y, xp: g.xp, tier: g.tier });
@@ -1267,30 +1294,46 @@ if (typeof window !== "undefined") {
     },
     hash() { return hashHex(this.snapshot()); },
     cam: {
-      toggle() { OBS.on = !OBS.on; return OBS.on; },
-      setEnabled(v) { OBS.on = !!v; return OBS.on; },
-      enabled() { return OBS.on; },
+      toggle() { return DBG.toggle(); },
+      setEnabled(v) { return DBG.toggle(!!v); },
+      enabled() { return camOn(); },
+      setCompact(v) { return DBG.setCompact(!!v); },
+      toggleCompact() { return DBG.toggleCompact(); },
+      pause() { DBG.pause(); return true; },
+      resume() { DBG.resume(); return false; },
+      step(n) { return DBG.step(n); },
+      isPaused() { return DBG.isPaused(); },
       recentEvents() { return OBS.events.map((e) => ({ ...e, info: e.info ? { ...e.info } : null })); },
+      summary() { return DBG.summary(); },
       snapshot() {
         const st = loop.stats || {};
+        const sight = DBG.snapshot();
         return {
-          camOn: OBS.on, fps: st.fps || 0, frameMs: st.lastFrameMs || 0, seed: SEED, fast: FAST,
+          camOn: camOn(), fps: st.fps || 0, frameMs: st.lastFrameMs || 0, seed: SEED, fast: FAST,
           game: window.__booba.snapshot(), hash: window.__booba.hash(),
           camera: { x: cam.x, y: cam.y, lookX: state.lookX, lookY: state.lookY, view: { x: viewX(), y: viewY(), w: VIEW_W, h: VIEW_H } },
           radii: { cleave: cleaveStats().reach, sigil: sigilStats().radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 },
-          recentByName: Object.fromEntries(OBS_NAMES.map((n) => [n, OBS.events.filter((e) => e.name === n).length])),  // counts within the last 64 recorded events
+          recentByName: Object.fromEntries(OBS_NAMES.map((n) => [n, OBS.events.filter((e) => e.name === n).length])),
           recentEvents: this.recentEvents(),
           hitboxes: obsHitboxes(),
+          sight,
+          tracked: sight.tracked,
+          onScreenCount: sight.onScreenCount, offScreenCount: sight.offScreenCount,
+          inputs: sight.inputs,
+          paused: sight.paused, compact: sight.compact,
+          scene: scenes.state(),
+          best: SAVE ? SAVE.read("best") : null,
         };
       },
     },
+    debug: DBG,
   };
 }
 
 reset();
 loadAssets(ART).then((imgs) => {
   IMG = imgs;
-  loop.on("input", () => input.step());
+  loop.on("input", () => { input.step(); syncPointer(); });
   loop.on("logic", (e) => step(e.dt));
   loop.on("render", () => render());
   loop.start();

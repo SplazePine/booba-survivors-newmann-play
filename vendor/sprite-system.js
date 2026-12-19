@@ -968,7 +968,11 @@ export function nameTag(ctx, x, y, text, color, opts) {
   const t = ovText(text);
   if (t === null || !fin(x) || !fin(y)) return;
   const D = OVERLAY_DEFAULTS.tag, font = ovStr(opts, "font", D.font), lw = ovNum(opts, "lineWidth", D.lineWidth), stroke = ovStr(opts, "stroke", D.stroke), col = typeof color === "string" && color !== "" ? color : D.color;
-  ctx.font = font; ctx.textAlign = "center"; ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y);
+  const al = opts && (opts.align === "left" || opts.align === "center" || opts.align === "right") ? opts.align : "center";
+  ctx.font = font; ctx.textAlign = al;
+  if (opts && typeof opts.baseline === "string" && opts.baseline !== "") ctx.textBaseline = opts.baseline;
+  if (lw > 0) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.strokeText(t, x, y); }
+  ctx.fillStyle = col; ctx.fillText(t, x, y);
 }
 /** Popup opacity at age t seconds: min(1, fadeFrom - t * fadeRate). */
 export function popupAlpha(t, opts) { return Math.min(1, ovNum(opts, "fadeFrom", OVERLAY_DEFAULTS.popup.fadeFrom) - t * ovNum(opts, "fadeRate", OVERLAY_DEFAULTS.popup.fadeRate)); }
@@ -1225,4 +1229,40 @@ export function withTransform(ctx, x, y, angle, scaleX, scaleY, fn) {
   } finally { ctx.restore(); }
 }
 
-export default { createSprites, parseClips, parseColor, sheetName, SpriteSystemError, NAME, VERSION, DEFAULTS, EFFECT_LIMITS, RELEASE, SUN, windAt, swaySkew, rustleStep, walksThrough, occludes, sortByY, createWorldFX, clipFrame, hopOffset, flapScale, breatheScale, swingCurve, bobOffset, swingAngle, alphaMask, alphaMaskFromRGBA, alphaMaskFromRows, alphaAt, spriteBounds, hitAlpha, hitAlphaBox, pickAlpha, OVERLAY_DEFAULTS, contactShadow, selectionRing, nameTag, popupAlpha, popupY, drawPopups, clearFrame, FRIEND_HEART_DEFAULTS, friendHeartY, drawFriendHeart, getCanvas2D, loadAssets, drawSprite, drawSpriteFrame, drawDecal, drawTiledFloor, drawBar, drawRect, drawScreenFlash, drawArcStroke, withTransform, DRAW_RELEASE, DRAW_DEFAULTS };
+
+// ---- v2.7 additions (2026-12-19, PROPOSED): drawStrokeRect, drawEllipseStroke, nameTag align/baseline ----
+
+/** drawStrokeRect(ctx, x, y, w, h, opts?) -> drawn?. Stroked rectangle (hitboxes, UI panels, debug overlays). opts: color, width, alpha, dash. */
+export function drawStrokeRect(ctx, x, y, w, h, opts) {
+  ovCtx(ctx, "drawStrokeRect");
+  dCheck("drawStrokeRect", [["x", x], ["y", y], ["w", w], ["h", h]]); dCheckOpts("drawStrokeRect", dOpt(opts), ["width", "alpha"]);
+  if (!dFin(x) || !dFin(y) || !dFin(w) || !dFin(h)) return false;
+  const o = dOpt(opts);
+  ctx.save();
+  if (dFin(o.alpha)) ctx.globalAlpha = ctx.globalAlpha * dClamp01(o.alpha);
+  ctx.strokeStyle = ovStr(o, "color", "#ffffff");
+  ctx.lineWidth = dFin(o.width) ? o.width : 1;
+  if (Array.isArray(o.dash) && typeof ctx.setLineDash === "function") ctx.setLineDash(o.dash);
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+  return true;
+}
+
+/** drawEllipseStroke(ctx, x, y, rx, ry, opts?) -> drawn?. Stroked ellipse centred on (x, y) (top-down ground aura rings). opts: color, width, alpha, rotation, startAngle, endAngle. */
+export function drawEllipseStroke(ctx, x, y, rx, ry, opts) {
+  ovCtx(ctx, "drawEllipseStroke");
+  dCheck("drawEllipseStroke", [["x", x], ["y", y], ["rx", rx], ["ry", ry]]); dCheckOpts("drawEllipseStroke", dOpt(opts), ["width", "alpha", "rotation", "startAngle", "endAngle"]);
+  if (!dFin(x) || !dFin(y) || !dFin(rx) || !dFin(ry) || !(rx >= 0) || !(ry >= 0)) return false;
+  const o = dOpt(opts), D = DRAW_DEFAULTS.arc;
+  ctx.save();
+  if (dFin(o.alpha)) ctx.globalAlpha = ctx.globalAlpha * dClamp01(o.alpha);
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, dFin(o.rotation) ? o.rotation : 0, dFin(o.startAngle) ? o.startAngle : 0, dFin(o.endAngle) ? o.endAngle : Math.PI * 2);
+  ctx.strokeStyle = ovStr(o, "color", D.color);
+  ctx.lineWidth = dFin(o.width) ? o.width : D.width;
+  ctx.stroke();
+  ctx.restore();
+  return true;
+}
+
+export default { createSprites, parseClips, parseColor, sheetName, SpriteSystemError, NAME, VERSION, DEFAULTS, EFFECT_LIMITS, RELEASE, SUN, windAt, swaySkew, rustleStep, walksThrough, occludes, sortByY, createWorldFX, clipFrame, hopOffset, flapScale, breatheScale, swingCurve, bobOffset, swingAngle, alphaMask, alphaMaskFromRGBA, alphaMaskFromRows, alphaAt, spriteBounds, hitAlpha, hitAlphaBox, pickAlpha, OVERLAY_DEFAULTS, contactShadow, selectionRing, nameTag, popupAlpha, popupY, drawPopups, clearFrame, FRIEND_HEART_DEFAULTS, friendHeartY, drawFriendHeart, getCanvas2D, loadAssets, drawSprite, drawSpriteFrame, drawDecal, drawTiledFloor, drawBar, drawRect, drawScreenFlash, drawArcStroke, withTransform, DRAW_RELEASE, DRAW_DEFAULTS , drawStrokeRect, drawEllipseStroke };

@@ -1,5 +1,5 @@
 /**
- * Gameplay Presets v1 (Tool 2 for the Newmann Game Engine). PROPOSED, not DONE.
+ * Gameplay Presets v1.1 (Unified Hit Response for the Newmann Game Engine). PROPOSED, not DONE.
  * Three 1-line pattern primitives built on top of the engine's existing modules (no module is modified):
  *   hitJuice(engine, opts)                 coordinated hit-stop, directional shake, flash, particles, knockback, damage popup, impact SFX
  *   waveSpawner(schedule)                  deterministic, time-indexed spawn scheduler with off-screen ring positions
@@ -9,13 +9,13 @@
  */
 
 export const NAME = "gameplay-presets";
-export const VERSION = "1.0.0-proposed";
+export const VERSION = "1.1.0-proposed";
 export const STATUS = "PROPOSED";
 
 export const DEFAULTS = Object.freeze({
   hitJuice: Object.freeze({
     intensity: 1, hitstop: 0.06, shake: 0.5, flash: 0.12, flashColor: "#ffffff", particles: "sparks", bursts: 1,
-    knockback: 0, sound: "hit", volume: 1,
+    knockback: 0, knockDecay: 10, targetFlash: 0, sound: "hit", volume: 1,
   }),
   waveSpawner: Object.freeze({
     seed: 1, burst: 1, interval: 1, curve: "linear", margin: 48, ringWidth: 96, maxActive: Infinity,
@@ -88,6 +88,67 @@ function dirOf(who, o, x, y) {
  *   popup            text or number, pushed to opts.popups (array) as { x, y, text, t: 0 } for sprite-system drawPopups
  *   time             optional game time stamped on engine.hitstop.at
  */
+
+// Per-impact WeakMap holding a reusable synthetic striker for unified hitJuice -> weight-impact impulses
+const _impactStrikers = new WeakMap();
+
+function _fireWeightImpact(E, opts, x, y, dir, knockSpeed, intensity) {
+  const imp = E.impact;
+  if (!imp || typeof imp.hit !== "function") return { rec: null, skip: "impact:missing" };
+  const T = opts.target;
+  if (T === undefined || T === null) return { rec: null, skip: "impact:no-target" };
+
+  // 1. Direct passthrough if attacker is explicitly provided (preserves 100% v1 compatibility, including mock impacts)
+  let first = null;
+  if (opts.attacker !== undefined) {
+    first = imp.hit(opts.attacker, T, opts.impactInfo);
+    if (first && first.applied === true) return { rec: first, skip: null };
+    // If impact doesn't support add() (e.g. simple mock), return first directly
+    if (typeof imp.add !== "function" || !isObj(T)) return { rec: first, skip: null };
+  }
+
+  // 2. Unified fallback / automatic impulse striker when attacker is omitted, unregistered, or stationary
+  if (!isObj(T) || typeof imp.add !== "function") {
+    return { rec: first, skip: "impact:needs attacker and target" };
+  }
+
+  // Auto-register target on weight-impact if not registered yet (unless autoRegister === false)
+  const hasState = typeof imp.state === "function";
+  if (opts.autoRegister !== false && (!hasState || !imp.state(T))) {
+    const tMass = fin(opts.targetMass) && opts.targetMass > 0 ? opts.targetMass : 1;
+    try {
+      imp.add(T, { mass: tMass, dynamic: true, name: typeof T.name === "string" && T.name ? T.name : "target" });
+    } catch (_) {
+      // ignore if target lacks pose; imp.hit will report bad-pose cleanly
+    }
+  }
+
+  // Determine hit normal (attacker -> target). Default to (+1, 0) if no direction was supplied.
+  const nx = dir.given ? dir.x : 1;
+  const ny = dir.given ? dir.y : 0;
+  const tx = fin(T.x) ? T.x : x;
+  const ty = fin(T.y) ? T.y : y;
+  const speed = fin(opts.impactSpeed) && opts.impactSpeed > 0
+    ? opts.impactSpeed
+    : Math.max(knockSpeed, 280 * Math.max(intensity, 0.5));
+  const sMass = fin(opts.impactMass) && opts.impactMass > 0 ? opts.impactMass : 1.5;
+
+  let striker = _impactStrikers.get(imp);
+  if (!striker) {
+    striker = { x: tx - nx * 8, y: ty - ny * 8, w: 8, h: 8 };
+    _impactStrikers.set(imp, striker);
+  } else {
+    striker.x = tx - nx * 8;
+    striker.y = ty - ny * 8;
+  }
+
+  // Re-add or update striker with declared velocity along the hit normal
+  imp.add(striker, { mass: sMass, dynamic: false, name: "hitJuice-impulse", vx: nx * speed, vy: ny * speed });
+  if (typeof imp.setVelocity === "function") imp.setVelocity(striker, nx * speed, ny * speed);
+  const rec = imp.hit(striker, T, opts.impactInfo);
+  return { rec, skip: null };
+}
+
 export function hitJuice(engine, opts = {}) {
   const who = "hitJuice";
   if (engine !== null && engine !== undefined && !isObj(engine)) throw new TypeError(who + ": engine must be an object (or null for a dry summary)");
@@ -103,6 +164,8 @@ export function hitJuice(engine, opts = {}) {
   if (opts.flashColor !== undefined && (typeof opts.flashColor !== "string" || opts.flashColor === "")) throw new TypeError(who + ": flashColor must be a non-empty string");
   const burstsN = optNum(who, "bursts", opts.bursts, D.bursts, nonNeg);
   const knock = optNum(who, "knockback", opts.knockback, D.knockback, nonNeg);
+  const knockDecay = optNum(who, "knockDecay", opts.knockDecay, D.knockDecay, nonNeg);
+  const targetFlashS = optNum(who, "targetFlash", opts.targetFlash, D.targetFlash, nonNeg);
   const volume = optNum(who, "volume", opts.volume, D.volume, nonNeg);
   const pitch = optNum(who, "pitch", opts.pitch, 1);
   if (opts.time !== undefined) num(who, "time", opts.time);
@@ -131,11 +194,16 @@ export function hitJuice(engine, opts = {}) {
     }
   }
 
-  // optional weight-impact hit
+  // unified weight-impact hit:
+  // Fires automatically when opts.impact === true, OR when opts.impact !== false and engine.impact is present with an object target
+  // (so omitting opts.attacker never leaves weight-impact wired as dead code).
   let impact = null;
-  if (opts.impact === true) {
-    if (E.impact && typeof E.impact.hit === "function" && opts.attacker !== undefined && opts.target) impact = E.impact.hit(opts.attacker, opts.target, opts.impactInfo);
-    else skipped.push("impact:" + (!E.impact ? "missing" : "needs attacker and target"));
+  const knockSpeedPre = noOverflow(who, "knockback * intensity", knock * intensity);
+  const wantImpact = opts.impact === true || (opts.impact !== false && !!E.impact && typeof E.impact.hit === "function" && isObj(opts.target));
+  if (wantImpact) {
+    const res = _fireWeightImpact(E, opts, x, y, dir, knockSpeedPre, intensity);
+    impact = res.rec;
+    if (res.skip) skipped.push(res.skip);
   }
 
   // directional shake
@@ -189,8 +257,17 @@ export function hitJuice(engine, opts = {}) {
         T.y = noOverflow(who, "target.y after knockback", ty + knockback.dy / 60);
         knockback.mode = "position";
       }
+      if (knockDecay > 0) T._knockDecay = knockDecay;
       knockback.applied = true;
     }
+  }
+
+  // per-target flash (works symmetrically for enemies and hero)
+  const targetFlash = { seconds: targetFlashS, applied: false };
+  if (targetFlashS > 0 && isObj(opts.target)) {
+    const cur = fin(opts.target.hitFlash) ? opts.target.hitFlash : 0;
+    opts.target.hitFlash = Math.max(cur, targetFlashS);
+    targetFlash.applied = true;
   }
 
   // damage popup
@@ -215,22 +292,64 @@ export function hitJuice(engine, opts = {}) {
   if (E.events && typeof E.events.emit === "function") {
     try { E.events.emit("hitJuice", { x, y, intensity, hitstop: stopS }); } catch (e) { skipped.push("events:threw"); }
   }
-  return { hitstop, shake, flash, particles, sfx, knockback, popup, direction: { x: dir.x, y: dir.y }, impact, skipped };
+  return { hitstop, shake, flash, targetFlash, particles, sfx, knockback, popup, direction: { x: dir.x, y: dir.y }, impact, skipped };
 }
 
 /**
  * stepHitJuice(engine, dt) -> seconds of hit-stop left after this frame.
  * Call once per frame; while it returns > 0 the game skips its logic step (keep drawing). Throws RangeError on bad dt.
  */
-export function stepHitJuice(engine, dt) {
+export function stepHitJuice(engine, dt, opts) {
   const who = "stepHitJuice";
   nonNeg(who, "dt", dt);
   if (!isObj(engine)) throw new TypeError(who + ": engine must be an object");
+  if (opts !== undefined && opts !== null) {
+    const targets = Array.isArray(opts) ? opts : (isObj(opts) && Array.isArray(opts.targets) ? opts.targets : null);
+    const defaultDecay = isObj(opts) && fin(opts.knockDecay) && opts.knockDecay >= 0 ? opts.knockDecay : DEFAULTS.hitJuice.knockDecay;
+    const doDecay = !isObj(opts) || opts.decayKnockback !== false;
+    if (targets && dt > 0) {
+      for (let i = 0; i < targets.length; i++) {
+        const e = targets[i];
+        if (!isObj(e)) continue;
+        if (fin(e.hitFlash) && e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+        if (doDecay && (fin(e.vx) || fin(e.vy))) {
+          const rate = fin(e._knockDecay) && e._knockDecay >= 0 ? e._knockDecay : defaultDecay;
+          if (rate > 0) {
+            const factor = Math.exp(-rate * dt);
+            if (fin(e.vx)) { e.vx *= factor; if (Math.abs(e.vx) < 0.5) e.vx = 0; }
+            if (fin(e.vy)) { e.vy *= factor; if (Math.abs(e.vy) < 0.5) e.vy = 0; }
+          }
+        }
+      }
+    }
+    if (isObj(opts) && opts.stepImpact === true && engine.impact && typeof engine.impact.update === "function") {
+      engine.impact.update(dt);
+    }
+  }
   const H = engine.hitstop;
   if (!isObj(H)) return 0;
   const rem = H.remaining === undefined ? 0 : num(who, "engine.hitstop.remaining", H.remaining);
   H.remaining = Math.max(0, rem - dt);
   return H.remaining;
+}
+
+/**
+ * hitTarget(engine, target, opts?) -> hitJuice summary.
+ * Symmetric 1-line hit response for BOTH enemies and the hero (replaces hand-rolled hurtHero / kx / ky / Math.exp):
+ * sets targetFlash, applies directional knockback + decay, drives weight-impact squash/hitstop, and triggers fx/audio.
+ */
+export function hitTarget(engine, target, opts = {}) {
+  if (!isObj(target)) throw new TypeError("hitTarget: target must be an object");
+  if (!isObj(opts)) throw new TypeError("hitTarget: opts must be an object");
+  const merged = Object.assign({
+    x: fin(target.x) ? target.x : 0,
+    y: fin(target.y) ? target.y : 0,
+    impact: true,
+    targetFlash: 0.14,
+    knockback: 220,
+    knockDecay: DEFAULTS.hitJuice.knockDecay,
+  }, opts, { target });
+  return hitJuice(engine, merged);
 }
 
 // ------------------------------------------------------------------------------------------------ waveSpawner

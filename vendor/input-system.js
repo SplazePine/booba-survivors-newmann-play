@@ -7,7 +7,7 @@
 //   loop.on("input", () => input.step());
 //   if (input.pressed("jump")) ...
 //
-export const VERSION = "0.1.0-proposed";
+export const VERSION = "1.1.0-proposed";
 export const NAME = "InputSystem";
 
 const SHELL_KEYS = { action: 1, intent: 1, open: 1, play: 1, axis: 1, slot: 1, pause: 1, prefs: 1 };
@@ -210,6 +210,7 @@ export function createInput(text, opt) {
   let analog = { x: 0, y: 0 };
   const padAxes = emptyPads(); // padAxes[index] = [ax0, ax1, ...]
   const pointers = Object.create(null);
+  const ptrState = { x: 0, y: 0, down: false, justDown: false, justUp: false, active: false };
   const drag = { on: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
   let last = [];
   const all = [];
@@ -410,6 +411,9 @@ export function createInput(text, opt) {
     const t = ev.t != null ? ev.t : nowFn();
     const pType = ev.pointerType || "mouse";
     if (type === "pointerdown" || type === "mousedown") {
+      ptrState.x = x; ptrState.y = y; ptrState.active = true;
+      if (!ptrState.down) ptrState.justDown = true;
+      ptrState.down = true;
       if (type === "mousedown" || (pType === "mouse" && ev.button != null)) {
         const mc = mouseCode(ev.button == null ? 0 : ev.button);
         if (mc) applyKey(mc, true, false);
@@ -426,6 +430,7 @@ export function createInput(text, opt) {
       }
       pointers[id] = p;
     } else if (type === "pointermove" || type === "mousemove") {
+      ptrState.x = x; ptrState.y = y; ptrState.active = true;
       const p = pointers[id];
       if (p) {
         p.x = x; p.y = y;
@@ -437,6 +442,10 @@ export function createInput(text, opt) {
         }
       }
     } else if (type === "pointerup" || type === "mouseup" || type === "pointercancel" || type === "lostpointercapture") {
+      if (ev.x != null) ptrState.x = ev.x;
+      if (ev.y != null) ptrState.y = ev.y;
+      if (ptrState.down) ptrState.justUp = true;
+      ptrState.down = false;
       const p0 = pointers[id];
       const pTypeUp = ev.pointerType || (p0 && p0.pointerType) || "mouse";
       if (type === "mouseup" || pTypeUp === "mouse") {
@@ -475,6 +484,8 @@ export function createInput(text, opt) {
     for (const n in hitHeld) hitHeld[n] = false;
     for (const k in pointers) delete pointers[k];
     drag.on = false; drag.id = null;
+    if (ptrState.down) ptrState.justUp = true;
+    ptrState.down = false;
     liveDown = Object.create(null);
     emit("clear", { why: why || "" });
   }
@@ -629,6 +640,8 @@ export function createInput(text, opt) {
     const midRel = releasedLatch;
     pressedLatch = Object.create(null);
     releasedLatch = Object.create(null);
+    ptrState.justDown = false;
+    ptrState.justUp = false;
     // If we already cleared since last step, liveDown is {} and prev is endDown.
     // Carry those falls into this step.
     for (const n of spec.order) {
@@ -768,12 +781,20 @@ export function createInput(text, opt) {
       feed({ type: "keyup", code: e.code });
     });
     function pt(e, type) {
-      const r = target.getBoundingClientRect ? target.getBoundingClientRect() : { left: 0, top: 0 };
+      const r = target.getBoundingClientRect ? target.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+      let px, py;
+      if (e.clientX != null && r.width > 0 && target.width > 0) {
+        px = (e.clientX - (r.left || 0)) * (target.width / r.width);
+        py = (e.clientY - (r.top || 0)) * (target.height / r.height);
+      } else {
+        px = e.offsetX != null ? e.offsetX : ((e.clientX || 0) - (r.left || 0));
+        py = e.offsetY != null ? e.offsetY : ((e.clientY || 0) - (r.top || 0));
+      }
       const ev = {
         type: type,
         id: e.pointerId != null ? e.pointerId : 1,
-        x: e.offsetX != null ? e.offsetX : ((e.clientX || 0) - (r.left || 0)),
-        y: e.offsetY != null ? e.offsetY : ((e.clientY || 0) - (r.top || 0)),
+        x: px,
+        y: py,
         button: e.button,
         pointerType: e.pointerType || "mouse",
         t: e.timeStamp || nowFn()
@@ -837,6 +858,7 @@ export function createInput(text, opt) {
     key: function (code, isDown) { return feed({ type: isDown === false ? "keyup" : "keydown", code: String(code) }); },
     padButton: function (n, isDown, index) { return feed({ type: "pad", button: +n, down: isDown !== false, index: index || 0 }); },
     joy: function () { return drag.on ? { on: true, x: drag.x, y: drag.y, ox: drag.ox, oy: drag.oy } : { on: false }; },
+    pointer: function () { return { x: ptrState.x, y: ptrState.y, down: ptrState.down, justDown: ptrState.justDown, justUp: ptrState.justUp, active: ptrState.active }; },
     stoppedPads: function () { return padStopped; },
     padErrorCount: function () { return padErrors; },
     VERSION: VERSION,

@@ -1,14 +1,11 @@
 /**
- * Newmann Game Engine front door (engine-frontdoor v1, PROPOSED, not DONE).
+ * Newmann Game Engine front door (engine-frontdoor v1.3, PROPOSED, not DONE).
  * ONE import line for a game:  import { createEngine } from "./newmann.js" (inside vendor/);
- * Re-exports the 12 core modules (splazeloop, math-library, input-system, event-system, hit-check, weight-impact,
- * effects-system, lighting-system, sprite-system v2.6, sidescroll-camera, audio-system, ui-system v3.1) plus
- * gameplay-presets v1 (hitJuice, stepHitJuice, waveSpawner, magneticPickup) and entity-behaviors v1 (behavior runner +
- * chase, orbit, patrol, magnet, flashDecay, despawnAfter, hopBob), and resolves
- * their peer files (ui-system-v3.js, ui-system.js) by sitting beside them in vendor/. The module files are unmodified,
- * book-identical copies; this file only re-exports them and adds small helpers.
- * Names that several modules share (NAME, VERSION, DEFAULTS, parse, create, rng, mulberry32, parseColor, STEP) are NOT
- * re-exported bare: read them from the module namespace, e.g. modules.lighting.parseColor.
+ * Re-exports the 12 core modules (splazeloop, math-library, input-system v1.1, event-system, hit-check, weight-impact,
+ * effects-system, lighting-system, sprite-system v2.7, sidescroll-camera, audio-system, ui-system v3.1) plus
+ * gameplay-presets v1.1 (unified hitJuice + weight-impact, hitTarget, stepHitJuice, waveSpawner, magneticPickup),
+ * entity-behaviors v1, debug-tools v1.1 (Sprite-System-only draw path), scene-manager v1, scene-system v1, and save-system v1.
+ * Also instruments createEngine() with live runtime call telemetry (globalThis.__NEWMANN_CALLS__ & engine.telemetry()).
  */
 import * as splazeloop from "./splazeloop.js";
 import * as mathLibrary from "./math-library.js";
@@ -24,11 +21,16 @@ import * as audioSystem from "./audio-system.js";
 import * as uiSystem from "./ui-system-v3.1.js";
 import * as gameplayPresets from "./gameplay-presets.js";
 import * as entityBehaviors from "./entity-behaviors.js";
+import * as debugTools from "./debug-tools.js";
+import * as sceneManager from "./scene-manager.js";
+import * as sceneSystem from "./scene-system.js";
+import * as saveSystem from "./save-system.js";
 
-export const FRONTDOOR_VERSION = "0.1.0-proposed";
+export const FRONTDOOR_VERSION = "1.3.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
+  debugTools, sceneManager, sceneSystem, saveSystem,
 });
 
 // splazeloop
@@ -36,7 +38,7 @@ export { createLoop, PHASES, PHASE_FLUSH, hashState, hashHex, serialize, fnv1a32
 export { mulberry32 } from "./splazeloop.js";
 // math-library
 export { createMath, EPS } from "./math-library.js";
-// input-system
+// input-system v1.1 (includes pointer() readout)
 export { createInput } from "./input-system.js";
 export { parse as parseInput } from "./input-system.js";
 // event-system
@@ -49,13 +51,14 @@ export { createImpact, hitEnergy, knockAsk } from "./weight-impact.js";
 export { createEffects } from "./effects-system.js";
 // lighting-system
 export { createLighting, createOrbitFireflies, createWorldLook, ambientLevel, blinkLevel, fireflyFade, dayLook, hash01 } from "./lighting-system.js";
-// sprite-system v2.6 (all v2.5 exports + v2.6 draw helpers)
+// sprite-system v2.7 (all v2.6 exports + nameTag align/baseline + drawStrokeRect + drawEllipseStroke)
 export {
   createSprites, parseClips, sheetName, SpriteSystemError, EFFECT_LIMITS, RELEASE, SUN, windAt, swaySkew, rustleStep, walksThrough, occludes, sortByY,
   createWorldFX, clipFrame, hopOffset, flapScale, breatheScale, swingCurve, bobOffset, swingAngle, alphaMask, alphaMaskFromRGBA, alphaMaskFromRows, alphaAt,
   spriteBounds, hitAlpha, hitAlphaBox, pickAlpha, OVERLAY_DEFAULTS, contactShadow, selectionRing, nameTag, popupAlpha, popupY, drawPopups, clearFrame,
   FRIEND_HEART_DEFAULTS, friendHeartY, drawFriendHeart,
-  DRAW_RELEASE, DRAW_DEFAULTS, getCanvas2D, loadAssets, drawSprite, drawSpriteFrame, drawDecal, drawTiledFloor, drawBar, drawRect, drawScreenFlash, drawArcStroke, withTransform,
+  DRAW_DEFAULTS, getCanvas2D, loadAssets, drawSprite, drawSpriteFrame, drawDecal, drawTiledFloor, drawBar, drawRect,
+  drawScreenFlash, drawArcStroke, drawStrokeRect, drawEllipseStroke, withTransform,
 } from "./sprite-system.js";
 // sidescroll-camera
 export { createCamera, dampY } from "./sidescroll-camera.js";
@@ -63,30 +66,58 @@ export { createCamera, dampY } from "./sidescroll-camera.js";
 export { createAudio, renderOffline } from "./audio-system.js";
 // ui-system v3.1 (+ v3 + v2 peers)
 export { createToasts, createDirty, createInspector, renderDom, syncText, escapeText, escapeAttr, user, ITEM, createUI3, createUI, createHud } from "./ui-system-v3.1.js";
-
-// gameplay-presets v1 (hitJuice + stepHitJuice, waveSpawner, magneticPickup). Its mulberry32 is NOT re-exported bare because
-// splazeloop's mulberry32 already is; read it as modules.gameplayPresets.mulberry32.
-export { hitJuice, stepHitJuice, waveSpawner, magneticPickup } from "./gameplay-presets.js";
-
-// entity-behaviors v1 (runner + 7 behavior builders). Shared metadata names (NAME, VERSION, STATUS, DEFAULTS) are not
-// re-exported bare; read them as modules.entityBehaviors.NAME etc.
+// gameplay-presets v1.1 (unified hitJuice + weight-impact, hitTarget, stepHitJuice, waveSpawner, magneticPickup)
+export { hitJuice, stepHitJuice, hitTarget, waveSpawner, magneticPickup } from "./gameplay-presets.js";
+// entity-behaviors v1
 export { stepBehaviors, createBehaviorRunner, attachBehavior, detachBehavior, chase, orbit, patrol, magnet, flashDecay, despawnAfter, hopBob, behaviors, BEHAVIORS } from "./entity-behaviors.js";
+// debug-tools v1.1 (Sprite-System-only draw path)
+export { createDebug } from "./debug-tools.js";
+// scene-manager v1 (title / play / pause / over screen state machine)
+export { createSceneManager, MODES as SCENE_MODES } from "./scene-manager.js";
+// scene-system v1
+export { createScene } from "./scene-system.js";
+// save-system v1
+export { createSave } from "./save-system.js";
 
-// ---- ergonomic scalar helpers (the math-library keeps these on its vector objects; games kept rewriting them by hand) ----
-/** clamp(v, lo, hi): v limited to [lo, hi]. */
+// ---- ergonomic scalar helpers ----
 export function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-/** dist(x1, y1, x2, y2): straight-line distance between two points. */
 export function dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
-/** norm(x, y) -> { x, y, len }: unit vector plus the original length (zero vector stays zero). */
 export function norm(x, y) { const len = Math.hypot(x, y); return len > 0 ? { x: x / len, y: y / len, len } : { x: 0, y: 0, len: 0 }; }
+
+function _instrumentEngine(engine) {
+  const counts = {};
+  const track = (obj, method, key) => {
+    if (!obj || typeof obj[method] !== "function") return;
+    if (!(key in counts)) counts[key] = 0;
+    const orig = obj[method].bind(obj);
+    obj[method] = function (...args) {
+      counts[key] = (counts[key] || 0) + 1;
+      return orig(...args);
+    };
+  };
+  track(engine.impact, "hit", "impact.hit");
+  track(engine.fx, "burst", "fx.burst");
+  track(engine.fx, "shake", "fx.shake");
+  track(engine.hits, "overlaps", "hits.overlaps");
+  track(engine.audio, "play", "audio.play");
+  track(engine.events, "emit", "events.emit");
+  track(engine.camera, "follow", "camera.follow");
+  track(engine.camera, "jumpTo", "camera.follow");
+  track(engine.lighting, "update", "lighting.update");
+  track(engine.lighting, "draw", "lighting.update");
+  track(engine.toasts, "push", "toasts.push");
+  try {
+    if (typeof globalThis !== "undefined") {
+      globalThis.__NEWMANN_CALLS__ = counts;
+    }
+  } catch (_) {}
+  engine.telemetry = () => Object.assign({}, counts);
+  return engine;
+}
 
 /**
  * createEngine(config?) -> engine bundle.
- * config: canvas (element or element id, optional), seed (default 1), hz (default 60), viewW, viewH, input (action map text, optional),
- *         events, effects, impact, camera, audio, lighting (option objects passed to each factory, optional), loop (options for createLoop).
- * Returns { version, canvas, ctx, seed, rng, math, events, input, hits, impact, fx, audio, toasts, camera, lighting, loop, modules, draw }
- * ctx is null when no canvas is given. camera/lighting are null unless config.camera / config.lighting (or a canvas, for lighting) is given.
- * loop is created but NOT started: call engine.loop.start() when assets are ready.
+ * config: canvas, seed, hz, viewW, viewH, input, events, effects, impact, camera, audio, lighting, debug, scenes, save, loop.
  */
 export function createEngine(config = {}) {
   const c = config && typeof config === "object" ? config : {};
@@ -110,15 +141,32 @@ export function createEngine(config = {}) {
     toasts: uiSystem.createToasts({ max: 3, ttl: 2.8 }),
     camera: c.camera ? sidescrollCamera.createCamera({ viewW, viewH, ...c.camera }) : null,
     lighting: ctx && c.lighting !== false ? lightingSystem.createLighting(ctx, { width: viewW, height: viewH, ...(c.lighting || {}) }) : null,
+    debug: c.debug === false ? null : debugTools.createDebug(typeof c.debug === "object" ? Object.assign({ sprite: spriteSystem }, c.debug) : { sprite: spriteSystem, visible: c.debug === true }),
+    scenes: c.scenes ? sceneManager.createSceneManager(typeof c.scenes === "object" ? c.scenes : {}) : null,
+    save: c.save ? saveSystem.createSave(typeof c.save === "object" ? c.save : { name: typeof c.save === "string" ? c.save : "game" }) : null,
     modules,
     draw: Object.freeze({
       clearFrame: spriteSystem.clearFrame, drawSprite: spriteSystem.drawSprite, drawSpriteFrame: spriteSystem.drawSpriteFrame, drawDecal: spriteSystem.drawDecal,
       drawTiledFloor: spriteSystem.drawTiledFloor, drawBar: spriteSystem.drawBar, drawRect: spriteSystem.drawRect, drawScreenFlash: spriteSystem.drawScreenFlash,
-      drawArcStroke: spriteSystem.drawArcStroke, withTransform: spriteSystem.withTransform, contactShadow: spriteSystem.contactShadow, drawPopups: spriteSystem.drawPopups,
+      drawArcStroke: spriteSystem.drawArcStroke, drawStrokeRect: spriteSystem.drawStrokeRect, drawEllipseStroke: spriteSystem.drawEllipseStroke,
+      nameTag: spriteSystem.nameTag, withTransform: spriteSystem.withTransform, contactShadow: spriteSystem.contactShadow, drawPopups: spriteSystem.drawPopups,
     }),
     loadAssets: spriteSystem.loadAssets,
   };
   engine.loop = splazeloop.createLoop({ hz: Number.isFinite(c.hz) ? c.hz : 60, maxSteps: 6, seed, visibility: null, ...(c.loop || {}) });
+  _instrumentEngine(engine);
+  if (engine.debug) {
+    engine.debug.attachLoop(engine.loop);
+    if (engine.input) engine.debug.setInput(engine.input);
+    if (engine.camera) engine.debug.setCamera(engine.camera);
+    if (typeof engine.telemetry === "function") engine.debug.setTelemetry(engine.telemetry);
+  }
+  try {
+    if (typeof globalThis !== "undefined") {
+      globalThis.__NEWMANN_ENGINE__ = engine;
+      globalThis.__NEWMANN_DEBUG__ = engine.debug;
+    }
+  } catch (_) {}
   return engine;
 }
 
