@@ -1,4 +1,4 @@
-// Booba Survivors - Sections 1-3 + Section 4 (incremental) on Newmann Engine Front Door v1.3 + Bot Sight (PROPOSED, not DONE; only Splaze sets DONE).
+// Booba Survivors - Sections 1-3 + Section 4 (incremental) on Newmann Engine Front Door v1.4 (Progression System v1.1) + Bot Sight (PROPOSED, not DONE; only Splaze sets DONE).
 // ONE import line brings in the whole engine through the front door ./vendor/newmann.js.
 import {
   createEngine, clamp, lerp, dist, norm,
@@ -7,6 +7,7 @@ import {
   stepBehaviors, hopBob, chase, orbit, flashDecay, despawnAfter,
   hitJuice, stepHitJuice, hitTarget, waveSpawner, magneticPickup,
   createSceneManager, createScene, createSave,
+  createProgression,
   loadAssets, hashHex,
 } from "./vendor/newmann.js";
 
@@ -24,7 +25,9 @@ const params = new URLSearchParams(location.search);
 const SEED = Number(params.get("seed") || 42);
 const FAST = params.get("fast") === "1";
 const ROUND_DUR = FAST ? 4 : 50;
-const BOSS_HP_SCALE = FAST ? 0.05 : 1;
+const BOSS_HP_SCALE = FAST ? 0.35 : 1;
+// Progression System v1.1: ?fast=1 runs pacing time 10x, so the 10-minute, 6-ring arc (boss at 9:30) plays in ~60 s.
+const PROG_TIME_SCALE = FAST ? 10 : 1;
 
 const E = createEngine({
   canvas: "c", seed: SEED, viewW: VIEW_W, viewH: VIEW_H,
@@ -200,39 +203,72 @@ const HERO_IFRAMES = 0.7;
 const BOSS_IFRAMES = 1.0;
 
 const ENEMY_TYPES = {
-  imp:      { hp: 6,  speed: 100, dmg: 4, xp: 1, w: 56, h: 64, r: 19, mass: "imp",      hop: { rate: 13, height: 7 } },
-  shambler: { hp: 18, speed: 46,  dmg: 7, xp: 2, w: 54, h: 82, r: 22, mass: "shambler", hop: { rate: 6, height: 3 } },
-  wisp:     { hp: 12, speed: 72,  dmg: 5, xp: 2, w: 32, h: 76, r: 19, mass: "wisp",     hop: { rate: 3, height: 6 } },
-  crawler:  { hp: 28, speed: 62,  dmg: 9, xp: 3, w: 36, h: 82, r: 21, mass: "crawler",  hop: { rate: 9, height: 5 } },
-  gourd:    { hp: 24, speed: 84,  dmg: 10, xp: 3, w: 48, h: 78, r: 21, mass: "gourd",    hop: { rate: 11, height: 8 } },
+  imp:      { hp: 3,  speed: 100, dmg: 2, xp: 1, w: 56, h: 64, r: 19, mass: "imp",      hop: { rate: 13, height: 7 } },
+  shambler: { hp: 7,  speed: 46,  dmg: 2, xp: 1, w: 54, h: 82, r: 22, mass: "shambler", hop: { rate: 6, height: 3 } },
+  wisp:     { hp: 5,  speed: 72,  dmg: 2, xp: 1, w: 32, h: 76, r: 19, mass: "wisp",     hop: { rate: 3, height: 6 } },
+  crawler:  { hp: 9,  speed: 62,  dmg: 3, xp: 3, w: 36, h: 82, r: 21, mass: "crawler",  hop: { rate: 9, height: 5 } },
+  gourd:    { hp: 8,  speed: 84,  dmg: 3, xp: 3, w: 48, h: 78, r: 21, mass: "gourd",    hop: { rate: 11, height: 8 } },
 };
 
-const ROUND_CFG = {
-  1: { rateStart: 1.0, rateEnd: 2.5, hpMult: 1.0, spdMult: 1.0,  xpBonus: 0, weights: { imp: 6, shambler: 2.5, wisp: 1.5 },
-       boss: { id: "matriarch", name: "CRIMSON MATRIARCH", hp: 380, speed: 68, dmg: 14, xp: 25, sprite: "matriarch", w: 72, h: 136, r: 34, isFinal: false } },
-  2: { rateStart: 1.6, rateEnd: 4.1, hpMult: 1.7, spdMult: 1.06, xpBonus: 0, weights: { imp: 4, shambler: 2.5, wisp: 2, crawler: 2.5 },
-       boss: { id: "juggernaut", name: "OBSIDIAN JUGGERNAUT", hp: 900, speed: 58, dmg: 18, xp: 35, sprite: "overlord", w: 104, h: 138, r: 38, isFinal: false } },
-  3: { rateStart: 2.2, rateEnd: 5.2, hpMult: 2.5, spdMult: 1.12, xpBonus: 1, weights: { imp: 2.5, shambler: 2, wisp: 2, crawler: 3, gourd: 3 },
-       boss: { id: "banshee", name: "VOID BANSHEE", hp: 1300, speed: 78, dmg: 20, xp: 45, sprite: "matriarch", w: 78, h: 146, r: 36, isFinal: false } },
+// Progression System v1.1 drives HP, XP, the 6 outward rings (spawn interval, max active, unlocked kinds, enemy HP
+// scale, enemy damage, gem XP value, heal drop chance), elite / boss beats and the upgrade ledger.
+const PROG_CONFIG = {
+  health: { maxHp: 20, iframeSec: HERO_IFRAMES },
+  healAmount: 3,
+  pacing: { timeScale: PROG_TIME_SCALE },
+  upgrades: {
+    upgrades: [
+      // discrete weapon tiers stay whole numbers (diminishing: false); cleave + sigil start owned at LV 1 (ledger stacks 0)
+      { id: "cleave", name: "CRIMSON CLEAVE", stat: "cleave", amount: 1, maxStacks: 4, weight: 1.4, diminishing: false, meta: { kind: "weapon", artKey: "cardCleave" } },
+      { id: "sigil", name: "BLOOD SIGIL", stat: "sigil", amount: 1, maxStacks: 4, weight: 1.4, diminishing: false, meta: { kind: "weapon", artKey: "cardSigil" } },
+      { id: "bolt", name: "SCARLET BOLT", stat: "bolt", amount: 1, maxStacks: 4, weight: 1.4, diminishing: false, meta: { kind: "weapon", artKey: "cardBolt" } },
+      { id: "haste", name: "HASTE BOOTS", stat: "moveSpeed", amount: 0.08, maxStacks: 4, weight: 0.8, diminishing: false, meta: { kind: "passive", artKey: "cardHaste" } },
+      { id: "heart", name: "SANGUINE HEART", stat: "maxHp", amount: 2, maxStacks: 4, weight: 0.8, diminishing: false, meta: { kind: "passive", artKey: "cardHeart" } },
+      { id: "magnet", name: "SOUL MAGNET", stat: "pickupRange", amount: 0.15, maxStacks: 3, weight: 0.6, diminishing: false, meta: { kind: "passive", artKey: "cardMagnet" } },
+    ],
+    statCaps: { cleave: 4, sigil: 4, bolt: 4, moveSpeed: 0.32, maxHp: 8, pickupRange: 0.45 },
+    fallbackCard: { id: "elixir", label: "BLOOD ELIXIR", stat: "heal", amount: 5, meta: { kind: "heal", artKey: "cardElixir" } },
+  },
 };
-const FINAL_BOSS = { id: "overlord", name: "ABYSSAL OVERLORD", hp: 3000, speed: 64, dmg: 26, xp: 0, sprite: "overlord", w: 122, h: 162, r: 44, isFinal: true };
+let prog = null;
+function makeProgression() { prog = createProgression(PROG_CONFIG); }
+function progStats() { return prog ? prog.stats() : {}; }
+function syncHeroFromProg() {
+  const h = state.hero;
+  h.hp = prog.health.hp; h.maxHp = prog.health.maxHp;
+  state.level = prog.xp.level;
+  const xs = prog.xp.snapshot();
+  state.xp = xs.xp; state.xpNext = Math.max(1, xs.xpToNext);
+  state.pendingLevels = prog.pendingLevels;
+  const st = prog.upgrades.stacks();
+  state.upgrades = { cleave: 1 + (st.cleave || 0), sigil: 1 + (st.sigil || 0), bolt: st.bolt || 0, haste: st.haste || 0, heart: st.heart || 0, magnet: st.magnet || 0, elixir: prog.upgrades.fallbackPicks || 0 };
+}
+
+// Elite beats (rings 3-5) spawn a mini-boss; the Boss Gate beat (9:30 design time) spawns the final boss.
+const ELITE_SPECS = [
+  { id: "matriarch", name: "CRIMSON MATRIARCH", hp: 70, speed: 68, xp: 5, sprite: "matriarch", w: 72, h: 136, r: 34, isFinal: false },
+  { id: "juggernaut", name: "OBSIDIAN JUGGERNAUT", hp: 110, speed: 58, xp: 5, sprite: "overlord", w: 104, h: 138, r: 38, isFinal: false },
+  { id: "banshee", name: "VOID BANSHEE", hp: 150, speed: 78, xp: 10, sprite: "matriarch", w: 78, h: 146, r: 36, isFinal: false },
+];
+const FINAL_BOSS = { id: "overlord", name: "ABYSSAL OVERLORD", hp: 420, speed: 64, xp: 0, sprite: "overlord", w: 122, h: 162, r: 44, isFinal: true };
 
 const UPGRADES = [
   { id: "cleave", name: "CRIMSON CLEAVE", max: 5, kind: "weapon", icon: "slash",
-    desc: (lv) => ["+4 DMG, WIDER ARC", "FASTER SWING (-0.08s)"][0] + " · LV " + (lv + 1) },
+    desc: (lv) => "+1 DMG, WIDER ARC · LV " + (lv + 1) },
   { id: "sigil", name: "BLOOD SIGIL", max: 5, kind: "weapon", icon: "sigil",
-    desc: (lv) => "+1 ORBIT SIGIL · +2 DMG · LV " + (lv + 1) },
-  { id: "bolt", name: "SCARLET BOLT", max: 5, kind: "weapon", icon: "bolt",
-    desc: (lv) => lv === 0 ? "NEW: FIRES CRIMSON LANCES" : (lv === 1 || lv === 3 ? "+1 BOLT & +5 DMG · LV " + (lv + 1) : "+5 DMG & FASTER FIRE · LV " + (lv + 1)) },
+    desc: (lv) => "+1 ORBIT SIGIL · +1 DMG · LV " + (lv + 1) },
+  { id: "bolt", name: "SCARLET BOLT", max: 4, kind: "weapon", icon: "bolt",
+    desc: (lv) => lv === 0 ? "NEW: FIRES CRIMSON LANCES (4 DMG)" : (lv === 1 || lv === 3 ? "+1 BOLT & +1 DMG · LV " + (lv + 1) : "+1 DMG & FASTER FIRE · LV " + (lv + 1)) },
   { id: "haste", name: "HASTE BOOTS", max: 4, kind: "passive", icon: "aura",
-    desc: (lv) => "+10% MOVE SPEED · LV " + (lv + 1) },
+    desc: (lv) => "+8% MOVE SPEED · LV " + (lv + 1) },
   { id: "heart", name: "SANGUINE HEART", max: 4, kind: "passive", icon: "heal",
-    desc: (lv) => "+20 MAX HP & HEAL · LV " + (lv + 1) },
+    desc: (lv) => "+2 MAX HP & HEAL 2 · LV " + (lv + 1) },
   { id: "magnet", name: "SOUL MAGNET", max: 3, kind: "passive", icon: "gemGold",
-    desc: (lv) => "+45% GEM PULL RANGE · LV " + (lv + 1) },
+    desc: (lv) => "+15% GEM PULL RANGE · LV " + (lv + 1) },
   { id: "elixir", name: "BLOOD ELIXIR", max: 99, kind: "heal", icon: "heal",
-    desc: () => "HEAL 40% MAX HP NOW" },
+    desc: () => "HEAL 5 HP NOW" },
 ];
+const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 
 const CARD_W = 248, CARD_H = 318, CARD_GAP = 26, CARD_Y = 118;
 const CARD_ART = { cleave: "cardCleave", sigil: "cardSigil", bolt: "cardBolt", haste: "cardHaste", heart: "cardHeart", magnet: "cardMagnet", elixir: "cardElixir" };
@@ -258,17 +294,16 @@ function boxSprite(o, w, h, feet) {
   return o;
 }
 
-function makeRoundWaves(round) {
-  const R = ROUND_CFG[round] || ROUND_CFG[3];
+const WAVE_BASE_INTERVAL = 2.4; // ring 0 spawnIntervalSec; pacing interval is applied by scaling the spawner's dt
+function makeWaves() {
   return waveSpawner({
-    seed: SEED + 11 * round,
+    seed: SEED + 11,
     viewport: { w: VIEW_W, h: VIEW_H },
     margin: 60,
     bounds: { x: BORDER, y: BORDER, w: WORLD_W - 2 * BORDER, h: WORLD_H - 2 * BORDER },
     maxActive: ENEMY_CAP,
     waves: [
-      { start: 0.6, duration: ROUND_DUR, rateStart: R.rateStart, rateEnd: R.rateEnd, curve: "linear", burst: 1, weights: R.weights },
-      { start: ROUND_DUR + 0.6, rate: R.rateEnd, burst: 2, weights: R.weights },
+      { start: 0.6, burstInterval: WAVE_BASE_INTERVAL, burst: 1, weights: { imp: 5, shambler: 3, wisp: 2.5, crawler: 2.5, gourd: 2.5 } },
     ],
   });
 }
@@ -277,7 +312,7 @@ function cleaveStats() {
   const lv = state.upgrades.cleave;
   return {
     every: Math.max(0.38, 0.75 - (lv - 1) * 0.08),
-    dmg: 12 + (lv - 1) * 4,
+    dmg: 3 + (lv - 1) * 1,
     reach: 150 + (lv - 1) * 16,
     half: 1.2 + (lv - 1) * 0.1,
     life: 0.2,
@@ -286,16 +321,15 @@ function cleaveStats() {
 }
 function sigilStats() {
   const lv = state.upgrades.sigil;
-  return { count: Math.min(5, 1 + lv), radius: 74 + (lv - 1) * 6, spin: 2.7 + (lv - 1) * 0.35, dmg: 6 + (lv - 1) * 2, r: 17, cooldown: 0.45, knock: 150 };
+  return { count: Math.min(5, 1 + lv), radius: 74 + (lv - 1) * 6, spin: 2.7 + (lv - 1) * 0.35, dmg: 2 + (lv - 1) * 1, r: 17, cooldown: 0.45, knock: 150 };
 }
 function boltStats() {
   const lv = state.upgrades.bolt;
   if (lv <= 0) return null;
-  return { every: Math.max(0.55, 1.05 - (lv - 1) * 0.11), count: lv >= 4 ? 3 : lv >= 2 ? 2 : 1, dmg: 14 + (lv - 1) * 5, speed: 460, life: 1.5, knock: 180 };
+  return { every: Math.max(0.55, 1.05 - (lv - 1) * 0.11), count: lv >= 4 ? 3 : lv >= 2 ? 2 : 1, dmg: 4 + (lv - 1) * 1, speed: 460, life: 1.5, knock: 180 };
 }
-function heroSpeed() { return HERO_SPEED_BASE * (1 + state.upgrades.haste * 0.1); }
-function magnetRadius() { return 110 * (1 + state.upgrades.magnet * 0.45); }
-function xpNeeded(lv) { return 5 + (lv - 1) * 4; }
+function heroSpeed() { return HERO_SPEED_BASE * (1 + (progStats().moveSpeed || 0)); }
+function magnetRadius() { return 110 * (1 + (progStats().pickupRange || 0)); }
 
 function rebuildSigils() {
   for (const sg of state.sigils) E.hits.remove(sg);
@@ -315,14 +349,15 @@ function rebuildSigils() {
 let nextEntityId = 1;
 function makeEnemy(type, x, y) {
   const T = ENEMY_TYPES[type] || ENEMY_TYPES.imp;
-  const R = ROUND_CFG[state.round] || ROUND_CFG[3];
-  const hp = Math.max(1, Math.round(T.hp * R.hpMult));
-  const spd = T.speed * R.spdMult;
+  const P = prog.pacingNow();
+  const ringIdx = P.ringIndex;
+  const hp = Math.max(1, Math.round(T.hp * P.enemyHpScale));
+  const spd = T.speed * (1 + 0.03 * ringIdx);
   const e = {
     id: "e" + (nextEntityId++),
     kind: "enemy", type, sprite: type, isBoss: false, isFinal: false, name: type,
     x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp, maxHp: hp, flash: 0, bobOffset: 0,
-    r: T.r, w: T.w, h: T.h, dmg: T.dmg, xp: T.xp + R.xpBonus, speed: spd, facing: 1, dead: false, hurtT: 0, sigilCd: new Map(), phase: E.rng() * 6.28,
+    r: T.r, w: T.w, h: T.h, dmg: P.enemyDamage, xp: prog.xp.gemFor(Math.max(P.xpValue, T.xp)), speed: spd, facing: 1, dead: false, hurtT: 0, sigilCd: new Map(), phase: E.rng() * 6.28,
     behaviors: [chase({ speed: spd, stopRadius: 6 }), hopBob({ rate: T.hop.rate, height: T.hop.height, phase: E.rng() * 6 }), flashDecay({ rate: 7 })],
   };
   boxSprite(e, T.w * 0.72, T.h * 0.8, true);
@@ -336,12 +371,14 @@ function spawnBoss(spec) {
   const a = E.rng() * Math.PI * 2;
   const bx = clamp(h.x + Math.cos(a) * 340, BORDER + 60, WORLD_W - BORDER - 60);
   const by = clamp(h.y + Math.sin(a) * 240, EDGE_TOP + 40, WORLD_H - BORDER - 60);
-  const hp = Math.max(10, Math.round(spec.hp * BOSS_HP_SCALE));
+  const P = prog.pacingNow();
+  const hp = Math.max(10, Math.round(spec.hp * P.enemyHpScale * BOSS_HP_SCALE));
+  const bdmg = P.enemyDamage + (spec.isFinal ? 2 : 1);
   const b = {
     id: "b" + (nextEntityId++),
     kind: "enemy", type: spec.id, sprite: spec.sprite, isBoss: true, isFinal: !!spec.isFinal, name: spec.name,
     x: bx, y: by, vx: 0, vy: 0, kx: 0, ky: 0, hp, maxHp: hp, flash: 0, bobOffset: 0,
-    r: spec.r, w: spec.w, h: spec.h, dmg: spec.dmg, xp: spec.xp, speed: spec.speed, facing: 1, dead: false, hurtT: 99, sigilCd: new Map(), phase: 0,
+    r: spec.r, w: spec.w, h: spec.h, dmg: bdmg, xp: spec.xp, speed: spec.speed, facing: 1, dead: false, hurtT: 99, sigilCd: new Map(), phase: 0,
     behaviors: [chase({ speed: spec.speed, stopRadius: 12 }), hopBob({ rate: 5, height: 5 }), flashDecay({ rate: 7 })],
   };
   boxSprite(b, spec.w * 0.72, spec.h * 0.82, true);
@@ -354,24 +391,24 @@ function spawnBoss(spec) {
   fx.shake(0.5);
   fx.burst("goldburst", { x: bx, y: by - spec.h * 0.4 });
   if (E.audio) E.audio.play("boss", { vol: 0.85 });
-  toasts.push((spec.isFinal ? "FINAL BOSS: " : "MINI-BOSS: ") + spec.name);
-  ev("boss-spawn", { name: spec.name, hp, round: state.round });
+  toasts.push((spec.isFinal ? "FINAL BOSS: " : "ELITE: ") + spec.name);
+  ev("boss-spawn", { name: spec.name, hp, ring: P.ringIndex });
 }
 
 function dropGem(x, y, xp) {
   if (xp <= 0) return;
   if (state.gems.length >= GEM_CAP) {
     state.gems[0].xp += xp;
-    state.gems[0].tier = state.gems[0].xp >= 8 ? "gemGold" : state.gems[0].xp >= 3 ? "gemPurple" : "gemGreen";
+    state.gems[0].tier = state.gems[0].xp >= 5 ? "gemGold" : state.gems[0].xp >= 3 ? "gemPurple" : "gemGreen";
     return;
   }
-  const tier = xp >= 8 ? "gemGold" : xp >= 3 ? "gemPurple" : "gemGreen";
+  const tier = xp >= 5 ? "gemGold" : xp >= 3 ? "gemPurple" : "gemGreen";
   state.gems.push({ x, y, vx: 0, vy: 0, xp, tier, bob: E.rng() * 6.28 });
 }
 
 function dropHeal(x, y) {
   if (state.heals.length >= HEAL_CAP) return;
-  state.heals.push({ x, y, vx: 0, vy: 0, heal: 25, bob: E.rng() * 6.28 });
+  state.heals.push({ x, y, vx: 0, vy: 0, heal: 3, bob: E.rng() * 6.28 });
 }
 
 // ---------- Scene Manager v1 owns the mode flow (play / levelup=pause / victory|defeat=over); ready for Title + Esc screens ----------
@@ -400,9 +437,10 @@ function setMode(mode) { state.mode = mode; syncScene(mode); }
 function recordBest() {
   if (!SAVE) return;
   const prev = SAVE.read("best") || { kills: 0, round: 0, level: 0, runs: 0 };
+  if (prog) SAVE.write("progression", prog.serialize());
   SAVE.write("best", {
     kills: Math.max(prev.kills || 0, state.kills),
-    round: Math.max(prev.round || 0, state.round),
+    round: Math.max(prev.round || 0, prog ? prog.pacingNow().ringIndex : 0),
     level: Math.max(prev.level || 0, state.level),
     runs: (prev.runs || 0) + 1,
   });
@@ -419,11 +457,18 @@ function setupCombat() {
   if (E.impact) E.impact.add(h, { mass: "hero", dynamic: false });
   setMode("play");
   state.uiGuard = 0;
-  state.round = 1;
+  makeProgression();
+  state.round = 0;
   state.roundT = 0;
   state.bossSpawned = false;
   state.boss = null;
-  state.waves = makeRoundWaves(1);
+  state.eliteCount = 0;
+  state.pendingBoss = null;
+  state.waves = makeWaves();
+  state.ringSeen = [];
+  state.eliteSeen = 0;
+  state.bossSeen = false;
+  state.beatsHandled = new Set();
   state.enemies = [];
   state.popups = [];
   state.slashes = [];
@@ -431,8 +476,7 @@ function setupCombat() {
   state.gems = [];
   state.heals = [];
   state.sigils = [];
-  state.upgrades = { cleave: 1, sigil: 1, bolt: 0, haste: 0, heart: 0, magnet: 0, elixir: 0 };
-  state.pendingLevels = 0;
+  syncHeroFromProg();
   state.cards = [];
   state.cleaveT = 0.6;
   state.boltT = 0.4;
@@ -444,29 +488,15 @@ function setupCombat() {
   state.heroHitFlash = 0;
   rebuildSigils();
   E.hitstop = { remaining: 0, total: 0, hits: 0 };
-  toasts.push("ROUND 1 · SURVIVE THE HORDE");
+  toasts.push("RING 0 · OPENING · SURVIVE THE HORDE");
 }
 
 function rollCards() {
-  const h = state.hero;
-  const pool = UPGRADES.filter((u) => (state.upgrades[u.id] || 0) < u.max).map((u) => {
-    let w = u.kind === "weapon" ? 1.4 : u.kind === "passive" ? 0.8 : (h.hp / h.maxHp < 0.6 ? 2.0 : 0.3);
-    return { u, w };
-  });
-  const picked = [];
-  while (picked.length < 3 && pool.length > 0) {
-    let sum = 0;
-    for (const p of pool) sum += p.w;
-    let r = E.rng() * sum;
-    let idx = 0;
-    for (let i = 0; i < pool.length; i++) { r -= pool[i].w; if (r <= 0) { idx = i; break; } }
-    picked.push(pool.splice(idx, 1)[0].u);
-  }
-  return picked;
+  // Progression ledger draft on the engine's single seeded RNG (E.rng)
+  return prog.draftUpgrades(3, E.rng).map((c) => UPGRADE_BY_ID[c.id]).filter(Boolean);
 }
 
 function openLevelUp() {
-  state.pendingLevels -= 1;
   setMode("levelup");
   state.uiGuard = 0.35;
   state.cards = rollCards();
@@ -479,14 +509,16 @@ function openLevelUp() {
 function applyUpgrade(u) {
   if (!u) return;
   const h = state.hero;
-  state.upgrades[u.id] = (state.upgrades[u.id] || 0) + 1;
+  const beforeMax = prog.health.maxHp;
+  const res = prog.applyUpgrade(u.id);
+  syncHeroFromProg();
   if (u.id === "sigil") rebuildSigils();
-  else if (u.id === "heart") { h.maxHp += 20; h.hp = Math.min(h.maxHp, h.hp + 20); state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+20 HP", t: 0, color: "#7dff8b" }); }
-  else if (u.id === "elixir") { const amt = Math.round(h.maxHp * 0.4); h.hp = Math.min(h.maxHp, h.hp + amt); state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+" + amt + " HP", t: 0, color: "#7dff8b" }); if (E.audio) E.audio.play("heal", { vol: 0.8 }); }
+  if (u.id === "heart") state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+" + (prog.health.maxHp - beforeMax) + " MAX HP", t: 0, color: "#7dff8b" });
+  if (u.id === "elixir") { const amt = res.healed ? res.healed.healed : 0; state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+" + amt + " HP", t: 0, color: "#7dff8b" }); if (E.audio) E.audio.play("heal", { vol: 0.8 }); }
   toasts.push(u.name + (u.id === "elixir" ? " USED" : " LV " + state.upgrades[u.id]));
   ev("upgrade", { id: u.id, lv: state.upgrades[u.id] });
   state.cards = [];
-  if (state.pendingLevels > 0) openLevelUp();
+  if (prog.pendingLevels > 0) openLevelUp();
   else setMode("play");
 }
 
@@ -517,12 +549,13 @@ function onBossDefeated(boss) {
     toasts.push("VICTORY · ABYSSAL OVERLORD SLAIN!");
     return;
   }
-  // Mini-boss defeated: heal +35% max HP, pop all regular enemies into 1 XP gem each, vacuum all gems!
+  // Elite slain: heal 5 HP (+ heal upgrades), drop a 5 XP gem, pop regular enemies into gems, vacuum all gems!
   const h = state.hero;
-  const healAmt = Math.round(h.maxHp * 0.35);
-  h.hp = Math.min(h.maxHp, h.hp + healAmt);
-  state.popups.push({ x: h.x, y: h.y - HERO_H - 8, text: "+" + healAmt + " HP", t: 0, color: "#7dff8b" });
+  const hr = prog.heal(5 + Math.max(0, Math.round(progStats().healAmount || 0)));
+  syncHeroFromProg();
+  state.popups.push({ x: h.x, y: h.y - HERO_H - 8, text: "+" + hr.healed + " HP", t: 0, color: "#7dff8b" });
   if (E.audio) E.audio.play("heal", { vol: 0.85 });
+  dropGem(boss.x, boss.y - 12, boss.xp || 5);
   for (const e of state.enemies) {
     if (e.dead || e.isBoss) continue;
     e.dead = true;
@@ -534,16 +567,8 @@ function onBossDefeated(boss) {
     dropGem(e.x, e.y - 12, 1);
   }
   state.vacuumT = 2.6;
-  if (state.round < 3) {
-    state.round += 1;
-    state.roundT = 0;
-    state.bossSpawned = false;
-    state.waves = makeRoundWaves(state.round);
-    ev("round", { round: state.round });
-    toasts.push("MINI-BOSS SLAIN · ROUND " + state.round + " BEGINS!");
-  } else {
-    spawnBoss(FINAL_BOSS);
-  }
+  toasts.push("ELITE SLAIN · " + boss.name);
+  if (state.pendingBoss) { const pb = state.pendingBoss; state.pendingBoss = null; spawnBoss(pb); }
 }
 
 // Decay knockback on the kx/ky channel through Gameplay Presets v1.1 stepHitJuice (which decays vx/vy).
@@ -593,15 +618,18 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
     lighting.remove(e);
     if (!e.isBoss) ev("kill", { type: e.type, dmg: Math.round(dmg) });
     if (e.xp > 0) dropGem(e.x, e.y - 10, e.xp);
-    if (!e.isBoss && E.rng() < 0.02) dropHeal(e.x + 10, e.y - 6);
+    if (!e.isBoss && E.rng() < prog.pacingNow().healDropChance) dropHeal(e.x + 10, e.y - 6);
     if (e.isBoss) onBossDefeated(e);
   }
 }
 
 function hurtHero(e) {
   const h = state.hero;
-  if (h.inv > 0 || h.hp <= 0 || state.mode !== "play") return;
-  h.hp = clamp(h.hp - e.dmg, 0, h.maxHp);
+  if (h.hp <= 0 || state.mode !== "play") return;
+  // Progression System v1.1 health: i-frames, armor mitigation, every real hit deals at least 1
+  const dr = prog.takeDamage(e.dmg, { iframeSec: e.isBoss ? BOSS_IFRAMES : HERO_IFRAMES });
+  if (!dr.applied) return;
+  h.hp = prog.health.hp;
   h.inv = e.isBoss ? BOSS_IFRAMES : HERO_IFRAMES;
   state.heroHitFlash = 1;
   const n = norm(h.x - e.x, h.y - e.y);
@@ -617,8 +645,8 @@ function hurtHero(e) {
   h.vx = hvx; h.vy = hvy;
   h._knockDecay = 8;
   if (!(h.kx || h.ky)) { h.kx = (n.len > 0.01 ? n.x : 1) * shove; h.ky = (n.len > 0.01 ? n.y : 0) * shove; }
-  state.popups.push({ x: h.x, y: h.y - HERO_H - 6, text: "-" + String(e.dmg), t: 0, color: "#ff5060" });
-  ev("hero-hit", { by: e.type, dmg: e.dmg, hp: h.hp });
+  state.popups.push({ x: h.x, y: h.y - HERO_H - 6, text: "-" + String(dr.dealt), t: 0, color: "#ff5060" });
+  ev("hero-hit", { by: e.type, dmg: dr.dealt, hp: h.hp });
   if (h.hp <= 0) {
     setMode("defeat");
     recordBest();
@@ -631,33 +659,55 @@ function hurtHero(e) {
 }
 
 function gainXp(amount) {
-  state.xp += amount;
+  prog.collectGem(Math.max(0, Math.round(amount)));
   state.gemsCollected += 1;
-  while (state.xp >= state.xpNext) {
-    state.xp -= state.xpNext;
-    state.level += 1;
-    state.xpNext = xpNeeded(state.level);
-    state.pendingLevels += 1;
-  }
+  syncHeroFromProg();
 }
 
 function stepCombat(dt) {
   const h = state.hero;
-  // round timer & mini-boss trigger
-  if (!state.boss) {
-    state.roundT += dt;
-    if (!state.bossSpawned && state.roundT >= ROUND_DUR) {
-      state.bossSpawned = true;
-      spawnBoss(ROUND_CFG[state.round].boss);
+  // Progression System v1.1: advance rings, fire one-shot elite / boss beats
+  const tk = prog.tick(dt);
+  // Progression v1.1 tick() can skip elite/boss beats on fixed 1/60 steps (beatsBetween lower-bound epsilon),
+  // so beats are detected from pacing.beatsUpTo(elapsed) instead; each beat key is still handled once.
+  const beatEvents = [];
+  for (const key of prog.pacing.beatsUpTo(prog.elapsedSec)) {
+    if (state.beatsHandled.has(key)) continue;
+    state.beatsHandled.add(key);
+    const parts = key.split(":");
+    beatEvents.push({ type: parts[0], key, ringIndex: Number(parts[1]), beat: parts[2] ? Number(parts[2]) : 1 });
+  }
+  const stepEvents = tk.events.filter((e) => e.type === "ring").concat(beatEvents);
+  for (const evt of stepEvents) {
+    if (evt.type === "ring") {
+      state.ringSeen.push(evt.ringIndex);
+      ev("round", { ring: evt.ringIndex });
+      toasts.push(String(evt.ring.name || evt.ring).toUpperCase());
+    } else if (evt.type === "elite") {
+      state.eliteSeen += 1;
+      const spec = ELITE_SPECS[Math.min(ELITE_SPECS.length - 1, Math.max(0, evt.ringIndex - 3))];
+      // elites stop once the Boss Gate boss has been announced; never overwrite a queued final boss
+      if (!state.bossSeen) { if (state.boss) { if (state.pendingBoss !== FINAL_BOSS) state.pendingBoss = spec; } else spawnBoss(spec); }
+    } else if (evt.type === "boss") {
+      state.bossSeen = true;
+      if (state.boss) state.pendingBoss = FINAL_BOSS; else spawnBoss(FINAL_BOSS);
     }
   }
+  state.round = prog.pacingNow().ringIndex;
+  if (!state.boss && state.pendingBoss) { const pb = state.pendingBoss; state.pendingBoss = null; spawnBoss(pb); }
 
-  // spawns (0.4x rate during boss fights)
-  const spawnDt = state.boss ? dt * 0.4 : dt;
-  const spawns = state.waves.step(spawnDt, { player: h, active: state.enemies.length });
+  // spawns driven by pacingNow(): interval + maxActive + unlockedKinds (0.4x rate during boss fights)
+  const P = prog.pacingNow();
+  let spawnDt = dt * (WAVE_BASE_INTERVAL / P.spawnIntervalSec);
+  if (state.boss) spawnDt *= 0.4;
+  const regular = state.enemies.filter((e) => !e.isBoss && !e.dead).length;
+  const spawns = state.waves.step(spawnDt, { player: h, active: regular + Math.max(0, ENEMY_CAP - P.maxActive) });
   for (const sp of spawns) {
     if (state.enemies.length >= ENEMY_CAP) break;
-    const type = ENEMY_TYPES[sp.type] ? sp.type : "imp";
+    const kinds = P.unlockedKinds;
+    let type = ENEMY_TYPES[sp.type] ? sp.type : "imp";
+    if (!kinds.includes(type)) type = kinds[Math.floor(E.rng() * kinds.length)] || "imp";
+    if (!ENEMY_TYPES[type]) type = "imp";
     state.enemies.push(makeEnemy(type, sp.x, sp.y));
     state.spawned += 1;
   }
@@ -799,16 +849,17 @@ function stepCombat(dt) {
     magneticPickup(pPos, state.heals, {
       pullRadius: 64, collectRadius: 28, accel: 900, maxSpeed: 320, curve: "smooth", dt, removeCollected: true,
       onCollect: (hl) => {
-        h.hp = Math.min(h.maxHp, h.hp + hl.heal);
-        ev("heal", { amount: hl.heal, hp: h.hp });
-        state.popups.push({ x: h.x, y: h.y - HERO_H - 4, text: "+" + hl.heal + " HP", t: 0, color: "#7dff8b" });
+        const hr = prog.healPickup();
+        syncHeroFromProg();
+        ev("heal", { amount: hr.healed, hp: h.hp });
+        state.popups.push({ x: h.x, y: h.y - HERO_H - 4, text: "+" + hr.healed + " HP", t: 0, color: "#7dff8b" });
         if (E.audio) E.audio.play("heal", { vol: 0.8 });
       },
     });
   }
 
   // hero timers + contact knockback push
-  if (h.inv > 0) h.inv -= dt;
+  h.inv = prog.health.snapshot().iframeLeft;
   if (state.heroHitFlash > 0) state.heroHitFlash = Math.max(0, state.heroHitFlash - dt * 3.2);
   h.x = clamp(h.x + h.kx * dt, BORDER + EDGE_PAD, WORLD_W - BORDER - EDGE_PAD);
   h.y = clamp(h.y + h.ky * dt, EDGE_TOP, WORLD_H - BORDER - EDGE_PAD);
@@ -888,11 +939,11 @@ function reset() {
   lighting.clear();
   state = {
     t: 0, tick: 0,
-    hero: { x: WORLD_W / 2, y: WORLD_H / 2, vx: 0, vy: 0, hp: 100, maxHp: 100, facing: 1, moving: 0, moveBlend: 0, lean: 0, bobOffset: 0,
+    hero: { x: WORLD_W / 2, y: WORLD_H / 2, vx: 0, vy: 0, hp: 20, maxHp: 20, facing: 1, moving: 0, moveBlend: 0, lean: 0, bobOffset: 0,
       behaviors: [hopBob({ rate: 12, height: 4 })] },
     landmarks: buildLandmarks(),
     lookX: 0, lookY: 0,
-    round: 1, level: 1, xp: 0, xpNext: 5, kills: 0,
+    round: 0, level: 1, xp: 0, xpNext: 8, kills: 0,
     emberAcc: 0, dustAcc: 0,
   };
   state.lights = [];
@@ -1090,6 +1141,7 @@ function fmtTime(t) {
   return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
 }
 
+function h0hp() { return Math.ceil(state.hero.hp); }
 function drawHud() {
   drawRect(ctx, 0, 0, VIEW_W, 34, "rgba(12,4,8,0.84)");
   drawBar(ctx, 0, 0, VIEW_W, 12, state.xp / state.xpNext, { bg: "#2a1420", fill: "#3fd0ff", inset: 0, insetY: 1 });
@@ -1098,7 +1150,10 @@ function drawHud() {
   drawRect(ctx, 10, 12, 62, 20, "#240a14", 0.9);
   drawRect(ctx, 10, 12, 62, 1.5, GOLD);
   labelLeft("LV " + state.level, 18, 27, 14, "#f4e6c6");
-  const roundLabel = state.boss ? (state.boss.isFinal ? "FINAL BOSS" : "ROUND " + state.round + " · BOSS") : ("ROUND " + state.round + " · " + fmtTime(Math.max(0, ROUND_DUR - state.roundT)));
+  const PN = prog.pacingNow();
+  const ringName = String(PN.ringName || PN.ring).toUpperCase();
+  const roundLabel = state.boss ? (state.boss.isFinal ? "FINAL BOSS" : "ELITE · " + state.boss.name) : (ringName + " · " + fmtTime(Math.floor(state.t)));
+  labelLeft("HP " + Math.max(0, h0hp()) + "/" + state.hero.maxHp, 82, 27, 14, state.hero.hp <= state.hero.maxHp * 0.25 ? "#ff5060" : "#ffb3bf");
   label(roundLabel, VIEW_W / 2, 27, 15, "#f7ebd0");
   labelRight("KILLS " + state.kills, VIEW_W - 14, 27, 14, GOLD);
 
@@ -1167,7 +1222,7 @@ function drawEndOverlay() {
   drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: win ? "#ffe08a" : CRIMSON, width: 3 });
   label(win ? "VICTORY" : "DEFEATED", VIEW_W / 2, py + 48, 30, win ? "#ffe394" : "#ff4d62");
   label(win ? "THE ABYSSAL OVERLORD HAS FALLEN" : "THE CRIMSON BLADE FELL IN BATTLE", VIEW_W / 2, py + 76, 13, "#e6d2b8");
-  label("LEVEL " + state.level + "  ·  ROUND " + state.round + "  ·  TIME " + fmtTime(state.t), VIEW_W / 2, py + 124, 15, "#f7ebd0");
+  label("LEVEL " + state.level + "  ·  RING " + prog.pacingNow().ringIndex + "  ·  TIME " + fmtTime(Math.floor(state.t)), VIEW_W / 2, py + 124, 15, "#f7ebd0");
   label("KILLS " + state.kills + "  ·  DAMAGE " + Math.round(state.damageDealt), VIEW_W / 2, py + 154, 15, GOLD);
   const ready = state.uiGuard <= 0;
   label(ready ? "PRESS SPACE / ENTER OR CLICK TO PLAY AGAIN" : "...", VIEW_W / 2, py + 214, 13, ready ? "#ffe8b0" : "#886670");
@@ -1259,12 +1314,16 @@ function updateBotSight() {
   state.heals.forEach((hl, i) => DBG.track("heal" + i, { x: hl.x, y: hl.y, w: 22, h: 22, label: "heal", kind: "heal", color: "#ff8fd0" }));
   DBG.metric("mode", state.mode);
   DBG.metric("scene", scenes.mode());
-  DBG.metric("round", state.round);
+  DBG.metric("ring", prog.pacingNow().ringIndex + " " + prog.pacingNow().ring);
+  DBG.metric("hp", Math.ceil(state.hero.hp) + "/" + state.hero.maxHp);
+  DBG.metric("hitsToDie", prog.hitsToDie());
+  DBG.metric("xp", state.xp + "/" + state.xpNext);
+  DBG.metric("pendingLevels", prog.pendingLevels);
   DBG.metric("level", state.level);
   DBG.metric("kills", state.kills);
   DBG.metric("enemies", state.enemies.length);
   DBG.metric("gems", state.gems.length);
-  DBG.metric("hp", Math.ceil(h.hp));
+
   DBG.metric("seed", SEED);
 }
 
@@ -1323,6 +1382,12 @@ if (typeof window !== "undefined") {
         gems: state.gems.length, gemsCollected: state.gemsCollected, heals: state.heals.length,
         sigils: state.sigils.length, bolts: state.bolts.length, slashes: state.slashes.length, popups: state.popups.length,
         boss: state.boss ? { name: state.boss.name, hp: state.boss.hp, maxHp: state.boss.maxHp } : null,
+        enemyList: state.enemies.filter((e) => !e.dead).map((e) => ({ x: Math.round(e.x), y: Math.round(e.y), boss: !!e.isBoss, hp: e.hp })),
+        gemList: state.gems.map((g) => ({ x: Math.round(g.x), y: Math.round(g.y) })),
+        healList: state.heals.map((g) => ({ x: Math.round(g.x), y: Math.round(g.y) })),
+        ring: prog ? prog.pacingNow().ringIndex : 0, hitsToDie: prog ? prog.hitsToDie() : null,
+        ringsSeen: state.ringSeen || [], elitesSeen: state.eliteSeen || 0, bossGateSeen: !!state.bossSeen,
+        progression: prog ? prog.serialize() : null,
         cards: state.cards.map((c) => c.id),
         upgrades: { ...state.upgrades },
       };

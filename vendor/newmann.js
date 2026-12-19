@@ -1,5 +1,5 @@
 /**
- * Newmann Game Engine front door (engine-frontdoor v1.3, PROPOSED, not DONE).
+ * Newmann Game Engine front door (engine-frontdoor v1.4, DONE 2026-12-19 by Splaze).
  * ONE import line for a game:  import { createEngine } from "./newmann.js" (inside vendor/);
  * Re-exports the 12 core modules (splazeloop, math-library, input-system v1.1, event-system, hit-check, weight-impact,
  * effects-system, lighting-system, sprite-system v2.7, sidescroll-camera, audio-system, ui-system v3.1) plus
@@ -25,8 +25,9 @@ import * as debugTools from "./debug-tools.js";
 import * as sceneManager from "./scene-manager.js";
 import * as sceneSystem from "./scene-system.js";
 import * as saveSystem from "./save-system.js";
+import * as progressionSystem from "./progression-system.js";
 
-export const FRONTDOOR_VERSION = "1.3.0-proposed";
+export const FRONTDOOR_VERSION = "1.4.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -78,6 +79,13 @@ export { createSceneManager, MODES as SCENE_MODES } from "./scene-manager.js";
 export { createScene } from "./scene-system.js";
 // save-system v1
 export { createSave } from "./save-system.js";
+// progression-system v1.1 (slow, deliberate Survivors progression: health, XP, rings, upgrade ledger, simulation + verifier)
+// progression mulberry32 is reachable as progressionSystem.mulberry32 (named namespace export; bare mulberry32 stays splazeloop's).
+export { progressionSystem };
+export {
+  createProgression, createHealth, createXp, createPacing, createUpgradeLedger, simulateProgression, verifyProgression,
+  HOOKS as PROGRESSION_HOOKS, COMPATIBLE_VERSIONS as PROGRESSION_COMPATIBLE_VERSIONS,
+} from "./progression-system.js";
 
 // ---- ergonomic scalar helpers ----
 export function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
