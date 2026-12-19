@@ -1,0 +1,1130 @@
+// Booba Survivors - Section 1: World & Feel + Section 2: Combat & Juice + Section 3: Loop & Progression (PROPOSED, not DONE; only Splaze sets DONE).
+// ONE import line brings in the whole engine through the front door ./vendor/newmann.js.
+import {
+  createEngine, clamp, lerp, dist, norm,
+  clearFrame, drawTiledFloor, drawSprite, drawDecal, drawBar, drawRect, drawArcStroke, drawScreenFlash, withTransform, nameTag, sortByY,
+  breatheScale, drawPopups,
+  stepBehaviors, hopBob, chase, orbit, flashDecay, despawnAfter,
+  hitJuice, stepHitJuice, waveSpawner, magneticPickup,
+  loadAssets, hashHex,
+} from "./vendor/newmann.js";
+
+const VIEW_W = 960, VIEW_H = 540;
+const WORLD_W = 2400, WORLD_H = 2400;
+const TILE = 160;
+const BORDER = 28;
+const HERO_H = 84;
+const HERO_SPEED_BASE = 215;
+const HERO_ACCEL = 16, HERO_BRAKE = 22;
+const EDGE_PAD = 34;
+const EDGE_TOP = 124;
+
+const params = new URLSearchParams(location.search);
+const SEED = Number(params.get("seed") || 42);
+const FAST = params.get("fast") === "1";
+const ROUND_DUR = FAST ? 4 : 50;
+const BOSS_HP_SCALE = FAST ? 0.05 : 1;
+
+const E = createEngine({
+  canvas: "c", seed: SEED, viewW: VIEW_W, viewH: VIEW_H,
+  input: [
+    "action left KeyA ArrowLeft",
+    "action right KeyD ArrowRight",
+    "action up KeyW ArrowUp",
+    "action down KeyS ArrowDown",
+    "action holdMouse Mouse0",
+    "action pick1 Digit1",
+    "action pick2 Digit2",
+    "action pick3 Digit3",
+    "action confirm Space Enter",
+    "action restart KeyR",
+  ].join("\n"),
+  effects: {
+    presets: {
+      ember: { count: 1, speed: [14, 34], angle: [-Math.PI * 0.72, -Math.PI * 0.28], life: [1.6, 3.0], size: [1.4, 2.8], grow: 0.4,
+        gravity: -14, drag: 0.4, alpha: 0.9, shape: "circle", color: ["#ffb347", "#ff7a2a", "#ff4a3a", "#ffd27a"] },
+      dust: { count: 1, speed: [4, 12], angle: [0, Math.PI * 2], life: [3.0, 5.0], size: [1.0, 1.8], grow: 1,
+        gravity: -3, drag: 0.2, alpha: 0.35, shape: "circle", color: ["#c9b8c8", "#a898b0", "#e0c8b8"] },
+      blood: { count: 7, speed: [60, 190], angle: [0, Math.PI * 2], life: [0.25, 0.5], size: [2, 4], grow: 0.5,
+        gravity: 260, drag: 2.2, alpha: 0.95, shape: "circle", color: ["#c8102e", "#8e0b22", "#ff3b4e"] },
+      deathburst: { count: 16, speed: [80, 260], angle: [0, Math.PI * 2], life: [0.35, 0.7], size: [3, 6], grow: 0.3,
+        gravity: 200, drag: 2.5, alpha: 1, shape: "circle", color: ["#e0142f", "#ff5a3c", "#ffd27a", "#6e0718"] },
+      slashspark: { count: 6, speed: [120, 280], angle: [0, Math.PI * 2], life: [0.15, 0.32], size: [1.5, 3], grow: 0.6,
+        gravity: 0, drag: 3, alpha: 1, shape: "line", trail: 0.04, color: ["#ffe2a0", "#ffb347", "#fff4d6"] },
+      goldburst: { count: 24, speed: [90, 300], angle: [0, Math.PI * 2], life: [0.4, 0.85], size: [3, 6.5], grow: 0.3,
+        gravity: 120, drag: 2.0, alpha: 1, shape: "circle", color: ["#ffd27a", "#ff8e3c", "#ff3b5c", "#fff4d6"] },
+    },
+  },
+  impact: { masses: { hero: 3, imp: 1, shambler: 2.2, wisp: 0.8, crawler: 1.6, gourd: 1.8, boss: 6, slash: 2, sigil: 1.2, bolt: 1.1 } },
+  audio: {
+    sound: [
+      "snd slash noise d 0.16 a 0.004 v 0.45 bp 1800>700 vary 2 0.08 max 4",
+      "snd sigil tri f 880>1320 d 0.09 a 0.002 v 0.22 vary 3 0.1 max 4",
+      "snd bolt saw f 920>380 d 0.11 a 0.002 v 0.26 lp 2200 vary 3 0.08 max 5",
+      "snd hit square f 220>110 d 0.08 a 0.002 v 0.25 vary 2 0.1 max 6",
+      "snd kill noise d 0.28 a 0.003 v 0.5 lp 1400>300 + sine f 160>60 d 0.22 v 0.35 vary 2 0.08 max 5",
+      "snd hurt saw f 180>70 d 0.3 a 0.004 v 0.5 lp 900 vary 1 0.05 max 2",
+      "snd gem sine f 660>990 d 0.08 a 0.002 v 0.2 vary 4 0.06 max 6",
+      "snd heal tri f 520>1040 d 0.24 a 0.004 v 0.35 vary 1 0.04 max 2",
+      "snd levelup tri f 440>880 d 0.35 a 0.005 v 0.4 + sine f 660>1320 d 0.3 v 0.3 max 2",
+      "snd boss saw f 110>55 d 0.55 a 0.01 v 0.55 lp 700 + noise d 0.4 v 0.3 lp 400 max 2",
+      "snd victory tri f 523>1046 d 0.6 a 0.01 v 0.45 + sine f 784>1568 d 0.5 v 0.35 max 1",
+      "snd defeat saw f 200>55 d 0.65 a 0.01 v 0.45 lp 600 max 1",
+    ].join("\n"),
+  },
+  camera: { mode: "free", x: WORLD_W / 2, y: WORLD_H / 2, bounds: { x: 0, y: 0, w: WORLD_W, h: WORLD_H }, free: { followEase: 0.0008 } },
+  lighting: { seed: SEED + 7 },
+});
+const { ctx, input, camera: cam, fx, loop, lighting, canvas, toasts } = E;
+
+const ART = {
+  floor: "./assets/floor-tile.png",
+  hero: "./assets/hero.png",
+  shadow: "./assets/shadow.png",
+  brazier: "./assets/brazier.png",
+  pillar: "./assets/pillar.png",
+  rune: "./assets/rune-circle.png",
+  aura: "./assets/aura-ring.png",
+  imp: "./assets/enemy-imp.png",
+  shambler: "./assets/enemy-shambler.png",
+  wisp: "./assets/enemy-wisp.png",
+  crawler: "./assets/enemy-crawler.png",
+  gourd: "./assets/enemy-gourd.png",
+  matriarch: "./assets/boss-matriarch.png",
+  overlord: "./assets/boss-overlord.png",
+  slash: "./assets/slash-arc.png",
+  sigil: "./assets/blood-sigil.png",
+  bolt: "./assets/scarlet-bolt.png",
+  gemGreen: "./assets/xp-gem-green.png",
+  gemPurple: "./assets/xp-gem-purple.png",
+  gemGold: "./assets/xp-gem-gold.png",
+  heal: "./assets/heal-chalice.png",
+};
+let IMG = {};
+let audioUnlocked = false;
+
+// ---------- pointer / touch (mouse-hold walks toward cursor, touch drag = floating joystick, UI card clicks) ----------
+const pointer = { x: VIEW_W / 2, y: VIEW_H / 2, inside: false, touchId: null, tx0: 0, ty0: 0, tx: 0, ty: 0, touch: false, downMode: null, clicked: null };
+const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"]);
+function toCanvas(e) {
+  const r = canvas.getBoundingClientRect();
+  const sx = r.width > 0 ? canvas.width / r.width : 1, sy = r.height > 0 ? canvas.height / r.height : 1;
+  return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy };
+}
+function clearPointer() { pointer.touch = false; pointer.touchId = null; pointer.downMode = null; }
+if (typeof window !== "undefined" && canvas) {
+  window.addEventListener("keydown", (e) => { if (MOVE_KEYS.has(e.code) && e.preventDefault) e.preventDefault(); });
+  canvas.addEventListener("pointermove", (e) => {
+    const p = toCanvas(e);
+    if (e.pointerType === "touch" || e.pointerType === "pen") { if (pointer.touchId === e.pointerId) { pointer.tx = p.x; pointer.ty = p.y; } }
+    else { pointer.x = p.x; pointer.y = p.y; pointer.inside = true; }
+  });
+  canvas.addEventListener("pointerdown", (e) => {
+    const p = toCanvas(e);
+    pointer.downMode = state ? state.mode : null;
+    if (e.pointerType === "touch" || e.pointerType === "pen") { pointer.touchId = e.pointerId; pointer.touch = true; pointer.tx0 = p.x; pointer.ty0 = p.y; pointer.tx = p.x; pointer.ty = p.y; }
+    else { pointer.x = p.x; pointer.y = p.y; pointer.inside = true; }
+  });
+  const up = (e) => {
+    const p = toCanvas(e);
+    if (state && pointer.downMode === state.mode && state.mode !== "play") pointer.clicked = { x: p.x, y: p.y, mode: state.mode };
+    pointer.downMode = null;
+    if (pointer.touchId === e.pointerId) clearPointer();
+  };
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", clearPointer);
+  canvas.addEventListener("pointerleave", () => { pointer.inside = false; });
+  canvas.addEventListener("contextmenu", (e) => { if (e.preventDefault) e.preventDefault(); });
+  window.addEventListener("blur", clearPointer);
+  const unlockAudio = () => {
+    if (!E.audio || audioUnlocked) return;
+    audioUnlocked = true;
+    try {
+      const AC = typeof AudioContext === "function" ? AudioContext : (typeof webkitAudioContext === "function" ? webkitAudioContext : null);
+      E.audio.unlock(AC ? () => new AC() : null);
+    } catch (err) { /* no audio output: stay silent */ }
+  };
+  window.addEventListener("keydown", unlockAudio);
+  window.addEventListener("pointerdown", unlockAudio);
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden) clearPointer(); });
+}
+
+// ---------- world layout (seeded) ----------
+function buildLandmarks() {
+  const list = [];
+  const cx = WORLD_W / 2, cy = WORLD_H / 2;
+  list.push({ kind: "rune", x: cx, y: cy + 10, w: 330, h: 165 });
+  const rings = [
+    { r: 330, n: 6, kind: "brazier", off: Math.PI / 6 },
+    { r: 560, n: 8, kind: "pillar", off: 0 },
+    { r: 820, n: 10, kind: "brazier", off: Math.PI / 10 },
+    { r: 1040, n: 12, kind: "pillar", off: 0 },
+  ];
+  for (const ring of rings) {
+    for (let i = 0; i < ring.n; i++) {
+      const a = ring.off + (i / ring.n) * Math.PI * 2;
+      const jr = (E.rng() - 0.5) * 40;
+      const x = clamp(cx + Math.cos(a) * (ring.r + jr), 120, WORLD_W - 120);
+      const y = clamp(cy + Math.sin(a) * (ring.r + jr), 160, WORLD_H - 80);
+      list.push({ kind: ring.kind, x, y });
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.4;
+    list.push({ kind: "rune", x: cx + Math.cos(a) * 690, y: cy + Math.sin(a) * 690, w: 220, h: 110 });
+  }
+  for (const [x, y] of [[170, 190], [WORLD_W - 170, 190], [170, WORLD_H - 150], [WORLD_W - 170, WORLD_H - 150]]) list.push({ kind: "brazier", x, y });
+  return list;
+}
+
+// ======================= Section 2 & 3: Combat, Rounds, Bosses, Pickups & Progression =======================
+const ENEMY_CAP = 150;
+const GEM_CAP = 260;
+const HEAL_CAP = 8;
+const HERO_IFRAMES = 0.7;
+const BOSS_IFRAMES = 1.0;
+
+const ENEMY_TYPES = {
+  imp:      { hp: 6,  speed: 100, dmg: 4, xp: 1, w: 56, h: 64, r: 19, mass: "imp",      hop: { rate: 13, height: 7 } },
+  shambler: { hp: 18, speed: 46,  dmg: 7, xp: 2, w: 54, h: 82, r: 22, mass: "shambler", hop: { rate: 6, height: 3 } },
+  wisp:     { hp: 12, speed: 72,  dmg: 5, xp: 2, w: 32, h: 76, r: 19, mass: "wisp",     hop: { rate: 3, height: 6 } },
+  crawler:  { hp: 28, speed: 62,  dmg: 9, xp: 3, w: 36, h: 82, r: 21, mass: "crawler",  hop: { rate: 9, height: 5 } },
+  gourd:    { hp: 24, speed: 84,  dmg: 10, xp: 3, w: 48, h: 78, r: 21, mass: "gourd",    hop: { rate: 11, height: 8 } },
+};
+
+const ROUND_CFG = {
+  1: { rateStart: 1.0, rateEnd: 2.5, hpMult: 1.0, spdMult: 1.0,  xpBonus: 0, weights: { imp: 6, shambler: 2.5, wisp: 1.5 },
+       boss: { id: "matriarch", name: "CRIMSON MATRIARCH", hp: 380, speed: 68, dmg: 14, xp: 25, sprite: "matriarch", w: 72, h: 136, r: 34, isFinal: false } },
+  2: { rateStart: 1.6, rateEnd: 4.1, hpMult: 1.7, spdMult: 1.06, xpBonus: 0, weights: { imp: 4, shambler: 2.5, wisp: 2, crawler: 2.5 },
+       boss: { id: "juggernaut", name: "OBSIDIAN JUGGERNAUT", hp: 900, speed: 58, dmg: 18, xp: 35, sprite: "overlord", w: 104, h: 138, r: 38, isFinal: false } },
+  3: { rateStart: 2.2, rateEnd: 5.2, hpMult: 2.5, spdMult: 1.12, xpBonus: 1, weights: { imp: 2.5, shambler: 2, wisp: 2, crawler: 3, gourd: 3 },
+       boss: { id: "banshee", name: "VOID BANSHEE", hp: 1300, speed: 78, dmg: 20, xp: 45, sprite: "matriarch", w: 78, h: 146, r: 36, isFinal: false } },
+};
+const FINAL_BOSS = { id: "overlord", name: "ABYSSAL OVERLORD", hp: 3000, speed: 64, dmg: 26, xp: 0, sprite: "overlord", w: 122, h: 162, r: 44, isFinal: true };
+
+const UPGRADES = [
+  { id: "cleave", name: "CRIMSON CLEAVE", max: 5, kind: "weapon", icon: "slash",
+    desc: (lv) => ["+4 DMG, WIDER ARC", "FASTER SWING (-0.08s)"][0] + " · LV " + (lv + 1) },
+  { id: "sigil", name: "BLOOD SIGIL", max: 5, kind: "weapon", icon: "sigil",
+    desc: (lv) => "+1 ORBIT SIGIL · +2 DMG · LV " + (lv + 1) },
+  { id: "bolt", name: "SCARLET BOLT", max: 5, kind: "weapon", icon: "bolt",
+    desc: (lv) => lv === 0 ? "NEW: FIRES CRIMSON LANCES" : (lv === 1 || lv === 3 ? "+1 BOLT & +5 DMG · LV " + (lv + 1) : "+5 DMG & FASTER FIRE · LV " + (lv + 1)) },
+  { id: "haste", name: "HASTE BOOTS", max: 4, kind: "passive", icon: "aura",
+    desc: (lv) => "+10% MOVE SPEED · LV " + (lv + 1) },
+  { id: "heart", name: "SANGUINE HEART", max: 4, kind: "passive", icon: "heal",
+    desc: (lv) => "+20 MAX HP & HEAL · LV " + (lv + 1) },
+  { id: "magnet", name: "SOUL MAGNET", max: 3, kind: "passive", icon: "gemGold",
+    desc: (lv) => "+45% GEM PULL RANGE · LV " + (lv + 1) },
+  { id: "elixir", name: "BLOOD ELIXIR", max: 99, kind: "heal", icon: "heal",
+    desc: () => "HEAL 40% MAX HP NOW" },
+];
+
+const CARD_W = 248, CARD_H = 220, CARD_GAP = 26, CARD_Y = 122;
+function cardRect(i) {
+  const total = CARD_W * 3 + CARD_GAP * 2;
+  const x0 = (VIEW_W - total) / 2;
+  return { x: x0 + i * (CARD_W + CARD_GAP), y: CARD_Y, w: CARD_W, h: CARD_H };
+}
+
+function boxSprite(o, w, h, feet) {
+  o.bounds = () => feet ? { x: o.x - w / 2, y: o.y - h, w, h } : { x: o.x - w / 2, y: o.y - h / 2, w, h };
+  return o;
+}
+
+function makeRoundWaves(round) {
+  const R = ROUND_CFG[round] || ROUND_CFG[3];
+  return waveSpawner({
+    seed: SEED + 11 * round,
+    viewport: { w: VIEW_W, h: VIEW_H },
+    margin: 60,
+    bounds: { x: BORDER, y: BORDER, w: WORLD_W - 2 * BORDER, h: WORLD_H - 2 * BORDER },
+    maxActive: ENEMY_CAP,
+    waves: [
+      { start: 0.6, duration: ROUND_DUR, rateStart: R.rateStart, rateEnd: R.rateEnd, curve: "linear", burst: 1, weights: R.weights },
+      { start: ROUND_DUR + 0.6, rate: R.rateEnd, burst: 2, weights: R.weights },
+    ],
+  });
+}
+
+function cleaveStats() {
+  const lv = state.upgrades.cleave;
+  return {
+    every: Math.max(0.38, 0.75 - (lv - 1) * 0.08),
+    dmg: 12 + (lv - 1) * 4,
+    reach: 150 + (lv - 1) * 16,
+    half: 1.2 + (lv - 1) * 0.1,
+    life: 0.2,
+    knock: 260,
+  };
+}
+function sigilStats() {
+  const lv = state.upgrades.sigil;
+  return { count: Math.min(5, 1 + lv), radius: 74 + (lv - 1) * 6, spin: 2.7 + (lv - 1) * 0.35, dmg: 6 + (lv - 1) * 2, r: 17, cooldown: 0.45, knock: 150 };
+}
+function boltStats() {
+  const lv = state.upgrades.bolt;
+  if (lv <= 0) return null;
+  return { every: Math.max(0.55, 1.05 - (lv - 1) * 0.11), count: lv >= 4 ? 3 : lv >= 2 ? 2 : 1, dmg: 14 + (lv - 1) * 5, speed: 460, life: 1.5, knock: 180 };
+}
+function heroSpeed() { return HERO_SPEED_BASE * (1 + state.upgrades.haste * 0.1); }
+function magnetRadius() { return 110 * (1 + state.upgrades.magnet * 0.45); }
+function xpNeeded(lv) { return 5 + (lv - 1) * 4; }
+
+function rebuildSigils() {
+  for (const sg of state.sigils) E.hits.remove(sg);
+  state.sigils = [];
+  const S = sigilStats();
+  const h = state.hero;
+  for (let i = 0; i < S.count; i++) {
+    const a = (i / S.count) * Math.PI * 2;
+    const sg = { kind: "sigil", x: h.x + Math.cos(a) * S.radius, y: h.y - 34 + Math.sin(a) * S.radius * 0.8, spin: 0,
+      behaviors: [orbit({ radius: S.radius, angularSpeed: S.spin, angle: a })] };
+    boxSprite(sg, S.r * 2, S.r * 2, false);
+    E.hits.add(sg, { group: "sigil" });
+    state.sigils.push(sg);
+  }
+}
+
+function makeEnemy(type, x, y) {
+  const T = ENEMY_TYPES[type] || ENEMY_TYPES.imp;
+  const R = ROUND_CFG[state.round] || ROUND_CFG[3];
+  const hp = Math.max(1, Math.round(T.hp * R.hpMult));
+  const spd = T.speed * R.spdMult;
+  const e = {
+    kind: "enemy", type, sprite: type, isBoss: false, isFinal: false, name: type,
+    x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp, maxHp: hp, flash: 0, bobOffset: 0,
+    r: T.r, w: T.w, h: T.h, dmg: T.dmg, xp: T.xp + R.xpBonus, speed: spd, facing: 1, dead: false, hurtT: 0, sigilCd: new Map(), phase: E.rng() * 6.28,
+    behaviors: [chase({ speed: spd, stopRadius: 6 }), hopBob({ rate: T.hop.rate, height: T.hop.height, phase: E.rng() * 6 }), flashDecay({ rate: 7 })],
+  };
+  boxSprite(e, T.w * 0.72, T.h * 0.8, true);
+  E.hits.add(e, { group: "enemy" });
+  if (E.impact) E.impact.add(e, { mass: T.mass });
+  return e;
+}
+
+function spawnBoss(spec) {
+  const h = state.hero;
+  const a = E.rng() * Math.PI * 2;
+  const bx = clamp(h.x + Math.cos(a) * 340, BORDER + 60, WORLD_W - BORDER - 60);
+  const by = clamp(h.y + Math.sin(a) * 240, EDGE_TOP + 40, WORLD_H - BORDER - 60);
+  const hp = Math.max(10, Math.round(spec.hp * BOSS_HP_SCALE));
+  const b = {
+    kind: "enemy", type: spec.id, sprite: spec.sprite, isBoss: true, isFinal: !!spec.isFinal, name: spec.name,
+    x: bx, y: by, vx: 0, vy: 0, kx: 0, ky: 0, hp, maxHp: hp, flash: 0, bobOffset: 0,
+    r: spec.r, w: spec.w, h: spec.h, dmg: spec.dmg, xp: spec.xp, speed: spec.speed, facing: 1, dead: false, hurtT: 99, sigilCd: new Map(), phase: 0,
+    behaviors: [chase({ speed: spec.speed, stopRadius: 12 }), hopBob({ rate: 5, height: 5 }), flashDecay({ rate: 7 })],
+  };
+  boxSprite(b, spec.w * 0.72, spec.h * 0.82, true);
+  E.hits.add(b, { group: "enemy" });
+  if (E.impact) E.impact.add(b, { mass: "boss" });
+  lighting.add(b, { color: spec.isFinal ? "#ffaa33" : "#ff3355", radius: 220, intensity: 1.15, bloom: 0.3, offset: [0, -spec.h * 0.5] });
+  state.enemies.push(b);
+  state.boss = b;
+  state.spawned += 1;
+  fx.shake(0.5);
+  fx.burst("goldburst", { x: bx, y: by - spec.h * 0.4 });
+  if (E.audio) E.audio.play("boss", { vol: 0.85 });
+  toasts.push((spec.isFinal ? "FINAL BOSS: " : "MINI-BOSS: ") + spec.name);
+}
+
+function dropGem(x, y, xp) {
+  if (xp <= 0) return;
+  if (state.gems.length >= GEM_CAP) {
+    state.gems[0].xp += xp;
+    state.gems[0].tier = state.gems[0].xp >= 8 ? "gemGold" : state.gems[0].xp >= 3 ? "gemPurple" : "gemGreen";
+    return;
+  }
+  const tier = xp >= 8 ? "gemGold" : xp >= 3 ? "gemPurple" : "gemGreen";
+  state.gems.push({ x, y, vx: 0, vy: 0, xp, tier, bob: E.rng() * 6.28 });
+}
+
+function dropHeal(x, y) {
+  if (state.heals.length >= HEAL_CAP) return;
+  state.heals.push({ x, y, vx: 0, vy: 0, heal: 25, bob: E.rng() * 6.28 });
+}
+
+function setupCombat() {
+  E.hits.clear();
+  if (E.impact) E.impact.reset();
+  toasts.clear();
+  const h = state.hero;
+  h.inv = 0; h.kx = 0; h.ky = 0; h.hurtFlash = 0;
+  boxSprite(h, 40, 60, true);
+  E.hits.add(h, { group: "hero" });
+  if (E.impact) E.impact.add(h, { mass: "hero", dynamic: false });
+  state.mode = "play";
+  state.uiGuard = 0;
+  state.round = 1;
+  state.roundT = 0;
+  state.bossSpawned = false;
+  state.boss = null;
+  state.waves = makeRoundWaves(1);
+  state.enemies = [];
+  state.popups = [];
+  state.slashes = [];
+  state.bolts = [];
+  state.gems = [];
+  state.heals = [];
+  state.sigils = [];
+  state.upgrades = { cleave: 1, sigil: 1, bolt: 0, haste: 0, heart: 0, magnet: 0, elixir: 0 };
+  state.pendingLevels = 0;
+  state.cards = [];
+  state.cleaveT = 0.6;
+  state.boltT = 0.4;
+  state.cleaveAim = 0;
+  state.damageDealt = 0;
+  state.spawned = 0;
+  state.gemsCollected = 0;
+  state.vacuumT = 0;
+  state.heroHitFlash = 0;
+  rebuildSigils();
+  E.hitstop = { remaining: 0, total: 0, hits: 0 };
+  toasts.push("ROUND 1 · SURVIVE THE HORDE");
+}
+
+function rollCards() {
+  const h = state.hero;
+  const pool = UPGRADES.filter((u) => (state.upgrades[u.id] || 0) < u.max).map((u) => {
+    let w = u.kind === "weapon" ? 1.4 : u.kind === "passive" ? 0.8 : (h.hp / h.maxHp < 0.6 ? 2.0 : 0.3);
+    return { u, w };
+  });
+  const picked = [];
+  while (picked.length < 3 && pool.length > 0) {
+    let sum = 0;
+    for (const p of pool) sum += p.w;
+    let r = E.rng() * sum;
+    let idx = 0;
+    for (let i = 0; i < pool.length; i++) { r -= pool[i].w; if (r <= 0) { idx = i; break; } }
+    picked.push(pool.splice(idx, 1)[0].u);
+  }
+  return picked;
+}
+
+function openLevelUp() {
+  state.pendingLevels -= 1;
+  state.mode = "levelup";
+  state.uiGuard = 0.35;
+  state.cards = rollCards();
+  clearPointer();
+  pointer.clicked = null;
+  if (E.audio) E.audio.play("levelup", { vol: 0.75 });
+}
+
+function applyUpgrade(u) {
+  if (!u) return;
+  const h = state.hero;
+  state.upgrades[u.id] = (state.upgrades[u.id] || 0) + 1;
+  if (u.id === "sigil") rebuildSigils();
+  else if (u.id === "heart") { h.maxHp += 20; h.hp = Math.min(h.maxHp, h.hp + 20); state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+20 HP", t: 0, color: "#7dff8b" }); }
+  else if (u.id === "elixir") { const amt = Math.round(h.maxHp * 0.4); h.hp = Math.min(h.maxHp, h.hp + amt); state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+" + amt + " HP", t: 0, color: "#7dff8b" }); if (E.audio) E.audio.play("heal", { vol: 0.8 }); }
+  toasts.push(u.name + (u.id === "elixir" ? " USED" : " LV " + state.upgrades[u.id]));
+  state.cards = [];
+  if (state.pendingLevels > 0) openLevelUp();
+  else state.mode = "play";
+}
+
+function nearestEnemies(x, y, maxD, count) {
+  const list = [];
+  for (const e of state.enemies) {
+    if (e.dead) continue;
+    const d = dist(x, y, e.x, e.y - e.h * 0.45);
+    if (d < maxD) list.push({ e, d });
+  }
+  list.sort((a, b) => a.d - b.d);
+  return list.slice(0, count).map((q) => q.e);
+}
+
+function onBossDefeated(boss) {
+  state.boss = null;
+  fx.burst("goldburst", { x: boss.x, y: boss.y - boss.h * 0.5 });
+  fx.shake(0.65);
+  if (boss.isFinal) {
+    state.mode = "victory";
+    state.uiGuard = 0.8;
+    clearPointer();
+    pointer.clicked = null;
+    if (E.audio) E.audio.play("victory", { vol: 0.9 });
+    toasts.push("VICTORY · ABYSSAL OVERLORD SLAIN!");
+    return;
+  }
+  // Mini-boss defeated: heal +35% max HP, pop all regular enemies into 1 XP gem each, vacuum all gems!
+  const h = state.hero;
+  const healAmt = Math.round(h.maxHp * 0.35);
+  h.hp = Math.min(h.maxHp, h.hp + healAmt);
+  state.popups.push({ x: h.x, y: h.y - HERO_H - 8, text: "+" + healAmt + " HP", t: 0, color: "#7dff8b" });
+  if (E.audio) E.audio.play("heal", { vol: 0.85 });
+  for (const e of state.enemies) {
+    if (e.dead || e.isBoss) continue;
+    e.dead = true;
+    state.kills += 1;
+    E.hits.remove(e);
+    if (E.impact) E.impact.remove(e);
+    lighting.remove(e);
+    fx.burst("deathburst", { x: e.x, y: e.y - e.h * 0.5 });
+    dropGem(e.x, e.y - 12, 1);
+  }
+  state.vacuumT = 2.6;
+  if (state.round < 3) {
+    state.round += 1;
+    state.roundT = 0;
+    state.bossSpawned = false;
+    state.waves = makeRoundWaves(state.round);
+    toasts.push("MINI-BOSS SLAIN · ROUND " + state.round + " BEGINS!");
+  } else {
+    spawnBoss(FINAL_BOSS);
+  }
+}
+
+function damageEnemy(e, dmg, fromX, fromY, opts) {
+  if (e.dead) return;
+  const o = opts || {};
+  e.hp -= dmg;
+  e.hurtT = 1.6;
+  state.damageDealt += dmg;
+  const killed = e.hp <= 0;
+  const cy = e.y - e.h * 0.5;
+  const kb = e.isBoss ? (o.knock || 120) * 0.2 : (o.knock || 160);
+  hitJuice(E, {
+    x: e.x, y: cy, from: { x: fromX, y: fromY },
+    intensity: killed ? (e.isBoss ? 1.5 : 1.25) : 0.8,
+    hitstop: killed ? (e.isBoss ? 0.12 : 0.06) : 0.02,
+    shake: killed ? (e.isBoss ? 0.6 : 0.3) : 0.09,
+    flash: 0.12,
+    particles: killed ? (e.isBoss ? "goldburst" : "deathburst") : (o.particles || "blood"),
+    knockback: kb,
+    target: e,
+    sound: killed ? "kill" : (o.sound || "hit"),
+    volume: killed ? 0.9 : 0.55,
+    popup: String(Math.round(dmg)),
+    popups: state.popups,
+  });
+  e.flash = 1;
+  e.kx += e.vx; e.ky += e.vy; e.vx = 0; e.vy = 0;
+  if (E.impact && o.attacker) {
+    try { E.impact.hit(o.attacker, e, { dt: 1 / 60 }); } catch (err) { /* impact optional */ }
+  }
+  if (killed) {
+    e.dead = true;
+    state.kills += 1;
+    E.hits.remove(e);
+    if (E.impact) E.impact.remove(e);
+    lighting.remove(e);
+    if (e.xp > 0) dropGem(e.x, e.y - 10, e.xp);
+    if (!e.isBoss && E.rng() < 0.02) dropHeal(e.x + 10, e.y - 6);
+    if (e.isBoss) onBossDefeated(e);
+  }
+}
+
+function hurtHero(e) {
+  const h = state.hero;
+  if (h.inv > 0 || h.hp <= 0 || state.mode !== "play") return;
+  h.hp = clamp(h.hp - e.dmg, 0, h.maxHp);
+  h.inv = e.isBoss ? BOSS_IFRAMES : HERO_IFRAMES;
+  state.heroHitFlash = 1;
+  const n = norm(h.x - e.x, h.y - e.y);
+  const shove = e.isBoss ? 520 : 380;
+  h.kx = (n.len > 0.01 ? n.x : 1) * shove;
+  h.ky = (n.len > 0.01 ? n.y : 0) * shove;
+  fx.shake(e.isBoss ? 0.6 : 0.45);
+  if (E.audio) E.audio.play("hurt", { vol: 0.9 });
+  state.popups.push({ x: h.x, y: h.y - HERO_H - 6, text: "-" + String(e.dmg), t: 0, color: "#ff5060" });
+  if (h.hp <= 0) {
+    state.mode = "defeat";
+    state.uiGuard = 0.8;
+    clearPointer();
+    pointer.clicked = null;
+    if (E.audio) E.audio.play("defeat", { vol: 0.9 });
+  }
+}
+
+function gainXp(amount) {
+  state.xp += amount;
+  state.gemsCollected += 1;
+  while (state.xp >= state.xpNext) {
+    state.xp -= state.xpNext;
+    state.level += 1;
+    state.xpNext = xpNeeded(state.level);
+    state.pendingLevels += 1;
+  }
+}
+
+function stepCombat(dt) {
+  const h = state.hero;
+  // round timer & mini-boss trigger
+  if (!state.boss) {
+    state.roundT += dt;
+    if (!state.bossSpawned && state.roundT >= ROUND_DUR) {
+      state.bossSpawned = true;
+      spawnBoss(ROUND_CFG[state.round].boss);
+    }
+  }
+
+  // spawns (0.4x rate during boss fights)
+  const spawnDt = state.boss ? dt * 0.4 : dt;
+  const spawns = state.waves.step(spawnDt, { player: h, active: state.enemies.length });
+  for (const sp of spawns) {
+    if (state.enemies.length >= ENEMY_CAP) break;
+    const type = ENEMY_TYPES[sp.type] ? sp.type : "imp";
+    state.enemies.push(makeEnemy(type, sp.x, sp.y));
+    state.spawned += 1;
+  }
+
+  // enemies: chase + hop + flash decay
+  stepBehaviors(state.enemies, dt, { player: { x: h.x, y: h.y } });
+  for (const e of state.enemies) {
+    e.x += e.kx * dt; e.y += e.ky * dt;
+    const decay = Math.exp(-9 * dt);
+    e.kx *= decay; e.ky *= decay;
+    e.x = clamp(e.x, BORDER + 10, WORLD_W - BORDER - 10);
+    e.y = clamp(e.y, BORDER + 10, WORLD_H - BORDER - 10);
+    if (e.hurtT > 0 && !e.isBoss) e.hurtT -= dt;
+    if (h.x !== e.x) e.facing = h.x < e.x ? -1 : 1;
+    for (const [k, v] of e.sigilCd) { if (v - dt <= 0) e.sigilCd.delete(k); else e.sigilCd.set(k, v - dt); }
+  }
+
+  // sigils orbit hero
+  for (const sg of state.sigils) {
+    sg.behaviors[0].center = { x: h.x, y: h.y - 34 };
+    sg.spin += dt * 3;
+  }
+  stepBehaviors(state.sigils, dt, null);
+  for (const sg of state.sigils) sg.y = h.y - 34 + (sg.y - (h.y - 34)) * 0.8;
+
+  // Weapon 1: Crimson Cleave
+  const CL = cleaveStats();
+  state.cleaveT -= dt;
+  if (state.cleaveT <= 0) {
+    state.cleaveT += CL.every;
+    const tgts = nearestEnemies(h.x, h.y - 40, 420, 1);
+    const tgt = tgts[0] || null;
+    let aim;
+    if (tgt) { aim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x); h.facing = tgt.x < h.x ? -1 : 1; }
+    else aim = h.facing < 0 ? Math.PI : 0;
+    state.cleaveAim = aim;
+    const hx = h.x + Math.cos(aim) * 50, hy = h.y - 40 + Math.sin(aim) * 50;
+    const slash = { kind: "slash", x: hx, y: hy, aim, t: 0, life: CL.life, reach: CL.reach, half: CL.half, dmg: CL.dmg, knock: CL.knock, hit: new Set(), flip: Math.cos(aim) < 0, behaviors: [despawnAfter({ ttl: CL.life })] };
+    boxSprite(slash, CL.reach * 1.6, CL.reach * 1.6, false);
+    state.slashes.push(slash);
+    E.hits.add(slash, { group: "slash" });
+    if (E.audio) E.audio.play("slash", { vol: 0.7 });
+  }
+  stepBehaviors(state.slashes, dt, null);
+  for (const sl of state.slashes) {
+    sl.t += dt;
+    const prog = clamp(sl.t / sl.life, 0, 1);
+    sl.sweep = sl.aim + (prog - 0.5) * 0.9 * (sl.flip ? -1 : 1);
+  }
+
+  // Weapon 3: Scarlet Bolt (unlocked via level-up card)
+  const BS = boltStats();
+  if (BS) {
+    state.boltT -= dt;
+    if (state.boltT <= 0) {
+      const tgts = nearestEnemies(h.x, h.y - 40, 560, BS.count);
+      if (tgts.length > 0) {
+        state.boltT += BS.every;
+        for (let i = 0; i < BS.count; i++) {
+          const tgt = tgts[i % tgts.length];
+          const baseAim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x);
+          const spread = BS.count > 1 ? (i - (BS.count - 1) / 2) * 0.14 : 0;
+          const ang = baseAim + spread;
+          const b = { kind: "bolt", x: h.x + Math.cos(ang) * 24, y: h.y - 40 + Math.sin(ang) * 24, vx: Math.cos(ang) * BS.speed, vy: Math.sin(ang) * BS.speed, angle: ang, dmg: BS.dmg, knock: BS.knock, dead: false, behaviors: [despawnAfter({ ttl: BS.life })] };
+          boxSprite(b, 26, 16, false);
+          E.hits.add(b, { group: "bolt" });
+          state.bolts.push(b);
+        }
+        if (E.audio) E.audio.play("bolt", { vol: 0.65 });
+      } else {
+        state.boltT = 0.15;
+      }
+    }
+  }
+  stepBehaviors(state.bolts, dt, null);
+  for (const b of state.bolts) { b.x += b.vx * dt; b.y += b.vy * dt; }
+
+  // hit-check overlaps
+  const slashHits = [], sigilHits = [], boltHits = [], contactHits = [];
+  const SG = sigilStats();
+  E.hits.update(dt);
+  for (const sl of state.slashes) {
+    for (const e of state.enemies) {
+      if (e.dead || sl.hit.has(e)) continue;
+      if (!E.hits.overlaps(sl, e)) continue;
+      const dx = e.x - h.x, dy = (e.y - e.h * 0.45) - (h.y - 40);
+      const d = Math.hypot(dx, dy);
+      let da = Math.atan2(dy, dx) - sl.aim;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (d <= sl.reach + e.r && Math.abs(da) <= sl.half) slashHits.push([sl, e]);
+    }
+  }
+  for (const sg of state.sigils) for (const e of state.enemies) {
+    if (e.dead || e.sigilCd.has(sg)) continue;
+    if (E.hits.overlaps(sg, e)) sigilHits.push([sg, e]);
+  }
+  for (const b of state.bolts) {
+    if (b.dead) continue;
+    for (const e of state.enemies) {
+      if (e.dead) continue;
+      if (E.hits.overlaps(b, e)) { boltHits.push([b, e]); break; }
+    }
+  }
+  for (const e of state.enemies) if (!e.dead && E.hits.overlaps(h, e)) contactHits.push(e);
+
+  for (const [sl, e] of slashHits) {
+    if (e.dead || sl.hit.has(e)) continue;
+    sl.hit.add(e);
+    damageEnemy(e, sl.dmg, h.x, h.y - 40, { knock: sl.knock, particles: "slashspark", sound: "hit" });
+  }
+  for (const [sg, e] of sigilHits) {
+    if (e.dead || e.sigilCd.has(sg)) continue;
+    e.sigilCd.set(sg, SG.cooldown);
+    damageEnemy(e, SG.dmg, sg.x, sg.y, { knock: SG.knock, sound: "sigil" });
+  }
+  for (const [b, e] of boltHits) {
+    if (b.dead || e.dead) continue;
+    b.dead = true;
+    damageEnemy(e, b.dmg, b.x - b.vx * 0.05, b.y - b.vy * 0.05, { knock: b.knock, particles: "slashspark", sound: "hit" });
+  }
+  for (const e of contactHits) hurtHero(e);
+
+  // retire finished slashes, bolts, and dead enemies
+  for (let i = state.slashes.length - 1; i >= 0; i--) if (state.slashes[i].dead || state.slashes[i].t >= state.slashes[i].life) { E.hits.remove(state.slashes[i]); state.slashes.splice(i, 1); }
+  for (let i = state.bolts.length - 1; i >= 0; i--) if (state.bolts[i].dead) { E.hits.remove(state.bolts[i]); state.bolts.splice(i, 1); }
+  for (let i = state.enemies.length - 1; i >= 0; i--) if (state.enemies[i].dead) state.enemies.splice(i, 1);
+
+  // magneticPickup for XP gems & Heal Chalices
+  if (state.vacuumT > 0) state.vacuumT = Math.max(0, state.vacuumT - dt);
+  const pullR = state.vacuumT > 0 ? 4000 : magnetRadius();
+  const maxSpd = state.vacuumT > 0 ? 920 : 540;
+  const pPos = { x: h.x, y: h.y - 26 };
+  if (state.gems.length > 0) {
+    magneticPickup(pPos, state.gems, {
+      pullRadius: pullR, collectRadius: 26, accel: state.vacuumT > 0 ? 2800 : 1400, maxSpeed: maxSpd, curve: "smooth", dt, removeCollected: true,
+      onCollect: (g) => { gainXp(g.xp); if (E.audio) E.audio.play("gem", { vol: 0.45 }); },
+    });
+  }
+  if (state.heals.length > 0) {
+    magneticPickup(pPos, state.heals, {
+      pullRadius: 64, collectRadius: 28, accel: 900, maxSpeed: 320, curve: "smooth", dt, removeCollected: true,
+      onCollect: (hl) => {
+        h.hp = Math.min(h.maxHp, h.hp + hl.heal);
+        state.popups.push({ x: h.x, y: h.y - HERO_H - 4, text: "+" + hl.heal + " HP", t: 0, color: "#7dff8b" });
+        if (E.audio) E.audio.play("heal", { vol: 0.8 });
+      },
+    });
+  }
+
+  // hero timers + contact knockback push
+  if (h.inv > 0) h.inv -= dt;
+  if (state.heroHitFlash > 0) state.heroHitFlash = Math.max(0, state.heroHitFlash - dt * 3.2);
+  h.x = clamp(h.x + h.kx * dt, BORDER + EDGE_PAD, WORLD_W - BORDER - EDGE_PAD);
+  h.y = clamp(h.y + h.ky * dt, EDGE_TOP, WORLD_H - BORDER - EDGE_PAD);
+  h.kx *= Math.exp(-8 * dt); h.ky *= Math.exp(-8 * dt);
+
+  for (const p of state.popups) p.t += dt;
+  for (let i = state.popups.length - 1; i >= 0; i--) if (state.popups[i].t > 0.9) state.popups.splice(i, 1);
+  if (E.impact) E.impact.update(dt);
+  if (E.audio) E.audio.step(dt);
+
+  if (state.mode === "play" && state.pendingLevels > 0) openLevelUp();
+}
+
+function drawPickups() {
+  for (const g of state.gems) {
+    const bob = Math.sin(state.t * 4.5 + g.bob) * 3;
+    const sz = g.tier === "gemGold" ? 24 : g.tier === "gemPurple" ? 21 : 18;
+    drawDecal(ctx, IMG.shadow, g.x, g.y + 8, sz * 0.8, sz * 0.35, 0.55);
+    drawSprite(ctx, IMG[g.tier], g.x, g.y + bob, { w: sz * 0.72, h: sz });
+  }
+  for (const hl of state.heals) {
+    const bob = Math.sin(state.t * 3.8 + hl.bob) * 3;
+    drawDecal(ctx, IMG.shadow, hl.x, hl.y + 10, 22, 9, 0.65);
+    drawSprite(ctx, IMG.heal, hl.x, hl.y + bob, { w: 18, h: 30 });
+  }
+}
+
+function drawEnemy(e) {
+  const bob = e.bobOffset;
+  drawDecal(ctx, IMG.shadow, e.x, e.y + 1, e.w * 0.9, e.w * 0.32, 0.75);
+  const sq = E.impact ? (E.impact.state(e) && E.impact.state(e).squash) : null;
+  const sx = sq ? sq.sx : 1, sy = sq ? sq.sy : 1;
+  withTransform(ctx, e.x, e.y, 0, e.facing * sx, sy, () => {
+    drawSprite(ctx, IMG[e.sprite], 0, bob, { w: e.w, h: e.h, anchorY: 1, flash: e.flash > 0 ? 1 + e.flash * 2.2 : undefined });
+  });
+  if (!e.isBoss && e.hp < e.maxHp && e.hurtT > 0) {
+    drawBar(ctx, e.x, e.y - e.h - 10 + bob, e.w * 0.85, 5, e.hp / e.maxHp, { anchorX: 0.5, bg: "rgba(8,3,5,0.8)", fill: "#e8263f" });
+  }
+}
+
+function drawSigils(behind) {
+  const h = state.hero;
+  for (const sg of state.sigils) {
+    const isBehind = sg.y < h.y - 34;
+    if (isBehind !== behind) continue;
+    withTransform(ctx, sg.x, sg.y, sg.spin, 1, 1, () => {
+      drawSprite(ctx, IMG.sigil, 0, 0, { w: 34, h: 44 });
+    });
+  }
+}
+
+function drawBolts() {
+  for (const b of state.bolts) {
+    withTransform(ctx, b.x, b.y, b.angle, 1, 1, () => {
+      drawSprite(ctx, IMG.bolt, 0, 0, { w: 54, h: 15 });
+    });
+  }
+}
+
+function drawSlashes() {
+  const h = state.hero;
+  for (const sl of state.slashes) {
+    const prog = clamp(sl.t / sl.life, 0, 1);
+    const alpha = prog < 0.7 ? 1 : 1 - (prog - 0.7) / 0.3;
+    const size = sl.reach * 2.1 * (0.85 + 0.2 * prog);
+    const sweep = sl.sweep || sl.aim;
+    withTransform(ctx, h.x, h.y - 40, sweep, sl.flip ? -1 : 1, 1, () => {
+      drawSprite(ctx, IMG.slash, 30, 0, { w: size, h: size, alpha: alpha * 0.95 });
+    });
+    drawArcStroke(ctx, h.x, h.y - 40, sl.reach * (0.8 + 0.2 * prog), sweep - sl.half, sweep + sl.half, { color: "rgba(255,214,130,0.55)", width: 3, alpha });
+  }
+}
+
+let state;
+function reset() {
+  fx.clear();
+  lighting.clear();
+  state = {
+    t: 0, tick: 0,
+    hero: { x: WORLD_W / 2, y: WORLD_H / 2, vx: 0, vy: 0, hp: 100, maxHp: 100, facing: 1, moving: 0, moveBlend: 0, lean: 0, bobOffset: 0,
+      behaviors: [hopBob({ rate: 12, height: 4 })] },
+    landmarks: buildLandmarks(),
+    lookX: 0, lookY: 0,
+    round: 1, level: 1, xp: 0, xpNext: 5, kills: 0,
+    emberAcc: 0, dustAcc: 0,
+  };
+  state.lights = [];
+  for (const l of state.landmarks) {
+    if (l.kind === "brazier") {
+      l.light = { x: l.x, y: l.y - 78, phase: E.rng() * 6.28 };
+      lighting.add(l.light, { color: "#ff7a3a", radius: 230, intensity: 1.25, bloom: 0.3 });
+    }
+  }
+  lighting.add(state.hero, { color: "#ff5a6a", radius: 170, intensity: 0.75, bloom: 0.22, offset: [0, -42] });
+  lighting.ambient("#1a0610", 0.5);
+  cam.jumpTo(state.hero.x, state.hero.y);
+  setupCombat();
+}
+
+function readMove() {
+  let mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
+  let my = (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
+  if (mx || my) { const n = norm(mx, my); return { x: n.x, y: n.y, mag: 1, aimX: n.x }; }
+  if (pointer.touch) {
+    const dx = pointer.tx - pointer.tx0, dy = pointer.ty - pointer.ty0;
+    const n = norm(dx, dy);
+    if (n.len <= 4) return { x: 0, y: 0, mag: 0, aimX: 0 };
+    return { x: n.x, y: n.y, mag: clamp((n.len - 4) / 32, 0, 1), aimX: n.x };
+  }
+  if (input.down("holdMouse") && pointer.inside) {
+    const wx = viewX() + pointer.x, wy = viewY() + pointer.y;
+    const n = norm(wx - state.hero.x, wy - (state.hero.y - 34));
+    if (n.len <= 10) return { x: 0, y: 0, mag: 0, aimX: 0 };
+    return { x: n.x, y: n.y, mag: 1, aimX: n.x };
+  }
+  return { x: 0, y: 0, mag: 0, aimX: 0 };
+}
+
+function viewX() { return cam.x - VIEW_W / 2; }
+function viewY() { return cam.y - VIEW_H / 2; }
+
+function stepUi(dt) {
+  toasts.tick(dt);
+  if (E.audio) E.audio.step(dt);
+  if (state.uiGuard > 0) { state.uiGuard = Math.max(0, state.uiGuard - dt); pointer.clicked = null; return; }
+  if (state.mode === "levelup") {
+    let pick = -1;
+    if (input.pressed("pick1")) pick = 0;
+    else if (input.pressed("pick2")) pick = 1;
+    else if (input.pressed("pick3")) pick = 2;
+    else if (pointer.clicked && pointer.clicked.mode === "levelup") {
+      const c = pointer.clicked;
+      for (let i = 0; i < state.cards.length; i++) {
+        const r = cardRect(i);
+        if (c.x >= r.x && c.x <= r.x + r.w && c.y >= r.y && c.y <= r.y + r.h) { pick = i; break; }
+      }
+    }
+    pointer.clicked = null;
+    if (pick >= 0 && state.cards[pick]) applyUpgrade(state.cards[pick]);
+  } else if (state.mode === "victory" || state.mode === "defeat") {
+    const again = input.pressed("confirm") || input.pressed("restart") || (pointer.clicked && pointer.clicked.mode === state.mode);
+    pointer.clicked = null;
+    if (again) reset();
+  }
+}
+
+function step(dt) {
+  if (state.mode !== "play") { stepUi(dt); return; }
+  toasts.tick(dt);
+  const h = state.hero;
+  if (stepHitJuice(E, dt) > 0) { if (E.audio) E.audio.step(dt); return; }
+  state.t += dt;
+  state.tick += 1;
+  if (input.pressed("restart")) { reset(); return; }
+
+  const spdMax = heroSpeed();
+  const m = readMove();
+  const tvx = m.x * spdMax * m.mag, tvy = m.y * spdMax * m.mag;
+  const rate = m.mag > 0 ? HERO_ACCEL : HERO_BRAKE;
+  const k = 1 - Math.exp(-rate * dt);
+  h.vx = lerp(h.vx, tvx, k);
+  h.vy = lerp(h.vy, tvy, k);
+  if (Math.abs(h.vx) < 0.5 && !tvx) h.vx = 0;
+  if (Math.abs(h.vy) < 0.5 && !tvy) h.vy = 0;
+  h.x = clamp(h.x + h.vx * dt, BORDER + EDGE_PAD, WORLD_W - BORDER - EDGE_PAD);
+  h.y = clamp(h.y + h.vy * dt, EDGE_TOP, WORLD_H - BORDER - EDGE_PAD);
+  const speed = Math.hypot(h.vx, h.vy);
+  h.moving = speed / spdMax;
+  h.moveBlend = lerp(h.moveBlend, clamp(h.moving, 0, 1), 1 - Math.exp(-10 * dt));
+  if (m.aimX > 0.15) h.facing = 1; else if (m.aimX < -0.15) h.facing = -1;
+  h.lean = lerp(h.lean, (h.vx / spdMax) * 0.09, 1 - Math.exp(-9 * dt));
+
+  stepCombat(dt);
+
+  stepBehaviors([h], dt * (0.35 + 0.65 * h.moveBlend) * (h.moveBlend > 0.05 ? 1 : 0), null);
+
+  state.emberAcc += dt * 9;
+  while (state.emberAcc >= 1) {
+    state.emberAcc -= 1;
+    const bs = state.landmarks.filter((l) => l.kind === "brazier");
+    const b = bs[Math.floor(E.rng() * bs.length) % bs.length];
+    if (b && Math.abs(b.x - cam.x) < VIEW_W && Math.abs(b.y - cam.y) < VIEW_H) fx.burst("ember", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
+  }
+  state.dustAcc += dt * 5;
+  while (state.dustAcc >= 1) {
+    state.dustAcc -= 1;
+    fx.burst("dust", { x: viewX() + E.rng() * VIEW_W, y: viewY() + E.rng() * VIEW_H });
+  }
+  fx.step(dt);
+
+  const lk = 1 - Math.exp(-3 * dt);
+  state.lookX = lerp(state.lookX, (h.vx / spdMax) * 70, lk);
+  state.lookY = lerp(state.lookY, (h.vy / spdMax) * 50, lk);
+  cam.follow(h.x + state.lookX, h.y + state.lookY);
+  cam.pan(dt, 0, 0);
+
+  for (const l of state.landmarks) if (l.light) { l.light.x = l.x; }
+  lighting.update(dt);
+}
+
+// ---------- drawing ----------
+const GOLD = "#e8c36a", GOLD_DIM = "#8a6a2e", CRIMSON = "#b3122e", INK = "#12060a";
+function label(text, x, y, size, color) {
+  nameTag(ctx, x, y, text, color, { font: "bold " + size + "px Georgia, 'Times New Roman', serif", stroke: INK, lineWidth: Math.max(3, size * 0.28) });
+}
+
+function drawBorder(vx, vy) {
+  const B = BORDER;
+  const wall = "#24121a", block = "#3b1e28", blockHi = "#55303a", seam = "#120810", trim = GOLD_DIM;
+  drawRect(ctx, 0, 0, WORLD_W, B, wall);
+  drawRect(ctx, 0, WORLD_H - B, WORLD_W, B, wall);
+  drawRect(ctx, 0, 0, B, WORLD_H, wall);
+  drawRect(ctx, WORLD_W - B, 0, B, WORLD_H, wall);
+  const P = 56;
+  for (let x = Math.floor(vx / P) * P - P; x < vx + VIEW_W + P; x += P) {
+    if (x + P < 0 || x > WORLD_W) continue;
+    if (vy < B + 4) { drawRect(ctx, x + 3, 4, P - 6, B - 12, block); drawRect(ctx, x + 3, 4, P - 6, 2, blockHi); }
+    if (vy + VIEW_H > WORLD_H - B - 4) { drawRect(ctx, x + 3 + P / 2 > WORLD_W ? x : x + 3, WORLD_H - B + 8, P - 6, B - 12, block); drawRect(ctx, x + 3, WORLD_H - 6, P - 6, 2, blockHi); }
+  }
+  for (let y = Math.floor(vy / P) * P - P; y < vy + VIEW_H + P; y += P) {
+    if (y + P < 0 || y > WORLD_H) continue;
+    if (vx < B + 4) { drawRect(ctx, 4, y + 3, B - 12, P - 6, block); drawRect(ctx, 4, y + 3, 2, P - 6, blockHi); }
+    if (vx + VIEW_W > WORLD_W - B - 4) { drawRect(ctx, WORLD_W - B + 8, y + 3, B - 12, P - 6, block); drawRect(ctx, WORLD_W - 6, y + 3, 2, P - 6, blockHi); }
+  }
+  drawRect(ctx, B, B, WORLD_W - 2 * B, 5, seam, 0.7);
+  drawRect(ctx, B, WORLD_H - B - 5, WORLD_W - 2 * B, 5, seam, 0.7);
+  drawRect(ctx, B, B, 5, WORLD_H - 2 * B, seam, 0.7);
+  drawRect(ctx, WORLD_W - B - 5, B, 5, WORLD_H - 2 * B, seam, 0.7);
+  drawRect(ctx, 0, B - 5, WORLD_W, 5, CRIMSON);
+  drawRect(ctx, 0, WORLD_H - B, WORLD_W, 5, CRIMSON);
+  drawRect(ctx, B - 5, 0, 5, WORLD_H, CRIMSON);
+  drawRect(ctx, WORLD_W - B, 0, 5, WORLD_H, CRIMSON);
+  drawRect(ctx, 0, B - 7, WORLD_W, 2, trim);
+  drawRect(ctx, 0, WORLD_H - B + 5, WORLD_W, 2, trim);
+  drawRect(ctx, B - 7, 0, 2, WORLD_H, trim);
+  drawRect(ctx, WORLD_W - B + 5, 0, 2, WORLD_H, trim);
+}
+
+function drawLandmark(l) {
+  if (l.kind === "rune") {
+    const pulse = 0.78 + 0.14 * Math.sin(state.t * 1.8 + l.x * 0.01);
+    drawDecal(ctx, IMG.rune, l.x, l.y, l.w, l.h, pulse);
+  } else if (l.kind === "brazier") {
+    drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 84, 30, 0.8);
+    drawSprite(ctx, IMG.brazier, l.x, l.y, { w: 78, h: 104, anchorY: 1 });
+  } else if (l.kind === "pillar") {
+    drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 110, 36, 0.85);
+    drawSprite(ctx, IMG.pillar, l.x, l.y, { w: 70, h: 168, anchorY: 1 });
+  }
+}
+
+function drawHero() {
+  const h = state.hero;
+  const aspect = IMG.hero ? (IMG.hero.naturalWidth || IMG.hero.width) / (IMG.hero.naturalHeight || IMG.hero.height) : 0.9;
+  const idle = 1 - h.moveBlend;
+  const breath = breatheScale(state.t, 2.1, 0, 0.018 * idle + 0.004, 1);
+  const bob = h.bobOffset * h.moveBlend;
+  const squash = 1 + 0.03 * h.moveBlend * (bob / 4);
+  const shW = 70 * (1 + bob / 40);
+  drawDecal(ctx, IMG.shadow, h.x, h.y + 2, shW, 24, 0.9);
+  drawDecal(ctx, IMG.aura, h.x, h.y + 2, 92, 34, 0.55 + 0.15 * Math.sin(state.t * 2.4));
+  const blink = h.inv > 0 && Math.floor(h.inv * 18) % 2 === 0 ? 0.45 : 1;
+  withTransform(ctx, h.x, h.y, h.lean, h.facing, 1, () => {
+    drawSprite(ctx, IMG.hero, 0, bob, { w: HERO_H * aspect / breath, h: HERO_H * breath * squash, anchorY: 1, alpha: blink });
+  });
+  drawBar(ctx, h.x, h.y + 21, 64, 7, h.hp / h.maxHp, { anchorX: 0.5, bg: "rgba(10,4,6,0.8)", fill: "#d81f3f" });
+  drawRect(ctx, h.x - 32, h.y + 21, 64, 1, GOLD_DIM);
+}
+
+function fmtTime(t) {
+  const s = Math.floor(t);
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+
+function drawHud() {
+  drawRect(ctx, 0, 0, VIEW_W, 34, "rgba(12,4,8,0.84)");
+  drawBar(ctx, 0, 0, VIEW_W, 12, state.xp / state.xpNext, { bg: "#2a1420", fill: "#3fd0ff", inset: 0, insetY: 1 });
+  drawRect(ctx, 0, 10, VIEW_W, 2, "#3a1a26");
+  drawRect(ctx, 0, 33, VIEW_W, 1.5, GOLD_DIM);
+  drawRect(ctx, 10, 12, 62, 20, "#240a14", 0.9);
+  drawRect(ctx, 10, 12, 62, 1.5, GOLD);
+  label("LV " + state.level, 41, 27, 14, "#f4e6c6");
+  const roundLabel = state.boss ? (state.boss.isFinal ? "FINAL BOSS" : "ROUND " + state.round + " · BOSS") : ("ROUND " + state.round + " · " + fmtTime(Math.max(0, ROUND_DUR - state.roundT)));
+  label(roundLabel, VIEW_W / 2, 27, 15, "#f7ebd0");
+  label("KILLS " + state.kills, VIEW_W - 60, 27, 14, GOLD);
+
+  // Boss HP bar under HUD
+  if (state.boss && !state.boss.dead) {
+    const bw = 440, bx = (VIEW_W - bw) / 2, by = 42;
+    drawRect(ctx, bx - 4, by - 4, bw + 8, 34, "rgba(14,4,8,0.88)");
+    drawRect(ctx, bx - 4, by - 4, bw + 8, 2, GOLD);
+    drawRect(ctx, bx - 4, by + 28, bw + 8, 2, GOLD_DIM);
+    drawBar(ctx, bx, by + 12, bw, 13, state.boss.hp / state.boss.maxHp, { bg: "#260812", fill: "#e61c3d" });
+    label(state.boss.name + "  " + Math.max(0, Math.ceil(state.boss.hp)) + "/" + state.boss.maxHp, VIEW_W / 2, by + 10, 12, "#ffe5a8");
+  }
+
+  // Toast banner from ui-system v3.1
+  const ts = toasts.state();
+  if (ts && ts.current) {
+    const ty = state.boss ? 92 : 52;
+    drawRect(ctx, VIEW_W / 2 - 200, ty - 14, 400, 26, "rgba(18,5,11,0.86)");
+    drawRect(ctx, VIEW_W / 2 - 200, ty - 14, 400, 1.5, GOLD);
+    label(ts.current, VIEW_W / 2, ty + 4, 13, "#ffe8b0");
+  }
+
+  if (pointer.touch && state.mode === "play") {
+    drawArcStroke(ctx, pointer.tx0, pointer.ty0, 36, 0, Math.PI * 2, { color: "rgba(232,195,106,0.35)", width: 2 });
+    const dx = pointer.tx - pointer.tx0, dy = pointer.ty - pointer.ty0;
+    const n = norm(dx, dy);
+    const r = Math.min(n.len, 36);
+    drawArcStroke(ctx, pointer.tx0 + n.x * r, pointer.ty0 + n.y * r, 12, 0, Math.PI * 2, { color: "rgba(255,95,105,0.7)", width: 3 });
+  }
+}
+
+function drawLevelUpOverlay() {
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(8,2,6,0.76)");
+  label("LEVEL " + state.level + " · CHOOSE AN UPGRADE", VIEW_W / 2, 82, 24, "#ffe39c");
+  label("PRESS 1 / 2 / 3 OR CLICK A CARD", VIEW_W / 2, 105, 13, "#d8bfa0");
+  for (let i = 0; i < state.cards.length; i++) {
+    const u = state.cards[i], r = cardRect(i);
+    const lv = state.upgrades[u.id] || 0;
+    const hover = pointer.inside && pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h;
+    drawRect(ctx, r.x, r.y, r.w, r.h, hover ? "#2b0d19" : "#1a0710", 0.96);
+    drawRect(ctx, r.x, r.y, r.w, 3, hover ? "#fff0b8" : GOLD);
+    drawRect(ctx, r.x, r.y + r.h - 3, r.w, 3, GOLD_DIM);
+    drawRect(ctx, r.x, r.y, 3, r.h, GOLD_DIM);
+    drawRect(ctx, r.x + r.w - 3, r.y, 3, r.h, GOLD_DIM);
+    // key badge
+    drawRect(ctx, r.x + 10, r.y + 10, 28, 24, "#360d1c");
+    drawRect(ctx, r.x + 10, r.y + 10, 28, 1.5, GOLD);
+    label(String(i + 1), r.x + 24, r.y + 27, 14, "#ffe8b0");
+    // painted icon
+    const icon = IMG[u.icon];
+    if (icon) { const iw = icon.naturalWidth || icon.width || 1, ih = icon.naturalHeight || icon.height || 1; const sc = Math.min(82 / iw, 64 / ih); drawSprite(ctx, icon, r.x + r.w / 2, r.y + 78, { w: iw * sc, h: ih * sc }); }
+    label(u.name, r.x + r.w / 2, r.y + 142, 15, "#ffe6a8");
+    const badge = u.id === "elixir" ? "INSTANT" : (lv === 0 ? (u.kind === "weapon" ? "NEW WEAPON" : "NEW PASSIVE") : "LV " + lv + " -> " + (lv + 1));
+    label(badge, r.x + r.w / 2, r.y + 166, 12, "#ff7d8d");
+    label(u.desc(lv), r.x + r.w / 2, r.y + 194, 11, "#f0dfc8");
+  }
+}
+
+function drawEndOverlay() {
+  const win = state.mode === "victory";
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, win ? "rgba(18,8,6,0.78)" : "rgba(16,2,6,0.82)");
+  const pw = 460, ph = 250, px = (VIEW_W - pw) / 2, py = 110;
+  drawRect(ctx, px, py, pw, ph, "#18060e", 0.96);
+  drawRect(ctx, px, py, pw, 3, win ? "#ffe08a" : CRIMSON);
+  drawRect(ctx, px, py + ph - 3, pw, 3, GOLD_DIM);
+  label(win ? "VICTORY" : "DEFEATED", VIEW_W / 2, py + 48, 30, win ? "#ffe394" : "#ff4d62");
+  label(win ? "THE ABYSSAL OVERLORD HAS FALLEN" : "THE CRIMSON BLADE FELL IN BATTLE", VIEW_W / 2, py + 76, 13, "#e6d2b8");
+  label("LEVEL " + state.level + "  ·  ROUND " + state.round + "  ·  TIME " + fmtTime(state.t), VIEW_W / 2, py + 124, 15, "#f7ebd0");
+  label("KILLS " + state.kills + "  ·  DAMAGE " + Math.round(state.damageDealt), VIEW_W / 2, py + 154, 15, GOLD);
+  const ready = state.uiGuard <= 0;
+  label(ready ? "PRESS SPACE / ENTER OR CLICK TO PLAY AGAIN" : "...", VIEW_W / 2, py + 214, 13, ready ? "#ffe8b0" : "#886670");
+}
+
+function render() {
+  clearFrame(ctx, VIEW_W, VIEW_H, "#0c0608");
+  const shake = fx.offset();
+  const vx = viewX(), vy = viewY();
+  withTransform(ctx, -vx + shake.x, -vy + shake.y, 0, 1, 1, () => {
+    drawTiledFloor(ctx, IMG.floor, vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
+    for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
+    drawBorder(vx, vy);
+    drawPickups();
+    drawSigils(true);
+    const solids = state.landmarks.filter((l) => l.kind !== "rune").map((l) => ({ l, y: l.y }));
+    solids.push({ hero: true, y: state.hero.y });
+    for (const e of state.enemies) solids.push({ e, y: e.y });
+    for (const s of sortByY(solids, (q) => q.y)) { if (s.hero) drawHero(); else if (s.e) drawEnemy(s.e); else drawLandmark(s.l); }
+    drawSigils(false);
+    drawBolts();
+    drawSlashes();
+    fx.draw(ctx, { width: VIEW_W, height: VIEW_H });
+    drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
+    lighting.draw();
+  });
+  if (state.heroHitFlash > 0) drawScreenFlash(ctx, VIEW_W, VIEW_H, state.heroHitFlash, { alpha: 0.4 });
+  drawHud();
+  if (state.mode === "levelup") drawLevelUpOverlay();
+  else if (state.mode === "victory" || state.mode === "defeat") drawEndOverlay();
+}
+
+// verification hook (read-only snapshot for deterministic replay checks)
+if (typeof window !== "undefined") {
+  window.__booba = {
+    snapshot() {
+      const h = state.hero;
+      return {
+        mode: state.mode, t: state.t, tick: state.tick, round: state.round, roundT: state.roundT,
+        x: h.x, y: h.y, vx: h.vx, vy: h.vy, facing: h.facing, hp: h.hp, maxHp: h.maxHp,
+        level: state.level, xp: state.xp, xpNext: state.xpNext, pendingLevels: state.pendingLevels,
+        enemies: state.enemies.length, spawned: state.spawned, kills: state.kills, damageDealt: state.damageDealt,
+        gems: state.gems.length, gemsCollected: state.gemsCollected, heals: state.heals.length,
+        sigils: state.sigils.length, bolts: state.bolts.length, slashes: state.slashes.length, popups: state.popups.length,
+        boss: state.boss ? { name: state.boss.name, hp: state.boss.hp, maxHp: state.boss.maxHp } : null,
+        cards: state.cards.map((c) => c.id),
+        upgrades: { ...state.upgrades },
+      };
+    },
+    hash() { return hashHex(this.snapshot()); },
+  };
+}
+
+reset();
+loadAssets(ART).then((imgs) => {
+  IMG = imgs;
+  loop.on("input", () => input.step());
+  loop.on("logic", (e) => step(e.dt));
+  loop.on("render", () => render());
+  loop.start();
+}).catch((err) => { console.error("[booba survivors] fatal:", err); });
