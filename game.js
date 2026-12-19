@@ -105,6 +105,14 @@ const ART = {
   gemPurple: "./assets/xp-gem-purple.png",
   gemGold: "./assets/xp-gem-gold.png",
   heal: "./assets/heal-chalice.png",
+  // Section 4 art pass: Grok Imagine card portraits (Sprite Maker v1.2 crop + resize), used only on the level-up cards
+  cardCleave: "./assets/card-cleave.png",
+  cardSigil: "./assets/card-sigil.png",
+  cardBolt: "./assets/card-bolt.png",
+  cardHaste: "./assets/card-haste.png",
+  cardHeart: "./assets/card-heart.png",
+  cardMagnet: "./assets/card-magnet.png",
+  cardElixir: "./assets/card-elixir.png",
 };
 let IMG = {};
 let audioUnlocked = false;
@@ -226,7 +234,9 @@ const UPGRADES = [
     desc: () => "HEAL 40% MAX HP NOW" },
 ];
 
-const CARD_W = 248, CARD_H = 220, CARD_GAP = 26, CARD_Y = 122;
+const CARD_W = 248, CARD_H = 318, CARD_GAP = 26, CARD_Y = 118;
+const CARD_ART = { cleave: "cardCleave", sigil: "cardSigil", bolt: "cardBolt", haste: "cardHaste", heart: "cardHeart", magnet: "cardMagnet", elixir: "cardElixir" };
+const CARD_ART_W = 232, CARD_ART_H = 174;
 function cardRect(i) {
   const total = CARD_W * 3 + CARD_GAP * 2;
   const x0 = (VIEW_W - total) / 2;
@@ -1120,17 +1130,22 @@ function drawLevelUpOverlay() {
     const hover = pointer.inside && pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h;
     drawRect(ctx, r.x, r.y, r.w, r.h, hover ? "#2b0d19" : "#1a0710", 0.96);
     drawStrokeRect(ctx, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, { color: hover ? "#fff0b8" : GOLD, width: 3 });
-    // key badge
-    drawRect(ctx, r.x + 10, r.y + 10, 28, 24, "#360d1c");
-    drawRect(ctx, r.x + 10, r.y + 10, 28, 1.5, GOLD);
-    label(String(i + 1), r.x + 24, r.y + 27, 14, "#ffe8b0");
-    // painted icon
-    const icon = IMG[u.icon];
-    if (icon) { const iw = icon.naturalWidth || icon.width || 1, ih = icon.naturalHeight || icon.height || 1; const sc = Math.min(82 / iw, 64 / ih); drawSprite(ctx, icon, r.x + r.w / 2, r.y + 78, { w: iw * sc, h: ih * sc }); }
-    label(u.name, r.x + r.w / 2, r.y + 142, 15, "#ffe6a8");
+    // Grok Imagine card portrait in a gold-framed art window (falls back to the old painted icon if missing)
+    const ax = r.x + (r.w - CARD_ART_W) / 2, ay = r.y + 8;
+    const art = IMG[CARD_ART[u.id]];
+    drawRect(ctx, ax, ay, CARD_ART_W, CARD_ART_H, "#0c0307");
+    if (art) drawSprite(ctx, art, ax + CARD_ART_W / 2, ay + CARD_ART_H / 2, { w: CARD_ART_W, h: CARD_ART_H });
+    else { const icon = IMG[u.icon]; if (icon) { const iw = icon.naturalWidth || icon.width || 1, ih = icon.naturalHeight || icon.height || 1; const sc = Math.min(82 / iw, 64 / ih); drawSprite(ctx, icon, r.x + r.w / 2, ay + CARD_ART_H / 2, { w: iw * sc, h: ih * sc }); } }
+    drawStrokeRect(ctx, ax - 1, ay - 1, CARD_ART_W + 2, CARD_ART_H + 2, { color: hover ? "#fff0b8" : GOLD, width: 2 });
+    // key badge (drawn over the art window corner)
+    drawRect(ctx, r.x + 11, r.y + 11, 28, 24, "#360d1c");
+    drawStrokeRect(ctx, r.x + 11, r.y + 11, 28, 24, { color: GOLD, width: 1.5 });
+    label(String(i + 1), r.x + 25, r.y + 28, 14, "#ffe8b0");
+    label(u.name, r.x + r.w / 2, r.y + 212, 16, "#ffe6a8");
     const badge = u.id === "elixir" ? "INSTANT" : (lv === 0 ? (u.kind === "weapon" ? "NEW WEAPON" : "NEW PASSIVE") : "LV " + lv + " -> " + (lv + 1));
-    label(badge, r.x + r.w / 2, r.y + 166, 12, "#ff7d8d");
-    label(u.desc(lv), r.x + r.w / 2, r.y + 194, 11, "#f0dfc8");
+    label(badge, r.x + r.w / 2, r.y + 240, 12, "#ff7d8d");
+    drawRect(ctx, r.x + 14, r.y + 256, r.w - 28, 1, "rgba(201,162,74,0.45)");
+    label(u.desc(lv), r.x + r.w / 2, r.y + 282, 11, "#f0dfc8");
   }
 }
 
