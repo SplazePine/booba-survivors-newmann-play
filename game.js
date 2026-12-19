@@ -325,6 +325,7 @@ function spawnBoss(spec) {
   fx.burst("goldburst", { x: bx, y: by - spec.h * 0.4 });
   if (E.audio) E.audio.play("boss", { vol: 0.85 });
   toasts.push((spec.isFinal ? "FINAL BOSS: " : "MINI-BOSS: ") + spec.name);
+  ev("boss-spawn", { name: spec.name, hp, round: state.round });
 }
 
 function dropGem(x, y, xp) {
@@ -405,6 +406,7 @@ function openLevelUp() {
   state.mode = "levelup";
   state.uiGuard = 0.35;
   state.cards = rollCards();
+  ev("levelup", { level: state.level, cards: state.cards.map((c) => c.id).join("/") });
   clearPointer();
   pointer.clicked = null;
   if (E.audio) E.audio.play("levelup", { vol: 0.75 });
@@ -418,6 +420,7 @@ function applyUpgrade(u) {
   else if (u.id === "heart") { h.maxHp += 20; h.hp = Math.min(h.maxHp, h.hp + 20); state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+20 HP", t: 0, color: "#7dff8b" }); }
   else if (u.id === "elixir") { const amt = Math.round(h.maxHp * 0.4); h.hp = Math.min(h.maxHp, h.hp + amt); state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+" + amt + " HP", t: 0, color: "#7dff8b" }); if (E.audio) E.audio.play("heal", { vol: 0.8 }); }
   toasts.push(u.name + (u.id === "elixir" ? " USED" : " LV " + state.upgrades[u.id]));
+  ev("upgrade", { id: u.id, lv: state.upgrades[u.id] });
   state.cards = [];
   if (state.pendingLevels > 0) openLevelUp();
   else state.mode = "play";
@@ -436,6 +439,8 @@ function nearestEnemies(x, y, maxD, count) {
 
 function onBossDefeated(boss) {
   state.boss = null;
+  ev("boss-defeat", { name: boss.name, final: !!boss.isFinal });
+  if (boss.isFinal) ev("victory", { kills: state.kills });
   fx.burst("goldburst", { x: boss.x, y: boss.y - boss.h * 0.5 });
   fx.shake(0.65);
   if (boss.isFinal) {
@@ -469,6 +474,7 @@ function onBossDefeated(boss) {
     state.roundT = 0;
     state.bossSpawned = false;
     state.waves = makeRoundWaves(state.round);
+    ev("round", { round: state.round });
     toasts.push("MINI-BOSS SLAIN · ROUND " + state.round + " BEGINS!");
   } else {
     spawnBoss(FINAL_BOSS);
@@ -482,6 +488,7 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
   e.hurtT = 1.6;
   state.damageDealt += dmg;
   const killed = e.hp <= 0;
+  if (!killed) ev("hit", { type: e.type, dmg: Math.round(dmg) });
   const cy = e.y - e.h * 0.5;
   const kb = e.isBoss ? (o.knock || 120) * 0.2 : (o.knock || 160);
   hitJuice(E, {
@@ -509,6 +516,7 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
     E.hits.remove(e);
     if (E.impact) E.impact.remove(e);
     lighting.remove(e);
+    if (!e.isBoss) ev("kill", { type: e.type, dmg: Math.round(dmg) });
     if (e.xp > 0) dropGem(e.x, e.y - 10, e.xp);
     if (!e.isBoss && E.rng() < 0.02) dropHeal(e.x + 10, e.y - 6);
     if (e.isBoss) onBossDefeated(e);
@@ -528,8 +536,10 @@ function hurtHero(e) {
   fx.shake(e.isBoss ? 0.6 : 0.45);
   if (E.audio) E.audio.play("hurt", { vol: 0.9 });
   state.popups.push({ x: h.x, y: h.y - HERO_H - 6, text: "-" + String(e.dmg), t: 0, color: "#ff5060" });
+  ev("hero-hit", { by: e.type, dmg: e.dmg, hp: h.hp });
   if (h.hp <= 0) {
     state.mode = "defeat";
+    ev("defeat", { kills: state.kills });
     state.uiGuard = 0.8;
     clearPointer();
     pointer.clicked = null;
@@ -700,7 +710,7 @@ function stepCombat(dt) {
   if (state.gems.length > 0) {
     magneticPickup(pPos, state.gems, {
       pullRadius: pullR, collectRadius: 26, accel: state.vacuumT > 0 ? 2800 : 1400, maxSpeed: maxSpd, curve: "smooth", dt, removeCollected: true,
-      onCollect: (g) => { gainXp(g.xp); if (E.audio) E.audio.play("gem", { vol: 0.45 }); },
+      onCollect: (g) => { gainXp(g.xp); ev("pickup", { xp: g.xp, level: state.level }); if (E.audio) E.audio.play("gem", { vol: 0.45 }); },
     });
   }
   if (state.heals.length > 0) {
@@ -708,6 +718,7 @@ function stepCombat(dt) {
       pullRadius: 64, collectRadius: 28, accel: 900, maxSpeed: 320, curve: "smooth", dt, removeCollected: true,
       onCollect: (hl) => {
         h.hp = Math.min(h.maxHp, h.hp + hl.heal);
+        ev("heal", { amount: hl.heal, hp: h.hp });
         state.popups.push({ x: h.x, y: h.y - HERO_H - 4, text: "+" + hl.heal + " HP", t: 0, color: "#7dff8b" });
         if (E.audio) E.audio.play("heal", { vol: 0.8 });
       },
@@ -1092,12 +1103,150 @@ function render() {
     fx.draw(ctx, { width: VIEW_W, height: VIEW_H });
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
     lighting.draw();
+    if (OBS.on) drawObserverWorld();
   });
   if (state.heroHitFlash > 0) drawScreenFlash(ctx, VIEW_W, VIEW_H, state.heroHitFlash, { alpha: 0.4 });
   drawHud();
+  if (OBS.on) drawObserverHud();
   if (state.mode === "levelup") drawLevelUpOverlay();
   else if (state.mode === "victory" || state.mode === "defeat") drawEndOverlay();
 }
+
+
+// ======================= Section 4 (incremental): Observer / Debug Camera (?cam=1) =======================
+// Block 15 Debug Tools v1 (createDebug) is in the book but NOT exported by Front Door v1, and its draw() paints with raw
+// canvas calls, so the observer camera is drawn only with Sprite System v2.6 helpers re-exported by ./vendor/newmann.js.
+// Read-only: it never consumes E.rng, never writes gameplay state, and its own state lives outside "state".
+const OBS = { on: params.get("cam") === "1", events: [], seq: 0, fps: 0 };
+const OBS_EVENT_CAP = 64;
+const OBS_NAMES = ["kill", "hit", "hero-hit", "pickup", "heal", "levelup", "upgrade", "boss-spawn", "boss-defeat", "victory", "defeat", "round", "restart"];
+for (const n of OBS_NAMES) {
+  E.events.on(n, (info) => {
+    OBS.events.push({ seq: ++OBS.seq, tick: state ? state.tick : 0, t: state ? Math.round(state.t * 100) / 100 : 0, name: n, info: info || null });
+    if (OBS.events.length > OBS_EVENT_CAP) OBS.events.shift();
+  });
+}
+function ev(name, info) { E.events.emit(name, info); }
+
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", (e) => {
+    if ((e.code === "Backquote" || e.code === "F3") && !e.repeat) { OBS.on = !OBS.on; if (e.preventDefault) e.preventDefault(); }
+  });
+}
+
+function obsRing(x, y, r, color, width, alpha) {
+  drawArcStroke(ctx, x, y, Math.max(1, r), 0, Math.PI * 2, { color, width: width || 1.5, alpha: alpha === undefined ? 0.9 : alpha });
+}
+function obsBox(o, color) {
+  if (!o || typeof o.bounds !== "function") return;
+  const b = o.bounds();
+  if (!b) return;
+  drawRect(ctx, b.x, b.y, b.w, 1.5, color, 0.85);
+  drawRect(ctx, b.x, b.y + b.h - 1.5, b.w, 1.5, color, 0.85);
+  drawRect(ctx, b.x, b.y, 1.5, b.h, color, 0.85);
+  drawRect(ctx, b.x + b.w - 1.5, b.y, 1.5, b.h, color, 0.85);
+}
+function obsCross(x, y, s, color) {
+  drawRect(ctx, x - s, y - 0.75, s * 2, 1.5, color, 0.95);
+  drawRect(ctx, x - 0.75, y - s, 1.5, s * 2, color, 0.95);
+}
+function obsText(text, x, y, color) {
+  nameTag(ctx, x, y, text, color || "#e8f6ff", { font: "bold 11px monospace", stroke: "#05080c", lineWidth: 3 });
+}
+
+function drawObserverWorld() {
+  const h = state.hero;
+  const vx = viewX(), vy = viewY();
+  // spawn perimeter: waveSpawner places enemies just outside the view (margin 60)
+  drawRect(ctx, vx - 60, vy - 60, VIEW_W + 120, 1.5, "#ff9a3c", 0.55);
+  drawRect(ctx, vx - 60, vy + VIEW_H + 58.5, VIEW_W + 120, 1.5, "#ff9a3c", 0.55);
+  drawRect(ctx, vx - 60, vy - 60, 1.5, VIEW_H + 120, "#ff9a3c", 0.55);
+  drawRect(ctx, vx + VIEW_W + 58.5, vy - 60, 1.5, VIEW_H + 120, "#ff9a3c", 0.55);
+  // active viewport bounds (drawn just inside the view so they are visible on screen)
+  drawRect(ctx, vx + 1, vy + 1, VIEW_W - 2, 2, "#7fd4ff", 0.8);
+  drawRect(ctx, vx + 1, vy + VIEW_H - 3, VIEW_W - 2, 2, "#7fd4ff", 0.8);
+  drawRect(ctx, vx + 1, vy + 1, 2, VIEW_H - 2, "#7fd4ff", 0.8);
+  drawRect(ctx, vx + VIEW_W - 3, vy + 1, 2, VIEW_H - 2, "#7fd4ff", 0.8);
+  // the spawn band (margin 60 outside the view) sits off-screen, so mark it with inward arrows at each edge midpoint
+  const ax = vx + VIEW_W / 2, ay = vy + VIEW_H / 2;
+  for (const [x, y, horiz] of [[ax, vy + 8, true], [ax, vy + VIEW_H - 8, true], [vx + 8, ay, false], [vx + VIEW_W - 8, ay, false]]) {
+    if (horiz) { drawRect(ctx, x - 14, y - 1, 28, 2, "#ff9a3c", 0.9); drawRect(ctx, x - 1, y - 6, 2, 12, "#ff9a3c", 0.9); }
+    else { drawRect(ctx, x - 1, y - 14, 2, 28, "#ff9a3c", 0.9); drawRect(ctx, x - 6, y - 1, 12, 2, "#ff9a3c", 0.9); }
+  }
+  obsText("SPAWN BAND (60px outside view)", ax, vy + VIEW_H - 22, "#ffb870");
+
+  // combat + pickup radii
+  const CL = cleaveStats(), SG = sigilStats();
+  obsRing(h.x, h.y - 40, CL.reach, "#ff4d6d", 1.5, 0.55);
+  obsRing(h.x, h.y - 34, SG.radius, "#ff7ad9", 1.2, 0.5);
+  obsRing(h.x, h.y - 26, state.vacuumT > 0 ? 240 : magnetRadius(), "#6dff8f", 1.5, 0.6);
+
+  // hitboxes
+  obsBox(h, "#3ff0ff");
+  obsRing(h.x, h.y - 30, 30, "#3ff0ff", 1.5, 0.9);
+  for (const e of state.enemies) {
+    if (e.dead) continue;
+    obsBox(e, e.isBoss ? "#ff3cff" : "#ffb13c");
+    obsRing(e.x, e.y - e.h * 0.45, e.r, e.isBoss ? "#ff3cff" : "#ff5a4a", e.isBoss ? 2.5 : 1.5, 0.9);
+    if (e.isBoss) obsText(e.name + " " + Math.ceil(e.hp) + "/" + e.maxHp, e.x, e.y - e.h - 14, "#ffb0ff");
+  }
+  for (const b of state.bolts) { obsBox(b, "#ffe08a"); obsRing(b.x, b.y, 12, "#ffe08a", 1.5, 0.9); }
+  for (const sl of state.slashes) obsBox(sl, "#ffd27a");
+  for (const g of state.gems) obsRing(g.x, g.y, 11, "#5dff7a", 1.5, 0.95);
+  for (const hl of state.heals) obsRing(hl.x, hl.y, 14, "#ff8fd0", 1.5, 0.95);
+
+  // camera reticle: hero centre, look-ahead target, camera centre
+  obsCross(h.x, h.y - 34, 10, "#3ff0ff");
+  obsCross(h.x + state.lookX, h.y - 34 + state.lookY, 8, "#ffe66d");
+  obsRing(cam.x, cam.y, 6, "#ffffff", 1.5, 0.8);
+}
+
+function drawObserverHud() {
+  const h = state.hero;
+  const st = loop.stats || {};
+  const x0 = 8, y0 = 40, w = 318, lh = 14;
+  const recent = OBS.events.slice(-4);
+  const lines = 11 + Math.max(1, recent.length);
+  drawRect(ctx, x0, y0, w, lines * lh + 10, "#04080d", 0.78);
+  drawRect(ctx, x0, y0, w, 1.5, "#3ff0ff", 0.9);
+  const put = (i, text, color) => {
+    // left-aligned monospace via nameTag centred on an estimated glyph width (nameTag is centred only)
+    const tw = text.length * 6.6;
+    nameTag(ctx, x0 + 8 + tw / 2, y0 + 16 + i * lh, text, color || "#dff3ff", { font: "bold 11px monospace", stroke: "#020406", lineWidth: 2.5 });
+  };
+  const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
+  put(0, "OBSERVER CAM  (~ / F3 to toggle)", "#3ff0ff");
+  put(1, "fps " + f1(st.fps || 0) + "  frame " + f1(st.lastFrameMs || 0) + "ms  tick " + state.tick + "  seed " + SEED);
+  put(2, "mode " + state.mode + "  round " + state.round + "  rt " + f1(state.roundT) + "/" + ROUND_DUR + "s  t " + f1(state.t) + "s" + (FAST ? "  FAST" : ""));
+  put(3, "enemies " + state.enemies.length + "/" + ENEMY_CAP + "  gems " + state.gems.length + "  heals " + state.heals.length + "  bolts " + state.bolts.length);
+  put(4, "hero " + Math.round(h.x) + "," + Math.round(h.y) + "  vel " + Math.round(h.vx) + "," + Math.round(h.vy) + "  hp " + Math.ceil(h.hp) + "/" + h.maxHp);
+  put(5, "cam " + Math.round(cam.x) + "," + Math.round(cam.y) + "  look " + Math.round(state.lookX) + "," + Math.round(state.lookY));
+  const u = state.upgrades;
+  put(6, "lv " + state.level + " xp " + state.xp + "/" + state.xpNext + "  cleave " + u.cleave + " sigil " + u.sigil + " bolt " + u.bolt);
+  put(7, "haste " + u.haste + " heart " + u.heart + " magnet " + u.magnet + "  kills " + state.kills + "  dmg " + Math.round(state.damageDealt));
+  put(8, "boss " + (state.boss ? state.boss.name + " " + Math.ceil(state.boss.hp) + "/" + state.boss.maxHp : "-"));
+  put(9, "legend: hero cyan | enemy amber | boss magenta", "#bcd4e6");
+  put(10, "events (last " + Math.max(1, recent.length) + "):", "#ffe6a0");
+  if (!recent.length) put(11, "  (none yet)", "#9fb3c4");
+  recent.forEach((e, i) => put(11 + i, "  #" + e.tick + " " + e.name + " " + obsInfo(e.info), "#ffe6a0"));
+}
+function obsInfo(info) {
+  if (!info || typeof info !== "object") return "";
+  return Object.keys(info).map((k) => k + "=" + (typeof info[k] === "number" ? Math.round(info[k] * 10) / 10 : String(info[k]))).join(" ").slice(0, 44);
+}
+
+function obsHitboxes() {
+  const list = [];
+  const add = (kind, o, extra) => { const b = o && typeof o.bounds === "function" ? o.bounds() : null; list.push(Object.assign({ kind, x: o.x, y: o.y, bounds: b }, extra || {})); };
+  add("hero", state.hero);
+  for (const e of state.enemies) add(e.isBoss ? "boss" : "enemy", e, { type: e.type, hp: e.hp, maxHp: e.maxHp, r: e.r });
+  for (const b of state.bolts) add("bolt", b);
+  for (const sl of state.slashes) add("slash", sl);
+  for (const g of state.gems) list.push({ kind: "gem", x: g.x, y: g.y, xp: g.xp, tier: g.tier });
+  for (const hl of state.heals) list.push({ kind: "heal", x: hl.x, y: hl.y });
+  return list;
+}
+
 
 // verification hook (read-only snapshot for deterministic replay checks)
 if (typeof window !== "undefined") {
@@ -1117,6 +1266,24 @@ if (typeof window !== "undefined") {
       };
     },
     hash() { return hashHex(this.snapshot()); },
+    cam: {
+      toggle() { OBS.on = !OBS.on; return OBS.on; },
+      setEnabled(v) { OBS.on = !!v; return OBS.on; },
+      enabled() { return OBS.on; },
+      recentEvents() { return OBS.events.map((e) => ({ ...e, info: e.info ? { ...e.info } : null })); },
+      snapshot() {
+        const st = loop.stats || {};
+        return {
+          camOn: OBS.on, fps: st.fps || 0, frameMs: st.lastFrameMs || 0, seed: SEED, fast: FAST,
+          game: window.__booba.snapshot(), hash: window.__booba.hash(),
+          camera: { x: cam.x, y: cam.y, lookX: state.lookX, lookY: state.lookY, view: { x: viewX(), y: viewY(), w: VIEW_W, h: VIEW_H } },
+          radii: { cleave: cleaveStats().reach, sigil: sigilStats().radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 },
+          recentByName: Object.fromEntries(OBS_NAMES.map((n) => [n, OBS.events.filter((e) => e.name === n).length])),  // counts within the last 64 recorded events
+          recentEvents: this.recentEvents(),
+          hitboxes: obsHitboxes(),
+        };
+      },
+    },
   };
 }
 
