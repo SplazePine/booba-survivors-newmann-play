@@ -114,17 +114,26 @@ let audioUnlocked = false;
 const pointer = { x: VIEW_W / 2, y: VIEW_H / 2, inside: false, tx0: 0, ty0: 0, tx: 0, ty: 0, touch: false, downMode: null, clicked: null };
 function clearPointer() { pointer.touch = false; pointer.downMode = null; }
 let ptrWasTouch = false;
+function pointerScale() {
+  if (!canvas) return { kx: 1, ky: 1 };
+  const r = canvas.getBoundingClientRect();
+  if (!(r.width > 0 && r.height > 0)) return { kx: 1, ky: 1 };
+  return { kx: VIEW_W / r.width, ky: VIEW_H / r.height };
+}
 function syncPointer() {
-  const p = input.pointer();
+  const raw = input.pointer();
   const j = input.joy();
+  const k = pointerScale();
+  // Input System v1.1 reports CSS pixels inside the canvas; convert to the logical 960x540 view.
+  const p = { x: raw.x * k.kx, y: raw.y * k.ky, active: raw.active, justDown: raw.justDown, justUp: raw.justUp, down: raw.down };
   if (p.active) { pointer.x = p.x; pointer.y = p.y; pointer.inside = true; }
   if (p.justDown) {
     pointer.downMode = state ? state.mode : null;
     ptrWasTouch = false;
   }
   if (j.on) {
-    if (!pointer.touch) { pointer.touch = true; pointer.tx0 = j.ox; pointer.ty0 = j.oy; }
-    pointer.tx = j.x; pointer.ty = j.y;
+    if (!pointer.touch) { pointer.touch = true; pointer.tx0 = j.ox * k.kx; pointer.ty0 = j.oy * k.ky; }
+    pointer.tx = j.x * k.kx; pointer.ty = j.y * k.ky;
     ptrWasTouch = true;
   }
   if (p.justUp) {
@@ -1338,3 +1347,47 @@ loadAssets(ART).then((imgs) => {
   loop.on("render", () => render());
   loop.start();
 }).catch((err) => { console.error("[booba survivors] fatal:", err); });
+
+// ======================= Section 4 (incremental): Full-viewport display + browser Fullscreen (F / button) =======================
+// Display only: the simulation keeps its fixed 960x540 logical view, so determinism is unchanged. The canvas is scaled
+// uniformly to the window (centred, dark bars only when the window aspect is not 16:9). Input System v1.1 pointer()
+// reports CSS pixels inside the canvas element, so pointer / joystick coordinates are mapped back to logical pixels.
+const Display = { scale: 1 };
+function fitCanvas() {
+  if (!canvas || typeof window === "undefined") return;
+  const ww = window.innerWidth || VIEW_W, wh = window.innerHeight || VIEW_H;
+  const s = Math.max(0.05, Math.min(ww / VIEW_W, wh / VIEW_H));
+  Display.scale = s;
+  canvas.style.width = (VIEW_W * s) + "px";
+  canvas.style.height = (VIEW_H * s) + "px";
+}
+if (typeof window !== "undefined" && canvas) {
+  fitCanvas();
+  window.addEventListener("resize", fitCanvas);
+  document.addEventListener("fullscreenchange", fitCanvas);
+
+  const fsBtn = document.getElementById("fsBtn");
+  const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  function updateFsButton() {
+    if (fsBtn) fsBtn.textContent = fsElement() ? "[x] EXIT FULLSCREEN (F)" : "[ ] FULLSCREEN (F)";
+  }
+  function toggleFullscreen() {
+    try {
+      if (fsElement()) {
+        const ex = document.exitFullscreen || document.webkitExitFullscreen;
+        if (ex) { const p = ex.call(document); if (p && p.catch) p.catch(() => {}); }
+      } else {
+        const el = document.documentElement;
+        const rq = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (rq) { const p = rq.call(el); if (p && p.catch) p.catch(() => {}); }
+      }
+    } catch (err) { /* fullscreen unavailable: stay windowed */ }
+  }
+  if (fsBtn) fsBtn.addEventListener("click", (e) => { toggleFullscreen(); if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur(); });
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleFullscreen();
+  });
+  document.addEventListener("fullscreenchange", updateFsButton);
+  document.addEventListener("webkitfullscreenchange", updateFsButton);
+  updateFsButton();
+}

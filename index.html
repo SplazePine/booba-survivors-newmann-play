@@ -6,15 +6,25 @@
 <title>Booba Survivors (Newmann Engine)</title>
 <link rel="icon" href="data:,">
 <style>
-  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0d12; color: #e8e8f0; font-family: system-ui, sans-serif; }
-  #stage { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; }
-  canvas { display: block; width: 960px; height: 540px; background: #141824; box-shadow: 0 0 30px rgba(0,0,0,.6); touch-action: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0c0608; color: #e8e8f0; font-family: system-ui, sans-serif; }
+  /* Full-viewport stage: the 960x540 canvas is scaled uniformly (no distortion) and centred; spare space on
+     ultrawide / portrait windows shows the matching dark background. */
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #0c0608; }
+  canvas { display: block; width: 960px; height: 540px; background: #0c0608; touch-action: none; }
+  #fsBtn {
+    position: fixed; right: 10px; bottom: 10px; z-index: 5;
+    font: bold 12px Georgia, 'Times New Roman', serif; letter-spacing: 0.06em;
+    color: #e8c36a; background: rgba(12, 4, 8, 0.72); border: 1.5px solid #8a6a2e; border-radius: 4px;
+    padding: 5px 9px; cursor: pointer; opacity: 0.7;
+  }
+  #fsBtn:hover, #fsBtn:focus-visible { opacity: 1; border-color: #e8c36a; outline: none; }
 </style>
 </head>
 <body>
 <div id="stage">
   <canvas id="c" width="960" height="540"></canvas>
 </div>
+<button id="fsBtn" type="button" title="Toggle fullscreen (F)" aria-label="Toggle fullscreen">[ ] FULLSCREEN (F)</button>
 <script type="module" src="./game.js"></script>
 </body>
 </html>
