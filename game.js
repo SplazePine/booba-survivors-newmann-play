@@ -2,7 +2,7 @@
 // ONE import line brings in the whole engine through the front door ./vendor/newmann.js.
 import {
   createEngine, clamp, lerp, dist, norm,
-  clearFrame, drawTiledFloor, drawSprite, drawDecal, drawBar, drawRect, drawArcStroke, drawStrokeRect, drawEllipseStroke, drawScreenFlash, withTransform, nameTag, sortByY,
+  clearFrame, drawTiledFloor, drawSprite, drawSpriteFrame, drawDecal, drawBar, drawRect, drawArcStroke, drawStrokeRect, drawEllipseStroke, drawScreenFlash, withTransform, nameTag, sortByY,
   breatheScale, drawPopups,
   stepBehaviors, hopBob, chase, orbit, flashDecay, despawnAfter,
   hitJuice, stepHitJuice, hitTarget, waveSpawner, magneticPickup,
@@ -105,14 +105,14 @@ const ART = {
   gemPurple: "./assets/xp-gem-purple.png",
   gemGold: "./assets/xp-gem-gold.png",
   heal: "./assets/heal-chalice.png",
-  // Section 4 art pass: Grok Imagine card portraits (Sprite Maker v1.2 crop + resize), used only on the level-up cards
-  cardCleave: "./assets/card-cleave.png",
-  cardSigil: "./assets/card-sigil.png",
-  cardBolt: "./assets/card-bolt.png",
-  cardHaste: "./assets/card-haste.png",
-  cardHeart: "./assets/card-heart.png",
-  cardMagnet: "./assets/card-magnet.png",
-  cardElixir: "./assets/card-elixir.png",
+  // Section 4 art pass: Grok Imagine Video animated card strips (12 unique 288x216 frames, ping-ponged), used only on the level-up cards
+  cardCleave: "./assets/card-cleave-strip.png",
+  cardSigil: "./assets/card-sigil-strip.png",
+  cardBolt: "./assets/card-bolt-strip.png",
+  cardHaste: "./assets/card-haste-strip.png",
+  cardHeart: "./assets/card-heart-strip.png",
+  cardMagnet: "./assets/card-magnet-strip.png",
+  cardElixir: "./assets/card-elixir-strip.png",
 };
 let IMG = {};
 let audioUnlocked = false;
@@ -237,6 +237,16 @@ const UPGRADES = [
 const CARD_W = 248, CARD_H = 318, CARD_GAP = 26, CARD_Y = 118;
 const CARD_ART = { cleave: "cardCleave", sigil: "cardSigil", bolt: "cardBolt", haste: "cardHaste", heart: "cardHeart", magnet: "cardMagnet", elixir: "cardElixir" };
 const CARD_ART_W = 232, CARD_ART_H = 174;
+// Animated card strips: 12 unique frames of 288x216. Ping-pong 0..11,10..1 (22 steps) at 12 FPS.
+// Visual only: a render-only counter advanced once per drawn frame (never read by the simulation), so determinism is unchanged.
+const CARD_STRIP_FW = 288, CARD_STRIP_FH = 216, CARD_STRIP_N = 12;
+const CARD_RENDERS_PER_STEP = 5; // ~60 rendered frames per second / 12 animation steps per second
+const CARD_PINGPONG_LEN = CARD_STRIP_N * 2 - 2;
+let cardRenderCount = 0;
+function cardAnimFrame() {
+  const step = Math.floor(cardRenderCount / CARD_RENDERS_PER_STEP) % CARD_PINGPONG_LEN;
+  return step < CARD_STRIP_N ? step : CARD_PINGPONG_LEN - step;
+}
 function cardRect(i) {
   const total = CARD_W * 3 + CARD_GAP * 2;
   const x0 = (VIEW_W - total) / 2;
@@ -1134,7 +1144,7 @@ function drawLevelUpOverlay() {
     const ax = r.x + (r.w - CARD_ART_W) / 2, ay = r.y + 8;
     const art = IMG[CARD_ART[u.id]];
     drawRect(ctx, ax, ay, CARD_ART_W, CARD_ART_H, "#0c0307");
-    if (art) drawSprite(ctx, art, ax + CARD_ART_W / 2, ay + CARD_ART_H / 2, { w: CARD_ART_W, h: CARD_ART_H });
+    if (art) drawSpriteFrame(ctx, art, cardAnimFrame(), CARD_STRIP_FW, CARD_STRIP_FH, ax + CARD_ART_W / 2, ay + CARD_ART_H / 2, { w: CARD_ART_W, h: CARD_ART_H });
     else { const icon = IMG[u.icon]; if (icon) { const iw = icon.naturalWidth || icon.width || 1, ih = icon.naturalHeight || icon.height || 1; const sc = Math.min(82 / iw, 64 / ih); drawSprite(ctx, icon, r.x + r.w / 2, ay + CARD_ART_H / 2, { w: iw * sc, h: ih * sc }); } }
     drawStrokeRect(ctx, ax - 1, ay - 1, CARD_ART_W + 2, CARD_ART_H + 2, { color: hover ? "#fff0b8" : GOLD, width: 2 });
     // key badge (drawn over the art window corner)
@@ -1164,6 +1174,7 @@ function drawEndOverlay() {
 }
 
 function render() {
+  cardRenderCount++;
   clearFrame(ctx, VIEW_W, VIEW_H, "#0c0608");
   const shake = fx.offset();
   const vx = viewX(), vy = viewY();
