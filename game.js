@@ -264,16 +264,17 @@ const WP_CONFIG = {
     {
       id: "cleave", name: "CRIMSON CLEAVE", kind: "melee", tags: ["blade", "crimson"],
       levels: [
-        { damage: 3, cooldown: 0.75, reach: 150, area: 1.00, count: 1, pierce: 99, knockback: 260, halfArc: 1.2 },
-        { damage: 4, cooldown: 0.67, reach: 166, area: 1.12, count: 1, pierce: 99, knockback: 270, halfArc: 1.3 },
-        { damage: 5, cooldown: 0.59, reach: 182, area: 1.24, count: 1, pierce: 99, knockback: 280, halfArc: 1.4 },
-        { damage: 6, cooldown: 0.51, reach: 198, area: 1.36, count: 1, pierce: 99, knockback: 290, halfArc: 1.5 },
-        { damage: 7, cooldown: 0.43, reach: 214, area: 1.48, count: 1, pierce: 99, knockback: 300, halfArc: 1.6 },
+        // Crimson Cleave slash scaling: Lv 1 starts small and compact, then grows every level up to Evolved Sanguine Nova.
+        { damage: 3, cooldown: 0.75, reach: 84, area: 1.00, count: 1, pierce: 99, knockback: 260, halfArc: 0.70 },
+        { damage: 4, cooldown: 0.67, reach: 116, area: 1.12, count: 1, pierce: 99, knockback: 270, halfArc: 0.92 },
+        { damage: 5, cooldown: 0.59, reach: 148, area: 1.24, count: 1, pierce: 99, knockback: 280, halfArc: 1.14 },
+        { damage: 6, cooldown: 0.51, reach: 180, area: 1.36, count: 1, pierce: 99, knockback: 290, halfArc: 1.36 },
+        { damage: 7, cooldown: 0.43, reach: 212, area: 1.48, count: 1, pierce: 99, knockback: 300, halfArc: 1.58 },
       ],
       visual: {
-        1: { scale: 1.00, intensity: 0.30, palette: ["#fff1c8", "#ff3a5a", "#a00820"], ribbonWidth: 4,  trailLength: 6,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
-        3: { scale: 1.22, intensity: 0.58, palette: ["#ffe39c", "#ff4d6d", "#b80c2e"], ribbonWidth: 6,  trailLength: 10, vfxFlags: ["glowLight", "doubleArc"], particleBudget: 28, additiveBudget: 14 },
-        5: { scale: 1.44, intensity: 0.80, palette: ["#fff4d6", "#ff6b3d", "#c8102e"], ribbonWidth: 8,  trailLength: 14, vfxFlags: ["shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
+        1: { scale: 1.00, intensity: 0.30, palette: ["#fff1c8", "#ff3a5a", "#a00820"], ribbonWidth: 2,  trailLength: 6,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.30, intensity: 0.58, palette: ["#ffe39c", "#ff4d6d", "#b80c2e"], ribbonWidth: 5,  trailLength: 10, vfxFlags: ["glowLight", "doubleArc"], particleBudget: 28, additiveBudget: 14 },
+        5: { scale: 1.56, intensity: 0.80, palette: ["#fff4d6", "#ff6b3d", "#c8102e"], ribbonWidth: 8,  trailLength: 14, vfxFlags: ["shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
         evolved: { scale: 1.78, intensity: 0.96, palette: ["#ffffff", "#ffd166", "#ff2a6d", "#6e0b3a"], ribbonWidth: 11, trailLength: 18, vfxFlags: ["evolvedNova"], particleBudget: 56, additiveBudget: 30 },
       },
     },
@@ -1287,7 +1288,7 @@ function stepCombat(dt) {
       boxSprite(slash, CL.reach * 1.6, CL.reach * 1.6, false);
       state.slashes.push(slash);
       E.hits.add(slash, { group: "slash" });
-      fx.slash(h.x, h.y - 40, { angle: sAim, sweep: CL.half * 2, radius: CL.reach * 0.96, thickness: Math.round(12 + cf.ribbonWidth * 1.2), lifeSec: CL.life, colorOverLife: cf.colorOverLife, blend: cf.blend });
+      fx.slash(h.x, h.y - 40, { angle: sAim, sweep: CL.half * 2, radius: CL.reach * 0.96, thickness: Math.round(3 + cf.ribbonWidth * 1.9), lifeSec: CL.life, colorOverLife: cf.colorOverLife, blend: cf.blend });
       fx.burst("slashspark", hx, hy, { count: Math.min(18, Math.round(6 + cf.intensity * 10)), angle: sAim, spread: CL.half * 1.2, colorOverLife: cf.colorOverLife, blend: cf.blend });
     }
     if (cf.vfxFlags.includes("evolvedNova")) {
