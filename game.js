@@ -146,6 +146,9 @@ const { ctx, input, camera: cam, fx, loop, lighting, canvas, toasts } = E;
 
 const ART = {
   floor: "./assets/floor-tile.png",
+  wallScarlet: "./assets/wall-scarlet.png",
+  barricadeScarlet: "./assets/barricade-scarlet.png",
+  pillarScarlet: "./assets/pillar-scarlet.png",
   hero: "./assets/hero.png",
   shadow: "./assets/shadow.png",
   brazier: "./assets/brazier.png",
@@ -2272,7 +2275,17 @@ function stepCombat(dt) {
       let nx = ce.fixedHeading ? ce.x : clamp(ce.x, BORDER + 10, WORLD_W - BORDER - 10);
       let ny = ce.fixedHeading ? ce.y : clamp(ce.y, BORDER + 10, WORLD_H - BORDER - 10);
       if (isCrimsonDungeon()) {
-        const sl = state.dungeonMap.resolveCircleCollision(nx, ny, dungeonEnemyRadius(en));
+        // Released stampede members (hit a dungeon wall) stop following the fixed-heading lane and pursue normally.
+        if (en.dungeonReleased) continue;
+        const rad = dungeonEnemyRadius(en);
+        // Stampede lanes and encirclement ring slots that land in/against a dungeon wall release the member to normal pursuit.
+        const ringBlocked = ce.pattern === "encirclement" && state.dungeonMap.getSDF(nx, ny) <= rad + 4;
+        if ((ce.fixedHeading && state.dungeonMap.getSDF(nx, ny) <= rad + 4) || ringBlocked) {
+          en.dungeonReleased = true;
+          en.fixedHeading = false;
+          continue;
+        }
+        const sl = state.dungeonMap.resolveCircleCollision(nx, ny, rad);
         nx = sl.x; ny = sl.y;
       }
       en.x = nx; en.y = ny; en.vx = ce.vx; en.vy = ce.vy;
@@ -2414,8 +2427,19 @@ function stepCombat(dt) {
     const sep = grid.computeSeparation(e, { radius: e.isBoss ? 52 : 30, maxPush: 55, maxNeighbors: 8 });
     if (sep.neighbors > 0) {
       if (isCrimsonDungeon()) {
-        const sl = state.dungeonMap.resolveCircleCollision(e.x + sep.x * dt, e.y + sep.y * dt, dungeonEnemyRadius(e));
-        e.x = sl.x; e.y = sl.y;
+        // Dungeon separation: drop the part of the push that points against the flow field so crowding
+        // spreads enemies sideways instead of cancelling their approach; never end inside a wall.
+        let px2 = sep.x, py2 = sep.y;
+        const fv = state.dungeonMap.getFlowVector(e.x, e.y);
+        const fl = fv ? Math.hypot(fv.x, fv.y) : 0;
+        if (fl > 1e-6) {
+          const fx2 = fv.x / fl, fy2 = fv.y / fl;
+          const along = px2 * fx2 + py2 * fy2;
+          if (along < 0) { px2 -= along * fx2; py2 -= along * fy2; }
+        }
+        const rad = dungeonEnemyRadius(e);
+        const sl = state.dungeonMap.resolveCircleCollision(e.x + px2 * dt, e.y + py2 * dt, rad);
+        if (state.dungeonMap.getSDF(sl.x, sl.y) >= rad) { e.x = sl.x; e.y = sl.y; }
       } else {
         e.x = clamp(e.x + sep.x * dt, BORDER + 10, WORLD_W - BORDER - 10);
         e.y = clamp(e.y + sep.y * dt, BORDER + 10, WORLD_H - BORDER - 10);
@@ -3093,7 +3117,7 @@ function drawBorder(vx, vy) {
 // walls reuse the same gothic stone tile with the theme wall trim (reads as dark stone walls). Pillar/barricade/POI cells keep procedural fills
 // because pillar.png / brazier.png are tall props and POIs are already drawn by drawDungeonWorldProps.
 function dungeonSprites() {
-  return IMG.floor ? { floorSprite: IMG.floor, wallSprite: IMG.floor } : null;
+  return IMG.floor ? { floorSprite: IMG.floor, wallSprite: IMG.wallScarlet || IMG.floor, barricadeSprite: IMG.barricadeScarlet || null, pillarSprite: IMG.pillarScarlet || null } : null;
 }
 
 function drawDungeonWorldProps(vx, vy) {
