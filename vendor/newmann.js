@@ -1,5 +1,5 @@
 /**
- * Newmann Game Engine front door (engine-frontdoor v1.8, PROPOSED 2026-12-20; v1.7 kept unchanged).
+ * Newmann Game Engine front door (engine-frontdoor v1.9, PROPOSED 2026-12-20; v1.8 kept unchanged).
  * ONE import line for a game:  import { createEngine } from "./newmann.js" (inside vendor/);
  * Re-exports the 12 core modules (splazeloop, math-library, input-system v1.1, event-system, hit-check, weight-impact,
  * effects-system, lighting-system, sprite-system v2.7, sidescroll-camera, audio-system, ui-system v3.1) plus
@@ -32,7 +32,7 @@ import * as waveChoreography from "./wave-choreography.js";
 import * as weaponProgression from "./weapon-progression.js";
 import * as survivorsMap from "./survivors-map.js";
 
-export const FRONTDOOR_VERSION = "1.8.0-proposed";
+export const FRONTDOOR_VERSION = "1.9.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -130,12 +130,12 @@ export {
   createWeaponProgression, simulateWeaponProgression, verifyWeaponProgression,
 } from "./weapon-progression.js";
 
-// ---- v1.8: Survivors Dungeon & Cavern Map System (survivors-map v1) ----
+// ---- v1.8 / v1.9: Survivors Dungeon & Cavern Map System (survivors-map v1.1) ----
 export { survivorsMap };
 export {
-  SurvivorsMap, SURVIVORS_MAP_PRESETS,
+  SurvivorsMap, SURVIVORS_MAP_PRESETS, DIAGNOSTIC_THRESHOLDS, DEFAULT_PRESET_LABELS,
   CELL_WALL, CELL_FLOOR_CAVERN, CELL_FLOOR_STONE, CELL_BARRICADE, CELL_PILLAR,
-  createSurvivorsMap, verifySurvivorsMap,
+  createSurvivorsMap, verifySurvivorsMap, benchmarkSurvivorsMapSeeds,
 } from "./survivors-map.js";
 
 // ---- ergonomic scalar helpers ----
@@ -219,6 +219,108 @@ export function createEngine(config = {}) {
     if (engine.input) engine.debug.setInput(engine.input);
     if (engine.camera) engine.debug.setCamera(engine.camera);
     if (typeof engine.telemetry === "function") engine.debug.setTelemetry(engine.telemetry);
+
+    // v1.9 Bot Sight (?cam=1) SurvivorsMap overlay attachment (keeps game.js strictly draw=0)
+    // Patch: E.debug.draw/drawOverlay run in SCREEN space, and E.camera stores the camera CENTRE.
+    // The hook resolves the view top-left, draws the 6 world layers translated into screen space, and keeps the HUD strip in screen space.
+    let _attachedMap = null;
+    let _attachedAnalyzer = null;
+    let _attachedMapOpts = {};
+    let _mapOverlayDraws = 0;
+    const _origDraw = typeof engine.debug.draw === "function" ? engine.debug.draw.bind(engine.debug) : null;
+    const _origDrawOverlay = typeof engine.debug.drawOverlay === "function" ? engine.debug.drawOverlay.bind(engine.debug) : null;
+    const _fin = (v) => typeof v === "number" && Number.isFinite(v);
+    engine.debug.attachMap = function attachMap(map, analyzer = null, opts = {}) {
+      _attachedMap = map || null;
+      _attachedAnalyzer = analyzer || null;
+      _attachedMapOpts = opts && typeof opts === "object" ? Object.assign({}, opts) : {};
+      return engine.debug;
+    };
+    engine.debug.detachMap = function detachMap() {
+      _attachedMap = null;
+      _attachedAnalyzer = null;
+      _attachedMapOpts = {};
+      return engine.debug;
+    };
+    engine.debug.getAttachedMap = function getAttachedMap() {
+      return { map: _attachedMap, analyzer: _attachedAnalyzer, opts: _attachedMapOpts };
+    };
+    function _debugVisible() {
+      if (typeof engine.debug.visible === "function") return !!engine.debug.visible();
+      if (typeof engine.debug.isVisible === "function") return !!engine.debug.isVisible();
+      return true;
+    }
+    function _resolveViewTopLeft(vw, vh, dOpts, o) {
+      // Returns { x, y, source } top-left in world coordinates.
+      const camOpt = o.camera && typeof o.camera === "object" ? o.camera : dOpts.camera && typeof dOpts.camera === "object" ? dOpts.camera : null;
+      const origin = typeof o.cameraOrigin === "string" ? o.cameraOrigin : null;
+      if (_fin(o.viewX) && _fin(o.viewY)) return { x: o.viewX, y: o.viewY, source: "opts.view" };
+      if (camOpt && _fin(camOpt.x) && _fin(camOpt.y)) {
+        const co = origin || (typeof camOpt.origin === "string" ? camOpt.origin : "center");
+        return co === "topLeft" ? { x: camOpt.x, y: camOpt.y, source: "opts.camera" } : { x: camOpt.x - vw / 2, y: camOpt.y - vh / 2, source: "opts.camera" };
+      }
+      if (_fin(dOpts.viewX) && _fin(dOpts.viewY) && origin !== "center") return { x: dOpts.viewX, y: dOpts.viewY, source: "drawOpts.view" };
+      const ec = engine.camera;
+      if (ec && _fin(ec.x) && _fin(ec.y)) {
+        return origin === "topLeft" ? { x: ec.x, y: ec.y, source: "engine.camera" } : { x: ec.x - vw / 2, y: ec.y - vh / 2, source: "engine.camera" };
+      }
+      if (ec && typeof ec.view === "function") {
+        // Side-scroll mode exposes no x/y; view() reports the centre (x, y) and the top-left (left, top).
+        try {
+          const v = ec.view();
+          if (v && _fin(v.left) && _fin(v.top) && origin !== "center") return { x: v.left, y: v.top, source: "engine.camera.view" };
+          if (v && _fin(v.x) && _fin(v.y)) return origin === "topLeft" ? { x: v.x, y: v.y, source: "engine.camera.view" } : { x: v.x - vw / 2, y: v.y - vh / 2, source: "engine.camera.view" };
+        } catch (_) {}
+      }
+      if (_fin(dOpts.viewX) && _fin(dOpts.viewY)) return { x: dOpts.viewX, y: dOpts.viewY, source: "drawOpts.view" };
+      return { x: 0, y: 0, source: "none" };
+    }
+    function _drawAttachedMapOverlay(ctxArg, viewWArg, viewHArg, drawOptsArg) {
+      if (!_attachedMap || typeof _attachedMap.drawDebugOverlay !== "function" || !ctxArg) return null;
+      if (!_debugVisible()) return null;
+      const dOpts = drawOptsArg && typeof drawOptsArg === "object" ? drawOptsArg : {};
+      const vw = _fin(viewWArg) && viewWArg > 0 ? viewWArg : engine.viewW;
+      const vh = _fin(viewHArg) && viewHArg > 0 ? viewHArg : engine.viewH;
+      const o = Object.assign({}, _attachedMapOpts, dOpts.mapOverlay && typeof dOpts.mapOverlay === "object" ? dOpts.mapOverlay : {});
+      const tl = _resolveViewTopLeft(vw, vh, dOpts, o);
+      const worldSpace = o.worldSpace === true;
+      const overlayOpts = Object.assign({}, o, {
+        cameraOrigin: "topLeft",
+        worldSpace,
+        analyzer: o.analyzer || _attachedAnalyzer || undefined,
+      });
+      delete overlayOpts.camera;
+      const res = _attachedMap.drawDebugOverlay(ctxArg, { x: tl.x, y: tl.y, w: vw, h: vh }, overlayOpts);
+      _mapOverlayDraws++;
+      engine.debug.lastMapOverlay = Object.assign({ viewSource: tl.source }, res || {});
+      return res;
+    }
+    engine.debug.drawMapOverlay = function drawMapOverlay(ctxArg, viewWArg, viewHArg, drawOptsArg) {
+      return _drawAttachedMapOverlay(ctxArg, viewWArg, viewHArg, drawOptsArg);
+    };
+    engine.debug.mapOverlayDrawCount = function mapOverlayDrawCount() { return _mapOverlayDraws; };
+    if (_origDraw) {
+      engine.debug.draw = function drawWithMapOverlay(ctxArg, viewWArg, viewHArg, drawOptsArg) {
+        const r = _origDraw(ctxArg, viewWArg, viewHArg, drawOptsArg);
+        _drawAttachedMapOverlay(ctxArg, viewWArg, viewHArg, drawOptsArg);
+        return r;
+      };
+    }
+    if (_origDrawOverlay) {
+      engine.debug.drawOverlay = _origDrawOverlay === _origDraw && _origDraw
+        ? engine.debug.draw
+        : function drawOverlayWithMapOverlay(ctxArg, viewWArg, viewHArg, drawOptsArg) {
+            const r = _origDrawOverlay(ctxArg, viewWArg, viewHArg, drawOptsArg);
+            _drawAttachedMapOverlay(ctxArg, viewWArg, viewHArg, drawOptsArg);
+            return r;
+          };
+    }
+    engine.botSight = Object.freeze({
+      attachMap: engine.debug.attachMap,
+      detachMap: engine.debug.detachMap,
+      getAttachedMap: engine.debug.getAttachedMap,
+      drawMapOverlay: engine.debug.drawMapOverlay,
+    });
   }
   try {
     if (typeof globalThis !== "undefined") {

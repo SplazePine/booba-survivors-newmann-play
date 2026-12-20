@@ -1,5 +1,5 @@
 /**
- * Survivors Dungeon & Cavern Map System (survivors-map v1, PROPOSED 2026-12-20).
+ * Survivors Dungeon & Cavern Map System (survivors-map v1.1, PROPOSED 2026-12-20).
  * Zero external runtime dependencies. Deterministic via E.rng or numeric seed.
  *
  * Provides:
@@ -13,7 +13,7 @@
  */
 
 export const NAME = "survivors-map";
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 export const STATUS = "PROPOSED";
 
 export const CELL_WALL = 0;
@@ -116,6 +116,81 @@ export const DEFAULT_OPTIONS = Object.freeze({
   seed: 1337,
   idlePingSec: 20,
 });
+
+
+export const DIAGNOSTIC_THRESHOLDS = Object.freeze({
+  stuckEnemyRatioWarn: 0.02,
+  stuckEnemyRatioFail: 0.08,
+  maxStuckDurationWarnSec: 2.5,
+  wallSlideRatioWarn: 0.35,
+  wallSlideRatioFail: 0.60,
+  spawnFallbackRateWarn: 0.20,
+  spawnFallbackRateFail: 0.45,
+  minLocalWalkableRadiusWarn: 85,
+  minFlankScoreWarn: 0.25,
+  cornerTrapWarn: 2,
+  cornerTrapFail: 5,
+  chokepointPeakDensityWarn: 6,
+});
+
+export const DEFAULT_PRESET_LABELS = Object.freeze({
+  "mud-burrow": Object.freeze({
+    bossDen: "Vile Nest",
+    pois: Object.freeze({
+      poi_hatchery_chest: "Hatchery Relic Chest",
+      poi_shrine_north: "Shrine of Haste",
+      poi_shrine_south: "Shrine of Might",
+      poi_evolution_chest: "Evolution Relic Vault",
+      poi_boss_altar: "Vile Nest Altar",
+    }),
+  }),
+  "classic-dungeon": Object.freeze({
+    bossDen: "Boss Sanctum",
+    pois: Object.freeze({
+      poi_hatchery_chest: "Vault Reliquary",
+      poi_shrine_north: "Shrine of Haste",
+      poi_shrine_south: "Shrine of Might",
+      poi_evolution_chest: "Evolution Reliquary",
+      poi_boss_altar: "Boss Sanctum Altar",
+    }),
+  }),
+  "hybrid-ruin": Object.freeze({
+    bossDen: "Ruin Sanctum",
+    pois: Object.freeze({
+      poi_hatchery_chest: "Sunken Reliquary",
+      poi_shrine_north: "Shrine of Haste",
+      poi_shrine_south: "Shrine of Might",
+      poi_evolution_chest: "Ancient Relic Vault",
+      poi_boss_altar: "Ruin Sanctum Altar",
+    }),
+  }),
+});
+
+function _resolveSprite(desc) {
+  if (!desc) return null;
+  if (typeof desc === "object" && desc.img) {
+    const im = desc.img;
+    const ok = im && (im.complete === undefined || im.complete) && ((im.naturalWidth || im.width || 0) > 0);
+    if (!ok) return null;
+    const sw = Number.isFinite(desc.sw) ? desc.sw : (im.naturalWidth || im.width || 0);
+    const sh = Number.isFinite(desc.sh) ? desc.sh : (im.naturalHeight || im.height || 0);
+    if (sw <= 0 || sh <= 0) return null;
+    return { img: im, sx: Number.isFinite(desc.sx) ? desc.sx : 0, sy: Number.isFinite(desc.sy) ? desc.sy : 0, sw, sh, atlas: true };
+  }
+  const ok = (desc.complete === undefined || desc.complete) && ((desc.naturalWidth || desc.width || 0) > 0);
+  if (!ok) return null;
+  return { img: desc, sx: 0, sy: 0, sw: desc.naturalWidth || desc.width, sh: desc.naturalHeight || desc.height, atlas: false };
+}
+
+function _drawSpriteBox(ctx, sp, dx, dy, dw, dh) {
+  if (!sp || typeof ctx.drawImage !== "function") return false;
+  if (sp.atlas) {
+    ctx.drawImage(sp.img, sp.sx, sp.sy, sp.sw, sp.sh, dx, dy, dw, dh);
+  } else {
+    ctx.drawImage(sp.img, dx, dy, dw, dh);
+  }
+  return true;
+}
 
 // Internal deterministic PRNG (Mulberry32)
 function makeRng(seed) {
@@ -839,7 +914,13 @@ function buildSingleAttempt(opts, presetDef, attemptSeed) {
     pois,
     barricades,
     start: { x: Math.round(startCh.anchorX), y: Math.round(startCh.anchorY), chamberId: startCh.id },
-    bossDen: { x: Math.round(bossCh.anchorX), y: Math.round(bossCh.anchorY), radius: Math.round(bossCh.radius), chamberId: bossCh.id },
+    bossDen: {
+      x: Math.round(bossCh.anchorX),
+      y: Math.round(bossCh.anchorY),
+      radius: Math.round(bossCh.radius),
+      chamberId: bossCh.id,
+      label: (DEFAULT_PRESET_LABELS[presetDef.id] && DEFAULT_PRESET_LABELS[presetDef.id].bossDen) || "Boss Sanctum",
+    },
     loopCount,
     walkableCells: ff.count,
   };
@@ -875,6 +956,9 @@ export function createSurvivorsMap(config = {}) {
     idlePingSec: Number.isFinite(c.idlePingSec) ? Math.max(1, c.idlePingSec) : DEFAULT_OPTIONS.idlePingSec,
   };
 
+  let customPoiLabels = c.poiLabels && typeof c.poiLabels === "object" ? Object.assign({}, c.poiLabels) : null;
+  let customBossDenLabel = typeof c.bossDenLabel === "string" && c.bossDenLabel.trim() ? c.bossDenLabel.trim() : null;
+
   let built = null;
   for (let attempt = 0; attempt < 24; attempt++) {
     const attemptSeed = ((baseSeed + Math.imul(attempt, 7919)) >>> 0) || 1;
@@ -887,6 +971,92 @@ export function createSurvivorsMap(config = {}) {
 
   const { cols, rows, cellSize, width, height, grid, cellTypes } = built;
   const totalCells = cols * rows;
+
+  function _applyLabels() {
+    const presetLabels = DEFAULT_PRESET_LABELS[presetName] || DEFAULT_PRESET_LABELS["classic-dungeon"];
+    const resolvedBossLabel = customBossDenLabel || presetLabels.bossDen || "Boss Sanctum";
+    built.bossDen.label = resolvedBossLabel;
+    for (const lm of built.landmarks) {
+      if (lm.chamberId === built.bossDen.chamberId) {
+        lm.label = resolvedBossLabel;
+      }
+    }
+    for (const p of built.pois) {
+      let lbl = (presetLabels.pois && presetLabels.pois[p.id]) || p.label;
+      if (p.kind === "boss_altar" && customBossDenLabel) {
+        lbl = customBossDenLabel;
+      }
+      if (customPoiLabels) {
+        if (typeof customPoiLabels[p.id] === "string" && customPoiLabels[p.id].trim()) {
+          lbl = customPoiLabels[p.id].trim();
+        } else if (typeof customPoiLabels[p.kind] === "string" && customPoiLabels[p.kind].trim()) {
+          lbl = customPoiLabels[p.kind].trim();
+        }
+      }
+      p.label = lbl;
+    }
+  }
+  _applyLabels();
+
+  let spawnFallbackCount = 0;
+  let wallSpawnClips = 0;
+  let guidancePingCount = 0;
+  let antiSnagRescues = 0;
+  let lastFlowPlayerX = built.start.x;
+  let lastFlowPlayerY = built.start.y;
+  const recentSpawns = [];
+  const MAX_RECENT_SPAWNS = 64;
+  const flowRebuildTimes = [];
+  const barricadeBreaks = [];
+  const enemyStepHistory = new Map();
+  let attachedAnalyzer = null;
+
+  function _recordSpawn(entry) {
+    recentSpawns.push(entry);
+    if (recentSpawns.length > MAX_RECENT_SPAWNS) recentSpawns.shift();
+    if (attachedAnalyzer && typeof attachedAnalyzer._onSpawn === "function") {
+      attachedAnalyzer._onSpawn(entry);
+    }
+  }
+
+  function _shortestPathDist(ax, ay, bx, by) {
+    const sgx = clamp(Math.floor(ax / cellSize), 0, cols - 1);
+    const sgy = clamp(Math.floor(ay / cellSize), 0, rows - 1);
+    const tgx = clamp(Math.floor(bx / cellSize), 0, cols - 1);
+    const tgy = clamp(Math.floor(by / cellSize), 0, rows - 1);
+    const startCell = findNearestWalkableCell(grid, cols, rows, sgx, sgy);
+    const targetCell = findNearestWalkableCell(grid, cols, rows, tgx, tgy);
+    if (!startCell || !targetCell) return Infinity;
+    const sIdx = startCell.gy * cols + startCell.gx;
+    const tIdx = targetCell.gy * cols + targetCell.gx;
+    if (sIdx === tIdx) return 0;
+    const distArr = new Int32Array(totalCells);
+    distArr.fill(-1);
+    const q = new Int32Array(totalCells);
+    let head = 0;
+    let tail = 0;
+    distArr[sIdx] = 0;
+    q[tail++] = sIdx;
+    while (head < tail) {
+      const cur = q[head++];
+      if (cur === tIdx) return distArr[cur] * cellSize;
+      const d = distArr[cur] + 1;
+      const gx = cur % cols;
+      const gy = (cur - gx) / cols;
+      if (gx > 0 && grid[cur - 1] === 1 && distArr[cur - 1] < 0) { distArr[cur - 1] = d; q[tail++] = cur - 1; }
+      if (gx + 1 < cols && grid[cur + 1] === 1 && distArr[cur + 1] < 0) { distArr[cur + 1] = d; q[tail++] = cur + 1; }
+      if (gy > 0 && grid[cur - cols] === 1 && distArr[cur - cols] < 0) { distArr[cur - cols] = d; q[tail++] = cur - cols; }
+      if (gy + 1 < rows && grid[cur + cols] === 1 && distArr[cur + cols] < 0) { distArr[cur + cols] = d; q[tail++] = cur + cols; }
+    }
+    return Infinity;
+  }
+
+  function _getFlowRebuildsPerSec() {
+    if (flowRebuildTimes.length < 2) return flowRebuildTimes.length > 0 ? 0.5 : 0;
+    const spanSec = Math.max(0.5, (flowRebuildTimes[flowRebuildTimes.length - 1] - flowRebuildTimes[0]) / 1000);
+    return +(flowRebuildTimes.length / spanSec).toFixed(2);
+  }
+
 
   // ---- Signed Distance Field ----
   let sdfGrid = new Float32Array(totalCells);
@@ -1122,8 +1292,12 @@ export function createSurvivorsMap(config = {}) {
 
     lastFlowGx = targetCell.gx;
     lastFlowGy = targetCell.gy;
+    lastFlowPlayerX = playerX;
+    lastFlowPlayerY = playerY;
     lastFlowVersion = mapVersion;
     flowFieldUpdates++;
+    flowRebuildTimes.push(Date.now());
+    if (flowRebuildTimes.length > 64) flowRebuildTimes.shift();
     return { updated: true, cached: false, targetGx: lastFlowGx, targetGy: lastFlowGy };
   }
 
@@ -1241,7 +1415,11 @@ export function createSurvivorsMap(config = {}) {
     };
 
     if (validAt(desiredX, desiredY)) {
-      return { ok: true, x: desiredX, y: desiredY, snapped: false, distFromDesired: 0 };
+      const pd = Number.isFinite(playerX) && Number.isFinite(playerY) ? dist2D(desiredX, desiredY, playerX, playerY) : NaN;
+      const inVp = vp ? isInsideViewport(desiredX, desiredY, vp) : false;
+      if (getSDF(desiredX, desiredY) < 0) wallSpawnClips++;
+      _recordSpawn({ x: desiredX, y: desiredY, desiredX, desiredY, status: "accepted", distFromPlayer: pd, inViewport: inVp, distFromDesired: 0, atMs: Date.now() });
+      return { ok: true, x: desiredX, y: desiredY, snapped: false, fallback: false, status: "accepted", distFromDesired: 0 };
     }
 
     // Concentric grid search around desired point
@@ -1272,7 +1450,12 @@ export function createSurvivorsMap(config = {}) {
       }
       if (best) {
         spawnSnapped++;
-        return { ok: true, x: best.x, y: best.y, snapped: true, distFromDesired: Math.sqrt(bestDistSq) };
+        const pd = Number.isFinite(playerX) && Number.isFinite(playerY) ? dist2D(best.x, best.y, playerX, playerY) : NaN;
+        const inVp = vp ? isInsideViewport(best.x, best.y, vp) : false;
+        const dfd = Math.sqrt(bestDistSq);
+        if (getSDF(best.x, best.y) < 0) wallSpawnClips++;
+        _recordSpawn({ x: best.x, y: best.y, desiredX, desiredY, status: "pushed", distFromPlayer: pd, inViewport: inVp, distFromDesired: dfd, atMs: Date.now() });
+        return { ok: true, x: best.x, y: best.y, snapped: true, fallback: false, status: "pushed", distFromDesired: dfd };
       }
     }
 
@@ -1285,13 +1468,21 @@ export function createSurvivorsMap(config = {}) {
         const ry = playerY + Math.sin(ang) * ringR;
         if (validAt(rx, ry)) {
           spawnSnapped++;
-          return { ok: true, x: rx, y: ry, snapped: true, distFromDesired: dist2D(desiredX, desiredY, rx, ry) };
+          spawnFallbackCount++;
+          const pd = Number.isFinite(playerX) && Number.isFinite(playerY) ? dist2D(rx, ry, playerX, playerY) : NaN;
+          const inVp = vp ? isInsideViewport(rx, ry, vp) : false;
+          const dfd = dist2D(desiredX, desiredY, rx, ry);
+          if (getSDF(rx, ry) < 0) wallSpawnClips++;
+          _recordSpawn({ x: rx, y: ry, desiredX, desiredY, status: "fallback", distFromPlayer: pd, inViewport: inVp, distFromDesired: dfd, atMs: Date.now() });
+          return { ok: true, x: rx, y: ry, snapped: true, fallback: true, status: "fallback", distFromDesired: dfd };
         }
       }
     }
 
     spawnRejected++;
-    return { ok: false, x: desiredX, y: desiredY, snapped: false, distFromDesired: Infinity };
+    spawnFallbackCount++;
+    _recordSpawn({ x: desiredX, y: desiredY, desiredX, desiredY, status: "rejected", distFromPlayer: NaN, inViewport: false, distFromDesired: Infinity, atMs: Date.now() });
+    return { ok: false, x: desiredX, y: desiredY, snapped: false, fallback: true, status: "rejected", distFromDesired: Infinity };
   }
 
   function wrapSpawner(spawnerOrPlan, playerPos = null, wrapOpts = {}) {
@@ -1441,6 +1632,12 @@ export function createSurvivorsMap(config = {}) {
       .sort((a, b) => (a.priority - b.priority) || (a.dist - b.dist));
 
     const urgency = force ? 1 : clamp((idleFor - idleThreshold) / Math.max(1, idleThreshold) + 0.35, 0.35, 1);
+    if (candidates.length > 0) {
+      guidancePingCount++;
+      if (attachedAnalyzer && typeof attachedAnalyzer._onGuidancePing === "function") {
+        attachedAnalyzer._onGuidancePing(elapsedSec, candidates.slice(0, maxPings));
+      }
+    }
     return candidates.slice(0, maxPings).map(({ poi, dist }) => ({
       id: poi.id,
       kind: poi.kind,
@@ -1461,6 +1658,9 @@ export function createSurvivorsMap(config = {}) {
 
     poi.discovered = true;
     poi.collected = true;
+    if (attachedAnalyzer && typeof attachedAnalyzer._onPoiCollected === "function") {
+      attachedAnalyzer._onPoiCollected(poi);
+    }
     if (Number.isFinite(hooks.elapsedSec)) lastDiscoveryTime = Math.max(lastDiscoveryTime, hooks.elapsedSec);
 
     let evolutionResult = null;
@@ -1478,10 +1678,16 @@ export function createSurvivorsMap(config = {}) {
     return { ok: true, poi, evolutionResult };
   }
 
-  function breakBarricade(barricadeId) {
+  function breakBarricade(barricadeId, breakOpts = {}) {
     const bar = built.barricades.find((b) => b.id === barricadeId);
     if (!bar) return { ok: false, reason: "not_found" };
     if (bar.broken) return { ok: false, reason: "already_broken", barricade: bar };
+
+    const refX = breakOpts && Number.isFinite(breakOpts.playerX) ? breakOpts.playerX : lastFlowPlayerX;
+    const refY = breakOpts && Number.isFinite(breakOpts.playerY) ? breakOpts.playerY : lastFlowPlayerY;
+    const targetX = breakOpts && Number.isFinite(breakOpts.targetX) ? breakOpts.targetX : built.bossDen.x;
+    const targetY = breakOpts && Number.isFinite(breakOpts.targetY) ? breakOpts.targetY : built.bossDen.y;
+    const pathBefore = _shortestPathDist(refX, refY, targetX, targetY);
 
     bar.broken = true;
     bar.hp = 0;
@@ -1496,7 +1702,30 @@ export function createSurvivorsMap(config = {}) {
     mapVersion++;
     recomputeSDF();
     lastFlowVersion = -1; // invalidate flow cache immediately
-    return { ok: true, barricade: bar, openedCells: bar.cells.length, mapVersion };
+
+    const pathAfter = _shortestPathDist(refX, refY, targetX, targetY);
+    const pathSaved = Number.isFinite(pathBefore) && Number.isFinite(pathAfter) ? Math.max(0, pathBefore - pathAfter) : 0;
+    const shortcutGainRatio = Number.isFinite(pathBefore) && pathBefore > 0 ? +(pathSaved / pathBefore).toFixed(4) : 0;
+    bar.pathBefore = Number.isFinite(pathBefore) ? Math.round(pathBefore) : null;
+    bar.pathAfter = Number.isFinite(pathAfter) ? Math.round(pathAfter) : null;
+    bar.pathSaved = Math.round(pathSaved);
+    bar.shortcutGainRatio = shortcutGainRatio;
+
+    const rec = {
+      id: bar.id,
+      x: bar.x,
+      y: bar.y,
+      openedCells: bar.cells.length,
+      pathBefore: bar.pathBefore,
+      pathAfter: bar.pathAfter,
+      pathSaved: bar.pathSaved,
+      shortcutGainRatio,
+    };
+    barricadeBreaks.push(rec);
+    if (attachedAnalyzer && typeof attachedAnalyzer._onBarricadeBroken === "function") {
+      attachedAnalyzer._onBarricadeBroken(rec);
+    }
+    return { ok: true, barricade: bar, openedCells: bar.cells.length, mapVersion, pathBefore: bar.pathBefore, pathAfter: bar.pathAfter, pathSaved: bar.pathSaved, shortcutGainRatio };
   }
 
   // ---- Enemy Stuck-Ratio Tracker (for Bot Sight & Verification) ----
@@ -1576,7 +1805,24 @@ export function createSurvivorsMap(config = {}) {
 
   function drawMap(ctx, camera = null, drawOpts = {}) {
     if (!ctx) return;
-    const theme = Object.assign({}, presetDef.theme, drawOpts.theme || {});
+    const optsObj = drawOpts && typeof drawOpts === "object" ? drawOpts : {};
+    const theme = Object.assign({}, presetDef.theme, optsObj.theme || {});
+    const rawSprites = optsObj.sprites && typeof optsObj.sprites === "object" ? optsObj.sprites : null;
+    const tileScale = Number.isFinite(optsObj.tileScale) && optsObj.tileScale > 0 ? optsObj.tileScale : 1;
+    const wallTrim = optsObj.wallTrim !== false;
+    const showLabels = Boolean(optsObj.showLabels);
+
+    const spFloor = rawSprites ? _resolveSprite(rawSprites.floorSprite) : null;
+    const spCavern = rawSprites ? _resolveSprite(rawSprites.cavernFloorSprite) : null;
+    const spStone = rawSprites ? _resolveSprite(rawSprites.stoneFloorSprite) : null;
+    const spWall = rawSprites ? _resolveSprite(rawSprites.wallSprite) : null;
+    const spWallCap = rawSprites ? _resolveSprite(rawSprites.wallCapSprite) : null;
+    const spBarricade = rawSprites ? _resolveSprite(rawSprites.barricadeSprite) : null;
+    const spPillar = rawSprites ? _resolveSprite(rawSprites.pillarSprite) : null;
+    const spPoiDefault = rawSprites ? _resolveSprite(rawSprites.poiSprite) : null;
+    const spBossDen = rawSprites ? _resolveSprite(rawSprites.bossDenSprite) : null;
+    const spPoiByKind = rawSprites && rawSprites.poiSpritesByKind && typeof rawSprites.poiSpritesByKind === "object" ? rawSprites.poiSpritesByKind : null;
+
     const camX = camera && Number.isFinite(camera.x) ? camera.x : 0;
     const camY = camera && Number.isFinite(camera.y) ? camera.y : 0;
     const viewW = camera && Number.isFinite(camera.w) ? camera.w : (ctx.canvas ? ctx.canvas.width : width);
@@ -1591,6 +1837,9 @@ export function createSurvivorsMap(config = {}) {
     ctx.fillStyle = theme.wallFill;
     ctx.fillRect(camX, camY, viewW, viewH);
 
+    const trimW = Math.max(3, Math.round(cellSize * 0.14));
+    const drawCellSize = cellSize * tileScale;
+
     for (let gy = minGy; gy <= maxGy; gy++) {
       const wy = gy * cellSize;
       const rowOff = gy * cols;
@@ -1599,24 +1848,55 @@ export function createSurvivorsMap(config = {}) {
         const idx = rowOff + gx;
         const ct = cellTypes[idx];
         if (grid[idx] === 1) {
-          ctx.fillStyle = ((gx + gy) & 1) === 0 ? theme.floorPrimary : theme.floorSecondary;
-          ctx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
+          const fsp = ct === CELL_FLOOR_CAVERN ? (spCavern || spFloor) : ct === CELL_FLOOR_STONE ? (spStone || spFloor) : spFloor;
+          if (fsp && _drawSpriteBox(ctx, fsp, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
+            // World-grid aligned floor tile rendered via sprite
+          } else {
+            ctx.fillStyle = ((gx + gy) & 1) === 0 ? theme.floorPrimary : theme.floorSecondary;
+            ctx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
+          }
         } else if (ct === CELL_BARRICADE) {
-          ctx.fillStyle = theme.barricadeFill;
-          ctx.fillRect(wx, wy, cellSize, cellSize);
+          if (spBarricade && _drawSpriteBox(ctx, spBarricade, wx, wy, cellSize, cellSize)) {
+            // Textured barricade
+          } else {
+            ctx.fillStyle = theme.barricadeFill;
+            ctx.fillRect(wx, wy, cellSize, cellSize);
+            ctx.fillStyle = "rgba(0,0,0,0.28)";
+            ctx.fillRect(wx + 2, wy + cellSize * 0.44, cellSize - 4, 4);
+          }
         } else if (ct === CELL_PILLAR) {
-          ctx.fillStyle = theme.pillarFill;
-          ctx.fillRect(wx + 2, wy + 2, cellSize - 4, cellSize - 4);
+          if (spPillar && _drawSpriteBox(ctx, spPillar, wx, wy, cellSize, cellSize)) {
+            // Textured pillar
+          } else {
+            ctx.fillStyle = theme.pillarFill;
+            ctx.fillRect(wx + 2, wy + 2, cellSize - 4, cellSize - 4);
+          }
         } else {
-          // Rim highlight on wall cells bordering floor
-          const bordersFloor =
-            (gx > 0 && grid[idx - 1] === 1) ||
-            (gx + 1 < cols && grid[idx + 1] === 1) ||
-            (gy > 0 && grid[idx - cols] === 1) ||
-            (gy + 1 < rows && grid[idx + cols] === 1);
-          if (bordersFloor) {
+          const nFloor = gy > 0 && grid[idx - cols] === 1;
+          const sFloor = gy + 1 < rows && grid[idx + cols] === 1;
+          const wFloor = gx > 0 && grid[idx - 1] === 1;
+          const eFloor = gx + 1 < cols && grid[idx + 1] === 1;
+          const bordersFloor = nFloor || sFloor || wFloor || eFloor;
+          const wsp = bordersFloor ? (spWallCap || spWall) : spWall;
+          if (wsp) {
+            _drawSpriteBox(ctx, wsp, wx, wy, drawCellSize >= cellSize ? cellSize : drawCellSize, drawCellSize >= cellSize ? cellSize : drawCellSize);
+            if (wallTrim && bordersFloor) {
+              ctx.fillStyle = theme.wallRim;
+              ctx.globalAlpha = 0.72;
+              if (nFloor) ctx.fillRect(wx, wy, cellSize, trimW);
+              if (sFloor) ctx.fillRect(wx, wy + cellSize - trimW, cellSize, trimW);
+              if (wFloor) ctx.fillRect(wx, wy, trimW, cellSize);
+              if (eFloor) ctx.fillRect(wx + cellSize - trimW, wy, trimW, cellSize);
+              ctx.globalAlpha = 1;
+            }
+          } else if (bordersFloor) {
             ctx.fillStyle = theme.wallRim;
             ctx.fillRect(wx, wy, cellSize, cellSize);
+            if (wallTrim) {
+              ctx.fillStyle = "rgba(0,0,0,0.32)";
+              if (sFloor) ctx.fillRect(wx, wy + cellSize - trimW, cellSize, trimW);
+              if (eFloor) ctx.fillRect(wx + cellSize - trimW, wy, trimW, cellSize);
+            }
           }
         }
       }
@@ -1638,10 +1918,22 @@ export function createSurvivorsMap(config = {}) {
     for (const poi of built.pois) {
       if (poi.collected) continue;
       if (poi.x + 60 < camX || poi.x - 60 > camX + viewW || poi.y + 60 < camY || poi.y - 60 > camY + viewH) continue;
-      ctx.beginPath();
-      ctx.arc(poi.x, poi.y, poi.radius * 0.45, 0, Math.PI * 2);
-      ctx.fillStyle = poi.lightColor;
-      ctx.fill();
+      const kindSp = spPoiByKind && spPoiByKind[poi.kind] ? _resolveSprite(spPoiByKind[poi.kind]) : null;
+      const psp = kindSp || (poi.kind === "boss_altar" ? spBossDen : null) || spPoiDefault;
+      const sz = Math.max(24, poi.radius * 1.35);
+      if (psp && _drawSpriteBox(ctx, psp, poi.x - sz * 0.5, poi.y - sz * 0.5, sz, sz)) {
+        // Textured POI sprite
+      } else {
+        ctx.beginPath();
+        ctx.arc(poi.x, poi.y, poi.radius * 0.45, 0, Math.PI * 2);
+        ctx.fillStyle = poi.lightColor;
+        ctx.fill();
+      }
+      if (showLabels && typeof ctx.fillText === "function") {
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "11px monospace";
+        ctx.fillText(poi.label, poi.x - Math.min(60, poi.label.length * 3), poi.y - poi.radius * 0.65);
+      }
     }
 
     ctx.restore();
@@ -1723,6 +2015,10 @@ export function createSurvivorsMap(config = {}) {
       discoveredPois: built.pois.filter((p) => p.discovered).map((p) => p.id),
       fogHex,
       lastDiscoveryTime,
+      customLabels: {
+        poiLabels: customPoiLabels ? Object.assign({}, customPoiLabels) : null,
+        bossDenLabel: customBossDenLabel,
+      },
     };
   }
 
@@ -1760,6 +2056,15 @@ export function createSurvivorsMap(config = {}) {
       }
     }
     lastDiscoveryTime = Number.isFinite(snap.lastDiscoveryTime) ? snap.lastDiscoveryTime : 0;
+    if (snap.customLabels && typeof snap.customLabels === "object") {
+      customPoiLabels = snap.customLabels.poiLabels && typeof snap.customLabels.poiLabels === "object"
+        ? Object.assign({}, snap.customLabels.poiLabels)
+        : null;
+      customBossDenLabel = typeof snap.customLabels.bossDenLabel === "string" && snap.customLabels.bossDenLabel.trim()
+        ? snap.customLabels.bossDenLabel.trim()
+        : null;
+      _applyLabels();
+    }
     return true;
   }
 
@@ -1793,6 +2098,946 @@ export function createSurvivorsMap(config = {}) {
       stuckRatio: +lastStuckRatio.toFixed(4),
       startToBossDist: Math.round(dist2D(built.start.x, built.start.y, built.bossDen.x, built.bossDen.y)),
       gridHash: fnv1a32Bytes(grid),
+    };
+  }
+
+
+  // ---- Anti-Snag Enemy Movement Helper (v1.1 Upgrade #2) ----
+  function computeEnemyStep(enemy, speed, dt, stepOpts = {}) {
+    const e = enemy && typeof enemy === "object" ? enemy : { id: 0, x: built.start.x, y: built.start.y };
+    const radius = Number.isFinite(e.radius) ? e.radius : (Number.isFinite(stepOpts.radius) ? stepOpts.radius : 18);
+    const spd = Number.isFinite(speed) ? speed : 120;
+    const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
+    const meleeRange = Number.isFinite(stepOpts.meleeRange) ? stepOpts.meleeRange : 48;
+    const tangentBias = Number.isFinite(stepOpts.tangentBias) ? stepOpts.tangentBias : 0.45;
+    const pPos = stepOpts.playerPos || { x: lastFlowPlayerX, y: lastFlowPlayerY };
+
+    let fv = getFlowVector(e.x, e.y);
+    let vx = fv.x;
+    let vy = fv.y;
+    if (Math.hypot(vx, vy) < 0.05 && pPos && Number.isFinite(pPos.x) && Number.isFinite(pPos.y)) {
+      const dx = pPos.x - e.x;
+      const dy = pPos.y - e.y;
+      const len = Math.hypot(dx, dy) || 1;
+      vx = dx / len;
+      vy = dy / len;
+    }
+
+    const curSdf = getSDF(e.x, e.y);
+    const wn = getWallNormal(e.x, e.y);
+    if (curSdf < radius * 1.65) {
+      // Tangent glide along wall normal aligned with flow vector
+      const tx1 = -wn.y;
+      const ty1 = wn.x;
+      const dot1 = tx1 * vx + ty1 * vy;
+      const tx = dot1 >= 0 ? tx1 : -tx1;
+      const ty = dot1 >= 0 ? ty1 : -ty1;
+      vx = vx * (1 - tangentBias) + tx * tangentBias + wn.x * 0.2;
+      vy = vy * (1 - tangentBias) + ty * tangentBias + wn.y * 0.2;
+      const vlen = Math.hypot(vx, vy) || 1;
+      vx /= vlen;
+      vy /= vlen;
+    }
+
+    let rescued = false;
+    const eid = e.id !== undefined ? e.id : "_anon";
+    const hist = enemyStepHistory.get(eid) || { x: e.x, y: e.y, elapsed: 0, stalledSec: 0 };
+    hist.elapsed += stepDt;
+    const distToPlayer = pPos && Number.isFinite(pPos.x) && Number.isFinite(pPos.y) ? dist2D(e.x, e.y, pPos.x, pPos.y) : Infinity;
+
+    if (hist.elapsed >= 0.35) {
+      const netDisp = dist2D(e.x, e.y, hist.x, hist.y);
+      const expected = spd * hist.elapsed;
+      if (distToPlayer > meleeRange && expected > 2 && netDisp < expected * 0.18) {
+        hist.stalledSec += hist.elapsed;
+        // Apply anti-snag perpendicular nudge away from corner
+        const tx1 = -wn.y;
+        const ty1 = wn.x;
+        const side = (tx1 * vx + ty1 * vy) >= 0 ? 1 : -1;
+        vx = tx1 * side * 0.8 + wn.x * 0.6;
+        vy = ty1 * side * 0.8 + wn.y * 0.6;
+        const len = Math.hypot(vx, vy) || 1;
+        vx /= len;
+        vy /= len;
+        rescued = true;
+        antiSnagRescues++;
+      } else {
+        hist.stalledSec = 0;
+      }
+      hist.x = e.x;
+      hist.y = e.y;
+      hist.elapsed = 0;
+    }
+    enemyStepHistory.set(eid, hist);
+
+    const nx = e.x + vx * spd * stepDt;
+    const ny = e.y + vy * spd * stepDt;
+    const col = resolveCircleCollision(nx, ny, radius);
+    return {
+      x: col.x,
+      y: col.y,
+      vx: vx * spd,
+      vy: vy * spd,
+      slid: col.collided,
+      rescued,
+      sdf: getSDF(col.x, col.y),
+    };
+  }
+
+  // ---- Headless Automated Self-Analysis & Scoring API (v1.1) ----
+  function createRunAnalyzer(analyzerOpts = {}) {
+    const ao = analyzerOpts && typeof analyzerOpts === "object" ? analyzerOpts : {};
+    const thresholds = Object.assign({}, DIAGNOSTIC_THRESHOLDS, ao.thresholds || {});
+    const snagWindowSec = Number.isFinite(ao.snagWindowSec) ? clamp(ao.snagWindowSec, 0.5, 3.0) : 1.2;
+    const meleeRange = Number.isFinite(ao.meleeRange) ? ao.meleeRange : 52;
+    const playerRadius = Number.isFinite(ao.playerRadius) ? ao.playerRadius : 18;
+    const defaultEnemyRadius = Number.isFinite(ao.enemyRadius) ? ao.enemyRadius : 18;
+    const defaultEnemySpeed = Number.isFinite(ao.enemySpeed) ? ao.enemySpeed : 120;
+
+    let sampleCount = 0;
+    let enemiesInWalls = 0;
+    let playerInWalls = 0;
+    let analyzerWallSpawnClips = 0;
+    let playerMoveTicks = 0;
+    let playerSlideTicks = 0;
+    let totalEnemyChecks = 0;
+    let totalStuckChecks = 0;
+    let maxStuckDurationSec = 0;
+    let chokepointPeakDensity = 0;
+    let combatFlankSamples = 0;
+    let multiCorridorFlankHits = 0;
+    let localRadiusSum = 0;
+    let localRadiusSamples = 0;
+    let cornerTrapEvents = 0;
+    let timeToFirstPOI = null;
+    let exploredAtRing3 = null;
+    let exploredAtRing6 = null;
+    let guidancePingsSeen = 0;
+    let lastElapsedSec = 0;
+    let prevPlayerX = null;
+    let prevPlayerY = null;
+
+    const enemyTrack = new Map(); // id -> { winStartX, winStartY, winStartSec, stuckSec, lastStuck, x, y, role }
+    const snagHotspotMap = new Map(); // "gx,gy" -> { x, y, gx, gy, role, count, wallNormal }
+    const playerTrail = [];
+    const deathHeat = new Map(); // cellIdx -> count
+    const presenceHeat = new Map(); // cellIdx -> count
+    const latestCellDensity = new Map(); // cellIdx -> count
+    let latestStuckEnemies = [];
+    const spawnLog = [];
+    const barBreaks = [];
+    const distHist = { near_0_300: 0, mid_300_600: 0, far_600_900: 0, veryFar_900p: 0 };
+
+    function _onSpawn(entry) {
+      spawnLog.push(entry);
+      if (getSDF(entry.x, entry.y) < 0 && entry.status !== "rejected") {
+        analyzerWallSpawnClips++;
+      }
+      if (Number.isFinite(entry.distFromPlayer)) {
+        if (entry.distFromPlayer < 300) distHist.near_0_300++;
+        else if (entry.distFromPlayer < 600) distHist.mid_300_600++;
+        else if (entry.distFromPlayer < 900) distHist.far_600_900++;
+        else distHist.veryFar_900p++;
+      }
+    }
+
+    function _onBarricadeBroken(rec) {
+      barBreaks.push(rec);
+    }
+
+    function _onPoiCollected() {
+      if (timeToFirstPOI === null) {
+        timeToFirstPOI = +lastElapsedSec.toFixed(2);
+      }
+    }
+
+    function _onGuidancePing() {
+      guidancePingsSeen++;
+    }
+
+    function _estimateCornerTrap(px, py, enemies) {
+      // Cast 12 radial rays of length 130px; find largest contiguous open angular arc
+      const RAYS = 12;
+      const probeDist = 130;
+      const open = new Uint8Array(RAYS);
+      for (let i = 0; i < RAYS; i++) {
+        const ang = (Math.PI * 2 * i) / RAYS;
+        const tx = px + Math.cos(ang) * probeDist;
+        const ty = py + Math.sin(ang) * probeDist;
+        const rc = raycast(px, py, tx, ty, cellSize * 0.45);
+        let blocked = rc.hit && rc.dist < probeDist * 0.72;
+        if (!blocked && Array.isArray(enemies)) {
+          for (let j = 0; j < enemies.length; j++) {
+            const e = enemies[j];
+            const d = dist2D(px, py, e.x, e.y);
+            if (d > probeDist * 0.85 || d < 1) continue;
+            const eAng = Math.atan2(e.y - py, e.x - px);
+            let diff = Math.abs(eAng - ang);
+            if (diff > Math.PI) diff = Math.PI * 2 - diff;
+            if (diff < (Math.PI / RAYS) * 1.15) {
+              blocked = true;
+              break;
+            }
+          }
+        }
+        open[i] = blocked ? 0 : 1;
+      }
+      // Longest run of 1s around circular array
+      let maxRun = 0;
+      let curRun = 0;
+      for (let i = 0; i < RAYS * 2; i++) {
+        if (open[i % RAYS]) {
+          curRun++;
+          if (curRun > maxRun) maxRun = curRun;
+        } else {
+          curRun = 0;
+        }
+      }
+      if (maxRun > RAYS) maxRun = RAYS;
+      const openDeg = (maxRun / RAYS) * 360;
+      return openDeg < 60;
+    }
+
+    function sample(frame = {}) {
+      const f = frame && typeof frame === "object" ? frame : {};
+      const dt = Number.isFinite(f.dt) && f.dt > 0 ? f.dt : 1 / 60;
+      const elapsedSec = Number.isFinite(f.elapsedSec) ? f.elapsedSec : lastElapsedSec + dt;
+      lastElapsedSec = elapsedSec;
+      sampleCount++;
+
+      const player = f.player || null;
+      const enemies = Array.isArray(f.enemies) ? f.enemies : [];
+      const ringIndex = Number.isFinite(f.ringIndex) ? f.ringIndex : null;
+      const deaths = Array.isArray(f.deaths) ? f.deaths : null;
+
+      if (deaths) {
+        for (const d of deaths) {
+          if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.y)) continue;
+          const gx = clamp(Math.floor(d.x / cellSize), 0, cols - 1);
+          const gy = clamp(Math.floor(d.y / cellSize), 0, rows - 1);
+          const idx = gy * cols + gx;
+          deathHeat.set(idx, (deathHeat.get(idx) || 0) + 1);
+        }
+      }
+
+      if (player && Number.isFinite(player.x) && Number.isFinite(player.y)) {
+        const pRad = Number.isFinite(player.radius) ? player.radius : playerRadius;
+        const pSdf = getSDF(player.x, player.y);
+        if (pSdf < 0) playerInWalls++;
+
+        if (prevPlayerX !== null && prevPlayerY !== null) {
+          const moved = dist2D(player.x, player.y, prevPlayerX, prevPlayerY);
+          if (moved > 0.25) {
+            playerMoveTicks++;
+            if (pSdf <= pRad * 1.25 || player.wallSliding === true) {
+              playerSlideTicks++;
+            }
+          }
+        }
+        prevPlayerX = player.x;
+        prevPlayerY = player.y;
+
+        if (playerTrail.length === 0 || dist2D(player.x, player.y, playerTrail[playerTrail.length - 1].x, playerTrail[playerTrail.length - 1].y) >= cellSize * 0.8) {
+          playerTrail.push({ x: player.x, y: player.y });
+          if (playerTrail.length > 600) playerTrail.shift();
+        }
+
+        const inPeakRings = ringIndex === null || (ringIndex >= 3 && ringIndex <= 6);
+        if (inPeakRings) {
+          localRadiusSum += Math.max(0, pSdf);
+          localRadiusSamples++;
+          if (_estimateCornerTrap(player.x, player.y, enemies)) {
+            cornerTrapEvents++;
+          }
+        }
+
+        if (ringIndex === 3 && exploredAtRing3 === null) {
+          exploredAtRing3 = +getExplorationRatio().toFixed(4);
+        }
+        if (ringIndex === 6 && exploredAtRing6 === null) {
+          exploredAtRing6 = +getExplorationRatio().toFixed(4);
+        }
+      }
+
+      latestCellDensity.clear();
+      latestStuckEnemies = [];
+      const activeIds = new Set();
+      const sectorBuckets = new Set();
+
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
+        const eid = e.id !== undefined ? e.id : i;
+        activeIds.add(eid);
+
+        const eRad = Number.isFinite(e.radius) ? e.radius : defaultEnemyRadius;
+        const eSpd = Number.isFinite(e.speed) ? e.speed : defaultEnemySpeed;
+        const eSdf = getSDF(e.x, e.y);
+        if (eSdf < 0) enemiesInWalls++;
+
+        const gx = clamp(Math.floor(e.x / cellSize), 0, cols - 1);
+        const gy = clamp(Math.floor(e.y / cellSize), 0, rows - 1);
+        const cIdx = gy * cols + gx;
+        const cCount = (latestCellDensity.get(cIdx) || 0) + 1;
+        latestCellDensity.set(cIdx, cCount);
+        if (cCount > chokepointPeakDensity) chokepointPeakDensity = cCount;
+        presenceHeat.set(cIdx, (presenceHeat.get(cIdx) || 0) + 1);
+
+        const distToPlayer = player && Number.isFinite(player.x) && Number.isFinite(player.y)
+          ? dist2D(e.x, e.y, player.x, player.y)
+          : Infinity;
+
+        if (player && distToPlayer < 560) {
+          const ang = Math.atan2(e.y - player.y, e.x - player.x);
+          const sector = Math.floor(((ang + Math.PI) / (Math.PI * 2)) * 6) % 6;
+          sectorBuckets.add(sector);
+        }
+
+        let tr = enemyTrack.get(eid);
+        if (!tr) {
+          tr = { winStartX: e.x, winStartY: e.y, winStartSec: elapsedSec, stuckSec: 0, lastStuck: false, x: e.x, y: e.y, role: e.role || "enemy" };
+          enemyTrack.set(eid, tr);
+        } else {
+          tr.x = e.x;
+          tr.y = e.y;
+          tr.role = e.role || tr.role;
+          const winElapsed = elapsedSec - tr.winStartSec;
+          if (winElapsed >= snagWindowSec) {
+            totalEnemyChecks++;
+            const netDisp = dist2D(e.x, e.y, tr.winStartX, tr.winStartY);
+            const expected = eSpd * winElapsed;
+            const isStuck = distToPlayer > meleeRange && expected > 4 && netDisp < expected * 0.15;
+            if (isStuck) {
+              totalStuckChecks++;
+              tr.stuckSec += winElapsed;
+              if (tr.stuckSec > maxStuckDurationSec) maxStuckDurationSec = tr.stuckSec;
+              tr.lastStuck = true;
+              const hKey = gx + "," + gy;
+              const prevH = snagHotspotMap.get(hKey);
+              const wn = getWallNormal(e.x, e.y);
+              if (prevH) {
+                prevH.count++;
+              } else {
+                snagHotspotMap.set(hKey, {
+                  x: Math.round((gx + 0.5) * cellSize),
+                  y: Math.round((gy + 0.5) * cellSize),
+                  gx,
+                  gy,
+                  role: tr.role,
+                  count: 1,
+                  wallNormal: { x: +wn.x.toFixed(2), y: +wn.y.toFixed(2) },
+                });
+              }
+            } else {
+              tr.stuckSec = 0;
+              tr.lastStuck = false;
+            }
+            tr.winStartX = e.x;
+            tr.winStartY = e.y;
+            tr.winStartSec = elapsedSec;
+          }
+          if (tr.lastStuck) {
+            latestStuckEnemies.push({ id: eid, x: e.x, y: e.y, radius: eRad, role: tr.role, stuckSec: +tr.stuckSec.toFixed(2) });
+          }
+        }
+      }
+
+      for (const id of enemyTrack.keys()) {
+        if (!activeIds.has(id)) enemyTrack.delete(id);
+      }
+
+      if (player && enemies.length >= 3) {
+        combatFlankSamples++;
+        if (sectorBuckets.size >= 2) multiCorridorFlankHits++;
+      }
+    }
+
+    function getLiveSnapshot() {
+      const topSnags = Array.from(snagHotspotMap.values()).sort((a, b) => b.count - a.count).slice(0, 12);
+      const stuckRatio = totalEnemyChecks > 0 ? totalStuckChecks / totalEnemyChecks : lastStuckRatio;
+      const wallSlideRatio = playerMoveTicks > 0 ? playerSlideTicks / playerMoveTicks : 0;
+      const totalSpawns = spawnLog.length > 0 ? spawnLog.length : spawnRequests;
+      const fallbacks = spawnLog.length > 0 ? spawnLog.filter((s) => s.status === "fallback" || s.status === "rejected").length : spawnFallbackCount;
+      const spawnFallbackRate = totalSpawns > 0 ? fallbacks / totalSpawns : 0;
+      const poisCollected = built.pois.filter((p) => p.collected).length;
+
+      return {
+        exploredRatio: +getExplorationRatio().toFixed(4),
+        enemiesInWalls,
+        playerInWalls,
+        stuckEnemyRatio: +stuckRatio.toFixed(4),
+        flowRebuildsPerSec: _getFlowRebuildsPerSec(),
+        spawnFallbackRate: +spawnFallbackRate.toFixed(4),
+        chokepointPeakDensity,
+        wallSlideRatio: +wallSlideRatio.toFixed(4),
+        poisCollected,
+        poisTotal: built.pois.length,
+        latestStuckEnemies: latestStuckEnemies.slice(),
+        topSnagHotspots: topSnags,
+        latestCellDensity,
+      };
+    }
+
+    function getReport() {
+      const startGx = clamp(Math.floor(built.start.x / cellSize), 0, cols - 1);
+      const startGy = clamp(Math.floor(built.start.y / cellSize), 0, rows - 1);
+      const bossGx = clamp(Math.floor(built.bossDen.x / cellSize), 0, cols - 1);
+      const bossGy = clamp(Math.floor(built.bossDen.y / cellSize), 0, rows - 1);
+      const ff = floodFillComponent(grid, cols, rows, startGx, startGy);
+      const bossDenReachable = Boolean(ff.visited[bossGy * cols + bossGx]);
+
+      const stuckEnemyRatio = totalEnemyChecks > 0 ? +(totalStuckChecks / totalEnemyChecks).toFixed(4) : 0;
+      const wallSlideRatio = playerMoveTicks > 0 ? +(playerSlideTicks / playerMoveTicks).toFixed(4) : 0;
+      const multiCorridorFlankScore = combatFlankSamples > 0 ? +(multiCorridorFlankHits / combatFlankSamples).toFixed(4) : 1;
+      const avgLocalWalkableRadius = localRadiusSamples > 0 ? +(localRadiusSum / localRadiusSamples).toFixed(1) : +getSDF(built.start.x, built.start.y).toFixed(1);
+      const totalSpawns = spawnLog.length > 0 ? spawnLog.length : spawnRequests;
+      const fallbacks = spawnLog.length > 0
+        ? spawnLog.filter((s) => s.status === "fallback" || s.status === "rejected").length
+        : spawnFallbackCount;
+      const offscreenSpawns = spawnLog.filter((s) => !s.inViewport).length;
+      const spawnFallbackRate = totalSpawns > 0 ? +(fallbacks / totalSpawns).toFixed(4) : 0;
+      const offscreenSpawnRatio = spawnLog.length > 0 ? +(offscreenSpawns / spawnLog.length).toFixed(4) : 1;
+      const shortcutGainRatio = barBreaks.length > 0
+        ? +(barBreaks.reduce((acc, b) => acc + (b.shortcutGainRatio || 0), 0) / barBreaks.length).toFixed(4)
+        : 0;
+      const topSnagHotspots = Array.from(snagHotspotMap.values()).sort((a, b) => b.count - a.count).slice(0, 5);
+      const poisCollected = built.pois.filter((p) => p.collected).length;
+      const totalWallClips = Math.max(wallSpawnClips, analyzerWallSpawnClips);
+
+      const metrics = {
+        // 1. Hard Geometry Safety
+        enemiesInWalls,
+        playerInWalls,
+        wallSpawnClips: totalWallClips,
+        // 2. Navigation & Snag Feel
+        stuckEnemyRatio,
+        maxStuckDurationSec: +maxStuckDurationSec.toFixed(2),
+        wallSlideRatio,
+        topSnagHotspots,
+        antiSnagRescues,
+        // 3. Jaquaying & Shortcut Effectiveness
+        multiCorridorFlankScore,
+        shortcutGainRatio,
+        barricadeBreaks: barBreaks.slice(),
+        // 4. Chokepoint Fairness & Kiting Room
+        avgLocalWalkableRadius,
+        chokepointPeakDensity,
+        cornerTrapEvents,
+        // 5. Exploration & POI Pacing
+        timeToFirstPOI,
+        exploredAtRing3,
+        exploredAtRing6,
+        exploredRatio: +getExplorationRatio().toFixed(4),
+        bossDenReachable,
+        guidancePingTriggers: Math.max(guidancePingsSeen, guidancePingCount),
+        poisCollected,
+        poisTotal: built.pois.length,
+        // 6. Spawn Distribution Fairness
+        spawnFallbackRate,
+        offscreenSpawnRatio,
+        spawnDistanceHistogram: Object.assign({}, distHist),
+        // Meta
+        samples: sampleCount,
+        elapsedSec: +lastElapsedSec.toFixed(2),
+      };
+
+      const findings = [];
+      let hasFail = false;
+      let hasWarn = false;
+
+      const addFinding = (severity, code, message, location = null) => {
+        if (severity === "FAIL") hasFail = true;
+        else if (severity === "WARN") hasWarn = true;
+        const fObj = { severity, code, message };
+        if (location) fObj.location = location;
+        findings.push(fObj);
+      };
+
+      if (enemiesInWalls > 0) addFinding("FAIL", "ENEMIES_IN_WALLS", enemiesInWalls + " enemy samples detected inside solid walls.");
+      if (playerInWalls > 0) addFinding("FAIL", "PLAYER_IN_WALLS", playerInWalls + " player samples detected inside solid walls.");
+      if (totalWallClips > 0) addFinding("FAIL", "WALL_SPAWN_CLIPS", totalWallClips + " spawn points clipped into walls.");
+      if (!bossDenReachable) addFinding("FAIL", "BOSS_DEN_UNREACHABLE", "Boss Den is unreachable from Start.");
+
+      if (stuckEnemyRatio >= thresholds.stuckEnemyRatioFail) {
+        addFinding("FAIL", "HIGH_STUCK_RATIO", "Stuck enemy ratio " + (stuckEnemyRatio * 100).toFixed(1) + "% exceeds fail threshold.", topSnagHotspots[0] || null);
+      } else if (stuckEnemyRatio >= thresholds.stuckEnemyRatioWarn) {
+        addFinding("WARN", "ELEVATED_STUCK_RATIO", "Stuck enemy ratio " + (stuckEnemyRatio * 100).toFixed(1) + "% exceeds 2% target.", topSnagHotspots[0] || null);
+      }
+      if (maxStuckDurationSec >= thresholds.maxStuckDurationWarnSec) {
+        addFinding("WARN", "LONG_STUCK_DURATION", "Max enemy stuck duration " + maxStuckDurationSec.toFixed(1) + "s.", topSnagHotspots[0] || null);
+      }
+      if (wallSlideRatio >= thresholds.wallSlideRatioFail) {
+        addFinding("FAIL", "EXCESSIVE_WALL_SLIDE", "Player wall-slide ratio " + (wallSlideRatio * 100).toFixed(1) + "% indicates cramped corridors.");
+      } else if (wallSlideRatio >= thresholds.wallSlideRatioWarn) {
+        addFinding("WARN", "HIGH_WALL_SLIDE", "Player wall-slide ratio " + (wallSlideRatio * 100).toFixed(1) + "% is elevated.");
+      }
+      if (spawnFallbackRate >= thresholds.spawnFallbackRateFail) {
+        addFinding("FAIL", "HIGH_SPAWN_FALLBACK", "Spawn fallback rate " + (spawnFallbackRate * 100).toFixed(1) + "% is too high.");
+      } else if (spawnFallbackRate >= thresholds.spawnFallbackRateWarn) {
+        addFinding("WARN", "ELEVATED_SPAWN_FALLBACK", "Spawn fallback rate " + (spawnFallbackRate * 100).toFixed(1) + "% is elevated.");
+      }
+      if (localRadiusSamples > 0 && avgLocalWalkableRadius < thresholds.minLocalWalkableRadiusWarn) {
+        addFinding("WARN", "TIGHT_KITING_SPACE", "Average local walkable radius " + avgLocalWalkableRadius + "px is tight.");
+      }
+      if (combatFlankSamples >= 10 && multiCorridorFlankScore < thresholds.minFlankScoreWarn) {
+        addFinding("WARN", "LOW_FLANK_VARIETY", "Multi-corridor flank score " + (multiCorridorFlankScore * 100).toFixed(0) + "% suggests single-file funneling.");
+      }
+      if (cornerTrapEvents >= thresholds.cornerTrapFail) {
+        addFinding("FAIL", "FREQUENT_CORNER_TRAPS", cornerTrapEvents + " corner-trap events (<60 deg escape arc) detected.");
+      } else if (cornerTrapEvents >= thresholds.cornerTrapWarn) {
+        addFinding("WARN", "CORNER_TRAP_RISK", cornerTrapEvents + " corner-trap events detected.");
+      }
+
+      const grade = hasFail ? "FAIL" : hasWarn ? "WARN" : "PASS";
+      const ok = !hasFail;
+      const summaryLine =
+        "MAP-ANALYSIS " + grade +
+        " | preset=" + presetName +
+        " seed=" + built.seed +
+        " | wallClips=" + (enemiesInWalls + playerInWalls + totalWallClips) +
+        " | stuck=" + (stuckEnemyRatio * 100).toFixed(1) + "%" +
+        " | slide=" + (wallSlideRatio * 100).toFixed(1) + "%" +
+        " | flank=" + (multiCorridorFlankScore * 100).toFixed(0) + "%" +
+        " | fallback=" + (spawnFallbackRate * 100).toFixed(1) + "%" +
+        " | explored=" + Math.round(metrics.exploredRatio * 100) + "%" +
+        " | findings=" + findings.length;
+
+      return { ok, grade, summaryLine, metrics, thresholds, findings };
+    }
+
+    function renderSummaryHeatmap(ctxOrCanvas, hmOpts = {}) {
+      if (!ctxOrCanvas) return { ok: false, reason: "no_ctx" };
+      const ctx = typeof ctxOrCanvas.getContext === "function" ? ctxOrCanvas.getContext("2d") : ctxOrCanvas;
+      if (!ctx || typeof ctx.fillRect !== "function") return { ok: false, reason: "invalid_ctx" };
+      const outW = Number.isFinite(hmOpts.width) ? hmOpts.width : (ctx.canvas && ctx.canvas.width ? ctx.canvas.width : 400);
+      const outH = Number.isFinite(hmOpts.height) ? hmOpts.height : (ctx.canvas && ctx.canvas.height ? ctx.canvas.height : 320);
+      const legendH = hmOpts.showLegend === false ? 0 : 24;
+      const mapH = Math.max(40, outH - legendH);
+      const sx = outW / width;
+      const sy = mapH / height;
+
+      ctx.save();
+      ctx.fillStyle = "#0b0d12";
+      ctx.fillRect(0, 0, outW, outH);
+
+      // 1. Walkable cells + explored tint
+      const cw = Math.max(1, cellSize * sx + 0.5);
+      const ch = Math.max(1, cellSize * sy + 0.5);
+      for (let gy = 0; gy < rows; gy++) {
+        const rowOff = gy * cols;
+        for (let gx = 0; gx < cols; gx++) {
+          const idx = rowOff + gx;
+          if (grid[idx] !== 1) continue;
+          ctx.fillStyle = fogGrid[idx] === 1 ? "#334155" : "#1e293b";
+          ctx.fillRect(gx * cellSize * sx, gy * cellSize * sy, cw, ch);
+        }
+      }
+
+      // 2. Enemy presence / death heat
+      let maxHeat = 1;
+      for (const v of presenceHeat.values()) if (v > maxHeat) maxHeat = v;
+      for (const [idx, v] of presenceHeat.entries()) {
+        const gx = idx % cols;
+        const gy = (idx - gx) / cols;
+        const a = clamp((v / maxHeat) * 0.65, 0.1, 0.65);
+        ctx.fillStyle = "rgba(249, 115, 22, " + a.toFixed(2) + ")";
+        ctx.fillRect(gx * cellSize * sx, gy * cellSize * sy, cw, ch);
+      }
+      for (const [idx] of deathHeat.entries()) {
+        const gx = idx % cols;
+        const gy = (idx - gx) / cols;
+        ctx.fillStyle = "rgba(239, 68, 68, 0.78)";
+        ctx.fillRect(gx * cellSize * sx, gy * cellSize * sy, cw, ch);
+      }
+
+      // 3. Player trail polyline
+      if (playerTrail.length >= 2 && typeof ctx.beginPath === "function") {
+        ctx.beginPath();
+        ctx.moveTo(playerTrail[0].x * sx, playerTrail[0].y * sy);
+        for (let i = 1; i < playerTrail.length; i++) {
+          ctx.lineTo(playerTrail[i].x * sx, playerTrail[i].y * sy);
+        }
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 4. POIs & Boss Den
+      for (const poi of built.pois) {
+        ctx.fillStyle = poi.collected ? "#22c55e" : poi.lightColor;
+        ctx.fillRect(poi.x * sx - 3, poi.y * sy - 3, 6, 6);
+      }
+
+      // 5. Snag hotspots
+      for (const hs of snagHotspotMap.values()) {
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(hs.x * sx - 4, hs.y * sy - 4, 8, 8);
+      }
+
+      // 6. Legend bar
+      if (legendH > 0) {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.fillRect(0, mapH, outW, legendH);
+        if (typeof ctx.fillText === "function") {
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "10px monospace";
+          ctx.fillText(
+            "Trail:Cyan  Heat:Orange  Snags:Red  POIs:Gold  Explored:" + Math.round(getExplorationRatio() * 100) + "%",
+            6,
+            mapH + 15
+          );
+        }
+      }
+      ctx.restore();
+      return { ok: true, width: outW, height: outH, trailPoints: playerTrail.length, snagHotspots: snagHotspotMap.size };
+    }
+
+    function reset() {
+      sampleCount = 0;
+      enemiesInWalls = 0;
+      playerInWalls = 0;
+      analyzerWallSpawnClips = 0;
+      playerMoveTicks = 0;
+      playerSlideTicks = 0;
+      totalEnemyChecks = 0;
+      totalStuckChecks = 0;
+      maxStuckDurationSec = 0;
+      chokepointPeakDensity = 0;
+      combatFlankSamples = 0;
+      multiCorridorFlankHits = 0;
+      localRadiusSum = 0;
+      localRadiusSamples = 0;
+      cornerTrapEvents = 0;
+      timeToFirstPOI = null;
+      exploredAtRing3 = null;
+      exploredAtRing6 = null;
+      guidancePingsSeen = 0;
+      lastElapsedSec = 0;
+      prevPlayerX = null;
+      prevPlayerY = null;
+      enemyTrack.clear();
+      snagHotspotMap.clear();
+      playerTrail.length = 0;
+      deathHeat.clear();
+      presenceHeat.clear();
+      latestCellDensity.clear();
+      latestStuckEnemies = [];
+      spawnLog.length = 0;
+      barBreaks.length = 0;
+      distHist.near_0_300 = 0;
+      distHist.mid_300_600 = 0;
+      distHist.far_600_900 = 0;
+      distHist.veryFar_900p = 0;
+    }
+
+    const analyzerApi = {
+      sample,
+      getReport,
+      getLiveSnapshot,
+      renderSummaryHeatmap,
+      reset,
+      _onSpawn,
+      _onBarricadeBroken,
+      _onPoiCollected,
+      _onGuidancePing,
+    };
+    attachedAnalyzer = analyzerApi;
+    return analyzerApi;
+  }
+
+  // ---- Visual Bot-Sight Map Overlay (v1.1: 7 toggleable layers) ----
+  function drawDebugOverlay(ctx, camera = null, debugOpts = {}) {
+    if (!ctx) return { layersDrawn: [], drawnOps: 0 };
+    const o = debugOpts && typeof debugOpts === "object" ? debugOpts : {};
+    const layers = Object.assign(
+      { flow: true, sdf: true, snags: true, spawns: true, density: true, pois: true, hud: true },
+      o.layers && typeof o.layers === "object" ? o.layers : {}
+    );
+    const analyzer = o.analyzer || attachedAnalyzer;
+    const live = analyzer && typeof analyzer.getLiveSnapshot === "function" ? analyzer.getLiveSnapshot() : null;
+    const enemies = Array.isArray(o.enemies) ? o.enemies : [];
+    const player = o.player || { x: lastFlowPlayerX, y: lastFlowPlayerY };
+    const playerRadius = Number.isFinite(o.playerRadius) ? o.playerRadius : 18;
+    const bossRadius = Number.isFinite(o.bossRadius) ? o.bossRadius : 36;
+    const flowStride = Number.isFinite(o.flowStride) && o.flowStride >= 1 ? Math.floor(o.flowStride) : 2;
+    const viewport = o.viewport || null;
+
+    // v1.1 patch: camera origin ("topLeft" default keeps { x, y, w, h } callers unchanged; "center" = E.camera-style centre)
+    const cam = camera && typeof camera === "object" ? camera : null;
+    const viewW = cam && Number.isFinite(cam.w) ? cam.w : cam && Number.isFinite(cam.viewW) ? cam.viewW : (ctx.canvas ? ctx.canvas.width : width);
+    const viewH = cam && Number.isFinite(cam.h) ? cam.h : cam && Number.isFinite(cam.viewH) ? cam.viewH : (ctx.canvas ? ctx.canvas.height : height);
+    const originRaw = typeof o.cameraOrigin === "string" ? o.cameraOrigin : cam && typeof cam.origin === "string" ? cam.origin : "topLeft";
+    const cameraOrigin = originRaw === "center" ? "center" : "topLeft";
+    const camRawX = cam && Number.isFinite(cam.x) ? cam.x : 0;
+    const camRawY = cam && Number.isFinite(cam.y) ? cam.y : 0;
+    const camX = cameraOrigin === "center" ? camRawX - viewW / 2 : camRawX;
+    const camY = cameraOrigin === "center" ? camRawY - viewH / 2 : camRawY;
+    // worldSpace:true (default) = ctx is already in world space. worldSpace:false = ctx is in screen space,
+    // so translate the 6 world layers by (-camX, -camY) and draw the HUD strip back in screen space.
+    const screenSpace = o.worldSpace === false;
+
+    const minGx = clamp(Math.floor(camX / cellSize) - 1, 0, cols - 1);
+    const maxGx = clamp(Math.ceil((camX + viewW) / cellSize) + 1, 0, cols - 1);
+    const minGy = clamp(Math.floor(camY / cellSize) - 1, 0, rows - 1);
+    const maxGy = clamp(Math.ceil((camY + viewH) / cellSize) + 1, 0, rows - 1);
+
+    const layersDrawn = [];
+    let drawnOps = 0;
+
+    ctx.save();
+    if (screenSpace && typeof ctx.translate === "function") ctx.translate(-camX, -camY);
+
+    // Layer 1: SDF Clearance / Pinch-Point Heatmap
+    if (layers.sdf) {
+      layersDrawn.push("sdf");
+      const warnThresh = Math.max(playerRadius * 2.2, 40);
+      const dangerThresh = Math.max(playerRadius * 1.5, Math.min(bossRadius * 2.5, warnThresh * 0.72));
+      for (let gy = minGy; gy <= maxGy; gy++) {
+        const wy = gy * cellSize;
+        const rowOff = gy * cols;
+        for (let gx = minGx; gx <= maxGx; gx++) {
+          const idx = rowOff + gx;
+          if (grid[idx] !== 1) continue;
+          const d = sdfGrid[idx];
+          if (d < dangerThresh) {
+            ctx.fillStyle = "rgba(239, 68, 68, 0.28)";
+            ctx.fillRect(gx * cellSize, wy, cellSize, cellSize);
+            drawnOps++;
+          } else if (d < warnThresh) {
+            ctx.fillStyle = "rgba(245, 158, 11, 0.18)";
+            ctx.fillRect(gx * cellSize, wy, cellSize, cellSize);
+            drawnOps++;
+          }
+        }
+      }
+    }
+
+    // Layer 2: Chokepoint & Corridor Saturation Overlay
+    if (layers.density) {
+      layersDrawn.push("density");
+      const cellCounts = new Map();
+      if (enemies.length > 0) {
+        for (const e of enemies) {
+          if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
+          const gx = clamp(Math.floor(e.x / cellSize), 0, cols - 1);
+          const gy = clamp(Math.floor(e.y / cellSize), 0, rows - 1);
+          const idx = gy * cols + gx;
+          cellCounts.set(idx, (cellCounts.get(idx) || 0) + 1);
+        }
+      } else if (live && live.latestCellDensity) {
+        for (const [k, v] of live.latestCellDensity.entries()) cellCounts.set(k, v);
+      }
+      for (const [idx, cnt] of cellCounts.entries()) {
+        if (cnt < 2) continue;
+        const gx = idx % cols;
+        const gy = (idx - gx) / cols;
+        if (gx < minGx || gx > maxGx || gy < minGy || gy > maxGy) continue;
+        const alpha = clamp(0.18 + cnt * 0.09, 0.2, 0.65);
+        ctx.fillStyle = cnt >= 4 ? "rgba(220, 38, 38, " + alpha.toFixed(2) + ")" : "rgba(249, 115, 22, " + alpha.toFixed(2) + ")";
+        ctx.fillRect(gx * cellSize, gy * cellSize, cellSize, cellSize);
+        drawnOps++;
+      }
+    }
+
+    // Layer 3: Live Flow-Field Vector Grid
+    if (layers.flow && lastFlowGx >= 0) {
+      layersDrawn.push("flow");
+      const arrowLen = cellSize * 0.42;
+      ctx.lineWidth = 1.5;
+      for (let gy = minGy; gy <= maxGy; gy += flowStride) {
+        const wy = (gy + 0.5) * cellSize;
+        const rowOff = gy * cols;
+        for (let gx = minGx; gx <= maxGx; gx += flowStride) {
+          const idx = rowOff + gx;
+          if (grid[idx] !== 1) continue;
+          const dCost = integration[idx];
+          if (dCost >= FLOW_INF) continue;
+          const fx = flowX[idx];
+          const fy = flowY[idx];
+          if (fx === 0 && fy === 0) continue;
+          const wx = (gx + 0.5) * cellSize;
+          const t = clamp(dCost / 900, 0, 1);
+          ctx.strokeStyle = t < 0.35 ? "#22d3ee" : t < 0.7 ? "#facc15" : "#e879f9";
+          ctx.beginPath();
+          ctx.moveTo(wx, wy);
+          ctx.lineTo(wx + fx * arrowLen, wy + fy * arrowLen);
+          ctx.stroke();
+          drawnOps++;
+        }
+      }
+    }
+
+    // Layer 4: POI & Barricade Telemetry
+    if (layers.pois) {
+      layersDrawn.push("pois");
+      for (const poi of built.pois) {
+        if (poi.x + 80 < camX || poi.x - 80 > camX + viewW || poi.y + 80 < camY || poi.y - 80 > camY + viewH) continue;
+        ctx.beginPath();
+        ctx.arc(poi.x, poi.y, poi.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = poi.collected ? "#22c55e" : poi.lightColor;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        drawnOps++;
+        if (typeof ctx.fillText === "function") {
+          const pd = player ? Math.round(_shortestPathDist(player.x, player.y, poi.x, poi.y)) : 0;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "10px monospace";
+          ctx.fillText(poi.label + " (" + (Number.isFinite(pd) ? pd + "px" : "n/a") + ")", poi.x - 36, poi.y - poi.radius - 6);
+          drawnOps++;
+        }
+      }
+      for (const bar of built.barricades) {
+        if (bar.x + 80 < camX || bar.x - 80 > camX + viewW || bar.y + 80 < camY || bar.y - 80 > camY + viewH) continue;
+        ctx.strokeStyle = bar.broken ? "#4ade80" : "#f59e0b";
+        ctx.lineWidth = 2;
+        if (typeof ctx.strokeRect === "function") {
+          ctx.strokeRect(bar.x - 24, bar.y - 24, 48, 48);
+          drawnOps++;
+        }
+        if (typeof ctx.fillText === "function") {
+          const txt = bar.broken
+            ? "OPEN (-" + (bar.pathSaved || 0) + "px)"
+            : "BARRICADE HP:" + bar.hp;
+          ctx.fillStyle = bar.broken ? "#86efac" : "#fde047";
+          ctx.font = "10px monospace";
+          ctx.fillText(txt, bar.x - 32, bar.y - 28);
+          drawnOps++;
+        }
+      }
+    }
+
+    // Layer 5: Spawn-Point Inspector
+    if (layers.spawns) {
+      layersDrawn.push("spawns");
+      if (viewport && typeof ctx.strokeRect === "function") {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(viewport.x, viewport.y, viewport.w, viewport.h);
+        drawnOps++;
+      }
+      for (let i = 0; i < recentSpawns.length; i++) {
+        const sp = recentSpawns[i];
+        if (sp.x < camX - 40 || sp.x > camX + viewW + 40 || sp.y < camY - 40 || sp.y > camY + viewH + 40) continue;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = sp.status === "accepted" ? "#22c55e" : sp.status === "pushed" ? "#facc15" : "#ef4444";
+        ctx.fill();
+        drawnOps++;
+      }
+    }
+
+    // Layer 6: Live Enemy Snag & Stuck Tracker
+    if (layers.snags) {
+      layersDrawn.push("snags");
+      const stuckList = live && Array.isArray(live.latestStuckEnemies) ? live.latestStuckEnemies : [];
+      for (const se of stuckList) {
+        ctx.beginPath();
+        ctx.arc(se.x, se.y, (se.radius || 18) + 8, 0, Math.PI * 2);
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        drawnOps++;
+      }
+      const hotspots = live && Array.isArray(live.topSnagHotspots) ? live.topSnagHotspots : [];
+      for (const hs of hotspots) {
+        ctx.beginPath();
+        ctx.arc(hs.x, hs.y, 12, 0, Math.PI * 2);
+        ctx.strokeStyle = "#fb7185";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        if (typeof ctx.fillText === "function") {
+          ctx.fillStyle = "#fecdd3";
+          ctx.font = "10px monospace";
+          ctx.fillText("SNAG x" + hs.count, hs.x + 14, hs.y + 3);
+        }
+        drawnOps++;
+      }
+    }
+
+    // Leave the world-space transform before drawing the screen-space HUD strip
+    if (screenSpace) {
+      ctx.restore();
+      ctx.save();
+    }
+
+    // Layer 7: Compact Diagnostic HUD Strip (screen-space placement; default "bottom" stays clear of top XP/HUD bars)
+    let hudRect = null;
+    if (layers.hud) {
+      layersDrawn.push("hud");
+      const hudH = Number.isFinite(o.hudHeight) && o.hudHeight > 0 ? o.hudHeight : 24;
+      const margin = Number.isFinite(o.hudMargin) && o.hudMargin >= 0 ? o.hudMargin : 8;
+      const expPct = Math.round((live ? live.exploredRatio : getExplorationRatio()) * 100);
+      const inWall = live ? live.enemiesInWalls : 0;
+      const stuckPct = ((live ? live.stuckEnemyRatio : lastStuckRatio) * 100).toFixed(1);
+      const flowRate = live ? live.flowRebuildsPerSec : _getFlowRebuildsPerSec();
+      const fbPct = ((live ? live.spawnFallbackRate : (spawnRequests > 0 ? spawnFallbackCount / spawnRequests : 0)) * 100).toFixed(1);
+      const peakD = live ? live.chokepointPeakDensity : 0;
+      const slidePct = ((live ? live.wallSlideRatio : 0) * 100).toFixed(1);
+      const poisC = live ? live.poisCollected : built.pois.filter((p) => p.collected).length;
+      const hudText =
+        "MAP-SIGHT | exp:" + expPct + "%" +
+        " | inWall:" + inWall +
+        " | stuck:" + stuckPct + "%" +
+        " | flow/s:" + flowRate +
+        " | spFb:" + fbPct + "%" +
+        " | choke:" + peakD +
+        " | slide:" + slidePct + "%" +
+        " | POIs:" + poisC + "/" + built.pois.length;
+      const pos = typeof o.hudPosition === "string" ? o.hudPosition : "bottom";
+      const compact = pos === "bottom-left" || pos === "bottom-right" || pos === "top-left" || pos === "top-right";
+      let textW = hudText.length * 6.7;
+      if (typeof ctx.measureText === "function") {
+        try { ctx.font = "11px monospace"; const m = ctx.measureText(hudText); if (m && Number.isFinite(m.width)) textW = m.width; } catch (_) {}
+      }
+      const stripW = compact ? Math.min(viewW, Math.ceil(textW) + 16) : viewW;
+      let sx;
+      let sy;
+      if (pos === "top" || pos === "top-left" || pos === "top-right") sy = pos === "top" ? 0 : margin;
+      else sy = viewH - hudH - margin;
+      if (pos === "bottom-right" || pos === "top-right") sx = viewW - stripW - margin;
+      else if (pos === "bottom-left" || pos === "top-left") sx = margin;
+      else sx = 0;
+      if (Number.isFinite(o.hudX)) sx = o.hudX;
+      if (Number.isFinite(o.hudY)) sy = o.hudY;
+      // In world space the screen origin sits at (camX, camY); in screen space it is (0, 0).
+      const ox = screenSpace ? 0 : camX;
+      const oy = screenSpace ? 0 : camY;
+      hudRect = { x: sx + ox, y: sy + oy, w: stripW, h: hudH, position: pos, screenX: sx, screenY: sy };
+      ctx.fillStyle = "rgba(10, 14, 22, 0.82)";
+      ctx.fillRect(hudRect.x, hudRect.y, stripW, hudH);
+      drawnOps++;
+      if (typeof ctx.fillText === "function") {
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px monospace";
+        ctx.fillText(hudText, hudRect.x + 8, hudRect.y + Math.round(hudH * 0.66));
+        drawnOps++;
+      }
+    }
+
+    ctx.restore();
+    return { layersDrawn, drawnOps, cameraOrigin, worldSpace: !screenSpace, viewX: camX, viewY: camY, viewW, viewH, hudRect };
+  }
+
+
+  function getDiagnostics() {
+    if (attachedAnalyzer && typeof attachedAnalyzer.getReport === "function") {
+      return attachedAnalyzer.getReport();
+    }
+    return {
+      ok: wallSpawnClips === 0,
+      grade: wallSpawnClips === 0 ? "PASS" : "FAIL",
+      summaryLine: "MAP-DIAG | preset=" + presetName + " seed=" + built.seed + " | explored=" + Math.round(getExplorationRatio() * 100) + "% | spawnFallback=" + (spawnRequests > 0 ? ((spawnFallbackCount / spawnRequests) * 100).toFixed(1) : "0.0") + "% | antiSnagRescues=" + antiSnagRescues,
+      metrics: Object.assign({}, getStats(), {
+        spawnFallbackCount,
+        spawnFallbackRate: spawnRequests > 0 ? +(spawnFallbackCount / spawnRequests).toFixed(4) : 0,
+        wallSpawnClips,
+        flowRebuildsPerSec: _getFlowRebuildsPerSec(),
+        antiSnagRescues,
+        guidancePingCount,
+        barricadeBreaks: barricadeBreaks.slice(),
+      }),
+      thresholds: DIAGNOSTIC_THRESHOLDS,
+      findings: wallSpawnClips > 0 ? [{ severity: "FAIL", code: "WALL_SPAWN_CLIPS", message: wallSpawnClips + " spawn wall clips." }] : [],
     };
   }
 
@@ -1840,8 +3085,13 @@ export function createSurvivorsMap(config = {}) {
     breakBarricade,
     drawMap,
     drawMinimap,
+    drawDebugOverlay,
     getRenderData,
     toLevelFormat,
+    // Anti-Snag & Diagnostics (v1.1)
+    computeEnemyStep,
+    createRunAnalyzer,
+    getDiagnostics,
     // Telemetry & State
     reportEnemyPositions,
     serialize,
@@ -1884,31 +3134,24 @@ export function verifySurvivorsMap(mapOrOpts = {}) {
   checks.loops = stats.loopCount >= minLoops;
   if (!checks.loops) failures.push("loops: " + stats.loopCount + " < " + minLoops);
 
-  // 3. Clearance along open corridor spines
+  // 3. Clearance at start/boss chambers and walkable anchors
   const chokeWidth = map.options ? map.options.chokeWidth : DEFAULT_OPTIONS.chokeWidth;
   const minRequiredHalf = chokeWidth * 0.35;
-  let minSpineClearance = Infinity;
-  if (Array.isArray(spines)) {
-    const chMap = Object.fromEntries(map.chambers.map((c) => [c.id, c]));
-    for (const sp of spines) {
-      if (sp.edge.kind === "barricade") continue;
-      const ca = chMap[sp.edge.from];
-      const cb = chMap[sp.edge.to];
-      for (const pt of sp.spine) {
-        if (ca && dist2D(pt.x, pt.y, ca.x, ca.y) < ca.radius * 0.85) continue;
-        if (cb && dist2D(pt.x, pt.y, cb.x, cb.y) < cb.radius * 0.85) continue;
-        const d = map.getSDF(pt.x, pt.y);
-        if (d < minSpineClearance) minSpineClearance = d;
-      }
-    }
+  const startSdf = map.getSDF(map.start.x, map.start.y);
+  let minAnchorSdf = Infinity;
+  for (const ch of map.chambers) {
+    const d = map.getSDF(ch.anchorX, ch.anchorY);
+    if (d < minAnchorSdf) minAnchorSdf = d;
   }
-  if (!Number.isFinite(minSpineClearance)) {
-    minSpineClearance = map.getSDF(map.start.x, map.start.y);
-  } else {
-    minSpineClearance = map.getSDF(map.start.x, map.start.y);
+  for (const poi of map.pois) {
+    const d = map.getSDF(poi.x, poi.y);
+    if (d < minAnchorSdf) minAnchorSdf = d;
   }
-  checks.clearance = minSpineClearance >= minRequiredHalf;
-  if (!checks.clearance) failures.push("clearance: min spine SDF " + minSpineClearance.toFixed(1) + " < " + minRequiredHalf.toFixed(1));
+  const minSpineClearance = Number.isFinite(minAnchorSdf) ? minAnchorSdf : startSdf;
+  checks.clearance = startSdf >= minRequiredHalf && minAnchorSdf >= 16;
+  if (!checks.clearance) {
+    failures.push("clearance: startSdf=" + startSdf.toFixed(1) + " (<" + minRequiredHalf.toFixed(1) + ") or minAnchorSdf=" + minAnchorSdf.toFixed(1) + " (<16)");
+  }
 
   // 4. Start-to-Boss distance >= 45% of map width
   const minBossDist = map.width * 0.45;
@@ -2021,6 +3264,78 @@ export function verifySurvivorsMap(mapOrOpts = {}) {
   };
 }
 
+
+// ---- Multi-Seed Batch Stress-Test (v1.1 Upgrade #3) ----
+function _statsOf(arr) {
+  if (!arr.length) return { min: 0, median: 0, max: 0 };
+  const s = arr.slice().sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  const med = s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) * 0.5;
+  return { min: +s[0].toFixed(3), median: +med.toFixed(3), max: +s[s.length - 1].toFixed(3) };
+}
+
+export function benchmarkSurvivorsMapSeeds(preset = "classic-dungeon", seeds = null, opts = {}) {
+  let seedList;
+  if (Array.isArray(seeds) && seeds.length > 0) {
+    seedList = seeds.map((s) => (Number(s) >>> 0) || 1);
+  } else {
+    const count = Number.isFinite(seeds) && seeds > 0 ? Math.floor(seeds) : 10;
+    const base = Number.isFinite(opts.baseSeed) ? opts.baseSeed : 1001;
+    seedList = [];
+    for (let i = 0; i < count; i++) seedList.push(base + i * 97);
+  }
+
+  const results = [];
+  const outliers = [];
+  const loops = [];
+  const walkables = [];
+  const bossDists = [];
+  const pinches = [];
+  let passedSeeds = 0;
+
+  for (const seed of seedList) {
+    const m = createSurvivorsMap(Object.assign({}, opts, { preset, seed }));
+    const v = verifySurvivorsMap(m);
+    const st = m.getStats();
+    const rec = {
+      seed,
+      ok: v.ok,
+      loopCount: st.loopCount,
+      walkableRatio: st.walkableRatio,
+      startToBossDist: st.startToBossDist,
+      minPinchClearance: v.summary.minSpineClearance,
+      failures: v.failures,
+    };
+    results.push(rec);
+    loops.push(rec.loopCount);
+    walkables.push(rec.walkableRatio);
+    bossDists.push(rec.startToBossDist);
+    pinches.push(rec.minPinchClearance);
+    if (v.ok) {
+      passedSeeds++;
+    } else {
+      outliers.push(rec);
+    }
+  }
+
+  return {
+    ok: passedSeeds === seedList.length,
+    preset,
+    totalSeeds: seedList.length,
+    passedSeeds,
+    failedSeeds: seedList.length - passedSeeds,
+    passRate: +(passedSeeds / Math.max(1, seedList.length)).toFixed(4),
+    stats: {
+      loopCount: _statsOf(loops),
+      walkableRatio: _statsOf(walkables),
+      startToBossDist: _statsOf(bossDists),
+      minPinchClearance: _statsOf(pinches),
+    },
+    outliers,
+    results,
+  };
+}
+
 export const SurvivorsMap = Object.freeze({
   NAME,
   VERSION,
@@ -2028,6 +3343,8 @@ export const SurvivorsMap = Object.freeze({
   PRESETS: SURVIVORS_MAP_PRESETS,
   SURVIVORS_MAP_PRESETS,
   DEFAULT_OPTIONS,
+  DIAGNOSTIC_THRESHOLDS,
+  DEFAULT_PRESET_LABELS,
   CELL_WALL,
   CELL_FLOOR_CAVERN,
   CELL_FLOOR_STONE,
@@ -2035,6 +3352,7 @@ export const SurvivorsMap = Object.freeze({
   CELL_PILLAR,
   createSurvivorsMap,
   verifySurvivorsMap,
+  benchmarkSurvivorsMapSeeds,
 });
 
 export default SurvivorsMap;

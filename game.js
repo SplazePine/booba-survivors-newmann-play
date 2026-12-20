@@ -41,6 +41,8 @@ function isDrya() { return !!state && state.runWaifu === "drya"; }
 function isCloister() { if (!state) return false; return state.mode === "title" ? state.selectedWaifu === 1 : state.runWaifu === "vespera"; }
 function isConservatory() { if (!state) return false; return state.mode === "title" ? state.selectedWaifu === 2 : state.runWaifu === "drya"; }
 // Chapter I (Front Door v1.8): Crimson plays on the Jaquayed classic-dungeon Scarlet Nave map; Vespera & Drya remain untouched.
+let dungeonAnalyzer = null; // Front Door v1.9 run analyzer for Crimson's Scarlet Nave (null for Vespera / Drya)
+function dungeonEnemyRadius(e) { return e && Number.isFinite(e.r) && e.r > 0 ? e.r : 18; }
 function isCrimsonDungeon() { return !!state && state.runWaifu === "crimson" && !!state.dungeonMap; }
 const SCARLET_NAVE_THEME = Object.freeze({
   bg: "#12070c",
@@ -2270,7 +2272,7 @@ function stepCombat(dt) {
       let nx = ce.fixedHeading ? ce.x : clamp(ce.x, BORDER + 10, WORLD_W - BORDER - 10);
       let ny = ce.fixedHeading ? ce.y : clamp(ce.y, BORDER + 10, WORLD_H - BORDER - 10);
       if (isCrimsonDungeon()) {
-        const sl = state.dungeonMap.resolveCircleCollision(nx, ny, Math.min(22, en.r || 18));
+        const sl = state.dungeonMap.resolveCircleCollision(nx, ny, dungeonEnemyRadius(en));
         nx = sl.x; ny = sl.y;
       }
       en.x = nx; en.y = ny; en.vx = ce.vx; en.vy = ce.vy;
@@ -2373,16 +2375,16 @@ function stepCombat(dt) {
         const px = e._px !== undefined ? e._px : e.x;
         const py = e._py !== undefined ? e._py : e.y;
         let tx = e.actor.x, ty = e.actor.y;
+        let slid = null;
         if (e.actor.state === "APPROACH") {
+          // Front Door v1.9 anti-snag navigation: flow vector + SDF tangent glide + stalled-enemy rescue nudge.
           const stepDist = Math.hypot(e.actor.x - px, e.actor.y - py);
-          const fv = dm.getFlowVector(px, py);
-          if (fv && (fv.x !== 0 || fv.y !== 0)) {
-            const spd = stepDist > 0.01 ? stepDist : (e.speed || 70) * dt;
-            tx = px + fv.x * spd;
-            ty = py + fv.y * spd;
-          }
+          const spd = stepDist > 0.01 ? stepDist / dt : (e.speed || 70);
+          const st = dm.computeEnemyStep({ id: e.id, x: px, y: py, radius: dungeonEnemyRadius(e) }, spd, dt, { playerPos: h });
+          tx = st.x; ty = st.y;
+          slid = st;
         }
-        const sl = dm.resolveCircleCollision(tx, ty, Math.min(22, e.r || 18));
+        const sl = slid || dm.resolveCircleCollision(tx, ty, dungeonEnemyRadius(e));
         e.x = sl.x; e.y = sl.y;
         e.actor.setPosition(e.x, e.y);
       } else {
@@ -2412,7 +2414,7 @@ function stepCombat(dt) {
     const sep = grid.computeSeparation(e, { radius: e.isBoss ? 52 : 30, maxPush: 55, maxNeighbors: 8 });
     if (sep.neighbors > 0) {
       if (isCrimsonDungeon()) {
-        const sl = state.dungeonMap.resolveCircleCollision(e.x + sep.x * dt, e.y + sep.y * dt, Math.min(22, e.r || 18));
+        const sl = state.dungeonMap.resolveCircleCollision(e.x + sep.x * dt, e.y + sep.y * dt, dungeonEnemyRadius(e));
         e.x = sl.x; e.y = sl.y;
       } else {
         e.x = clamp(e.x + sep.x * dt, BORDER + 10, WORLD_W - BORDER - 10);
@@ -2801,6 +2803,8 @@ function reset() {
   };
   state.lights = [];
   state.dungeonMap = null;
+  dungeonAnalyzer = null;
+  if (E.botSight && typeof E.botSight.detachMap === "function") E.botSight.detachMap();
   state.poisCollected = 0;
   state.barricadesBroken = 0;
   if (initialBootMode !== "title" && state.runWaifu === "crimson") {
@@ -2811,8 +2815,25 @@ function reset() {
       height: 3200,
       cellSize: 40,
       idlePingSec: 16,
+      // Front Door v1.9 (survivors-map-v1.1): Scarlet Nave lore labels instead of preset defaults.
+      poiLabels: {
+        poi_hatchery_chest: "COVENANT RELIQUARY",
+        poi_evolution_chest: "CRIMSON RELIQUARY",
+        poi_shrine_north: "BLOOD ALTAR OF HASTE",
+        poi_shrine_south: "BLOOD ALTAR OF MIGHT",
+        shrine: "BLOOD ALTAR",
+      },
+      bossDenLabel: "SANCTUM OF THE ABBOT",
     });
     state.dungeonMap = dmap;
+    // Front Door v1.9: headless run self-analysis + Bot Sight (?cam=1) 7-layer map overlay (Crimson dungeon only).
+    dungeonAnalyzer = dmap.createRunAnalyzer({ snagWindowSec: 1.2, playerRadius: 18 });
+    if (E.botSight && typeof E.botSight.attachMap === "function") {
+      E.botSight.attachMap(dmap, dungeonAnalyzer, {
+        hudPosition: "bottom",
+        layers: { flow: true, sdf: true, snags: true, spawns: true, density: true, pois: true, hud: true },
+      });
+    }
     state.hero.x = dmap.start.x;
     state.hero.y = dmap.start.y;
     dmap.updateFlowField(state.hero.x, state.hero.y);
@@ -2996,6 +3017,28 @@ function step(dt) {
 
   for (const l of state.landmarks) if (l.light) { l.light.x = l.x; }
   lighting.update(dt);
+  // Snag fix: final wall-clearance pass so every dungeon enemy ends the tick outside solid walls,
+  // whatever moved it (role AI, choreography steer, knockback, separation).
+  if (isCrimsonDungeon()) {
+    const dmEnd = state.dungeonMap;
+    for (const e of state.enemies) {
+      if (e.dead) continue;
+      const rad = dungeonEnemyRadius(e);
+      if (dmEnd.getSDF(e.x, e.y) < rad) {
+        const sl = dmEnd.resolveCircleCollision(e.x, e.y, rad);
+        e.x = sl.x; e.y = sl.y;
+        if (e.actor) e.actor.setPosition(e.x, e.y);
+      }
+    }
+  }
+  if (dungeonAnalyzer && isCrimsonDungeon()) {
+    dungeonAnalyzer.sample({
+      dt, elapsedSec: state.t,
+      player: { x: h.x, y: h.y, radius: 18 },
+      enemies: state.enemies.filter((e) => !e.dead).map((e) => ({ id: e.id, x: e.x, y: e.y, radius: dungeonEnemyRadius(e), role: e.role, speed: e.speed })),
+      ringIndex: prog ? prog.pacingNow().ringIndex : null,
+    });
+  }
 }
 
 // ---------- drawing ----------
@@ -3044,6 +3087,13 @@ function drawBorder(vx, vy) {
   drawRect(ctx, 0, WORLD_H - B + 5, WORLD_W, 2, trim);
   drawRect(ctx, B - 7, 0, 2, WORLD_H, trim);
   drawRect(ctx, WORLD_W - B + 5, 0, 2, WORLD_H, trim);
+}
+
+// Front Door v1.9 textured sprite-tiling: Crimson's adopted Sprite Maker gothic floor tile; walls keep the procedural
+// walls reuse the same gothic stone tile with the theme wall trim (reads as dark stone walls). Pillar/barricade/POI cells keep procedural fills
+// because pillar.png / brazier.png are tall props and POIs are already drawn by drawDungeonWorldProps.
+function dungeonSprites() {
+  return IMG.floor ? { floorSprite: IMG.floor, wallSprite: IMG.floor } : null;
 }
 
 function drawDungeonWorldProps(vx, vy) {
@@ -3648,7 +3698,7 @@ function render() {
   const vx = viewX(), vy = viewY();
   withTransform(ctx, -vx + shake.x, -vy + shake.y, 0, 1, 1, () => {
     if (isCrimsonDungeon()) {
-      state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, { theme: SCARLET_NAVE_THEME });
+      state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, { theme: SCARLET_NAVE_THEME, sprites: dungeonSprites() });
       for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
       drawJuiceGround();
       drawDungeonWorldProps(vx, vy);
@@ -3880,6 +3930,7 @@ if (typeof window !== "undefined") {
       };
     },
     dungeonMap() { return state && state.dungeonMap ? state.dungeonMap : null; },
+    analyzer() { return dungeonAnalyzer; },
     verifyMap() { return state && state.dungeonMap ? verifySurvivorsMap(state.dungeonMap) : null; },
     hash() { return hashHex(this.snapshot()); },
     cam: {
@@ -3971,4 +4022,10 @@ if (typeof window !== "undefined" && canvas) {
   document.addEventListener("fullscreenchange", updateFsButton);
   document.addEventListener("webkitfullscreenchange", updateFsButton);
   updateFsButton();
+}
+
+// Front Door v1.9 read-only inspection hooks for Playwright / CI self-analysis (never mutate gameplay).
+if (typeof window !== "undefined") {
+  window.__boobaAnalyzer = () => (dungeonAnalyzer && typeof dungeonAnalyzer.getReport === "function" ? dungeonAnalyzer.getReport() : null);
+  window.__boobaRenderHeatmap = (canvas, opts) => (dungeonAnalyzer && typeof dungeonAnalyzer.renderSummaryHeatmap === "function" ? dungeonAnalyzer.renderSummaryHeatmap(canvas, opts || {}) : null);
 }
