@@ -30,12 +30,15 @@ const params = new URLSearchParams(location.search);
 const SEED = Number(params.get("seed") || 42);
 let fastMode = params.get("fast") === "1";
 const AUTOSTART = params.get("autostart") === "1";
-// Chapter II: ?waifu=vespera starts on Vespera (unlocked from the start); omitted / any other value keeps Crimson (existing runs untouched).
-const WAIFU_PARAM = String(params.get("waifu") || "").toLowerCase() === "vespera" ? 1 : 0;
+// Chapter II & III: ?waifu=vespera starts on Vespera, ?waifu=drya starts on Drya (all 3 unlocked from the start); omitted keeps Crimson.
+const WAIFU_RAW = String(params.get("waifu") || "").toLowerCase();
+const WAIFU_PARAM = WAIFU_RAW === "vespera" ? 1 : (WAIFU_RAW === "drya" ? 2 : 0);
 let selectedWaifu = WAIFU_PARAM; // persists across reset() so Title selection carries into the run
 function isVespera() { return !!state && state.runWaifu === "vespera"; }
-// Stage 2: The Glacial Cloister is Vespera's stage (during a Vespera run, and on the Title while Vespera is highlighted).
+function isDrya() { return !!state && state.runWaifu === "drya"; }
+// Stage 2: The Glacial Cloister is Vespera's stage; Stage 3: The Overgrown Conservatory ambient for Drya.
 function isCloister() { if (!state) return false; return state.mode === "title" ? state.selectedWaifu === 1 : state.runWaifu === "vespera"; }
+function isConservatory() { if (!state) return false; return state.mode === "title" ? state.selectedWaifu === 2 : state.runWaifu === "drya"; }
 function bossHpScale() { return fastMode ? 0.35 : 1; }
 // Progression System v1.1: ?fast=1 (or Title Mode toggle) runs pacing time 10x, so the 10-minute 6-ring arc plays in ~60 s.
 function progTimeScale() { return fastMode ? 10 : 1; }
@@ -84,6 +87,16 @@ const E = createEngine({
         gravity: 4, drag: 0.15, alpha: 0.55, shape: "circle", blend: "lighter", colorOverLife: ["#ffffff", "#c8f0ff", "#7fb8ff"] },
       lanternfrost: { count: 1, speed: [10, 26], angle: [-Math.PI * 0.7, -Math.PI * 0.3], life: [1.2, 2.2], size: [1.2, 2.6], grow: 0.4,
         gravity: -8, drag: 0.4, alpha: 0.7, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#9ff0ff", "#3f8fe8"] },
+      thornspark: { count: 7, speed: [120, 310], angle: [0, Math.PI * 2], life: [0.16, 0.34], size: [2, 4.2], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 25, drag: 2.8, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#f6ffd0", "#4dff88", "#128a42"] },
+      sporeburst: { count: 14, speed: [70, 250], angle: [0, Math.PI * 2], life: [0.28, 0.58], size: [2.5, 5.5], sizeCurve: "popExpand", alphaCurve: "fadeTail",
+        gravity: 40, drag: 2.2, alpha: 0.95, shape: "circle", blend: "lighter", colorOverLife: ["#fff6b8", "#5aff8c", "#188f46"] },
+      leafdust: { count: 1, speed: [10, 28], angle: [Math.PI * 0.6, Math.PI * 1.4], life: [0.45, 0.85], size: [1.6, 3.2], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 22, drag: 1.2, alpha: 0.85, shape: "diamond", blend: "lighter", colorOverLife: ["#f2ffba", "#4dff88", "#1d9c4c"] },
+      pollen: { count: 1, speed: [8, 22], angle: [-Math.PI * 0.8, -Math.PI * 0.2], life: [3.0, 5.0], size: [1.4, 2.8], grow: 1,
+        gravity: -4, drag: 0.2, alpha: 0.58, shape: "circle", blend: "lighter", colorOverLife: ["#fff4b0", "#6bff95", "#24a855"] },
+      lanternemerald: { count: 1, speed: [10, 26], angle: [-Math.PI * 0.7, -Math.PI * 0.3], life: [1.2, 2.2], size: [1.3, 2.8], grow: 0.4,
+        gravity: -10, drag: 0.4, alpha: 0.75, shape: "diamond", blend: "lighter", colorOverLife: ["#f4ffb8", "#52ff88", "#158f43"] },
       bossnova: { count: 38, speed: [120, 440], angle: [0, Math.PI * 2], life: [0.45, 0.95], size: [3.5, 8], sizeCurve: "popExpand", alphaCurve: "fadeTail",
         gravity: 50, drag: 1.7, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff5a3c", "#c8102e"] },
     },
@@ -170,6 +183,17 @@ const ART = {
   cardIceHeart: "./assets/card-ice-heart-strip.png",
   cardIceHaste: "./assets/card-ice-haste-strip.png",
   cardIceMagnet: "./assets/card-ice-magnet-strip.png",
+  heroDrya: "./assets/hero-drya.png",
+  waifuDrya: "./assets/waifu-drya-select.png",
+  cardNatureWhip: "./assets/card-nature-whip-strip.png",
+  cardNatureSeeds: "./assets/card-nature-seeds-strip.png",
+  cardNatureSpores: "./assets/card-nature-spores-strip.png",
+  cardNatureSap: "./assets/card-nature-sap-strip.png",
+  cardNatureGrowth: "./assets/card-nature-growth-strip.png",
+  cardNatureVines: "./assets/card-nature-vines-strip.png",
+  cardEvoBriar: "./assets/card-evo-briar-strip.png",
+  cardEvoWorldroot: "./assets/card-evo-worldroot-strip.png",
+  cardEvoCanopy: "./assets/card-evo-canopy-strip.png",
   // Chapter II Frostspire Conclave roster (adopted, provenance-listed): used only during a Vespera run in The Glacial Cloister
   conclaveThrall: "./assets/conclave-thrall.png",
   conclaveGolem: "./assets/conclave-golem.png",
@@ -305,17 +329,22 @@ function applyStageLights() {
   lighting.clear();
   state.landmarks = stageLandmarks();
   const clo = isCloister();
+  const con = isConservatory();
   for (const l of state.landmarks) {
     l.light = null;
     if (l.kind === "brazier") {
-      l.light = { x: l.x, y: l.y - 78, phase: clo ? 0 : E.rng() * 6.28 };
+      l.light = { x: l.x, y: l.y - 78, phase: (clo || con) ? 0 : E.rng() * 6.28 };
       if (clo) lighting.add(l.light, { color: "#5fd8ff", radius: 240, intensity: 1.2, bloom: 0.32 });
+      else if (con) lighting.add(l.light, { color: "#4dff88", radius: 240, intensity: 1.2, bloom: 0.32 });
       else lighting.add(l.light, { color: "#ff7a3a", radius: 230, intensity: 1.25, bloom: 0.3 });
     }
   }
   if (clo) lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
+  else if (con) lighting.add(state.hero, { color: "#4dff88", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
   else lighting.add(state.hero, { color: "#ff5a6a", radius: 170, intensity: 0.75, bloom: 0.22, offset: [0, -42] });
-  if (clo) lighting.ambient("#06122e", 0.52); else lighting.ambient("#1a0610", 0.5);
+  if (clo) lighting.ambient("#06122e", 0.52);
+  else if (con) lighting.ambient("#061c10", 0.50);
+  else lighting.ambient("#1a0610", 0.5);
 }
 
 // ======================= Section 2 & 3: Combat, Rounds, Bosses, Pickups & Progression =======================
@@ -501,6 +530,75 @@ const WP_CONFIG_VESPERA = {
   guaranteedEvolution: true,
   fallbackCard: { id: "elixir", name: "FROST ELIXIR", description: "INSTANT HEAL +5 HP" },
 };
+const WP_CONFIG_DRYA = {
+  weapons: [
+    {
+      id: "thorn_whip", name: "THORN WHIP", kind: "melee", tags: ["whip", "nature"],
+      levels: [
+        // Thorn Whip: starts compact at Lv 1 (matching Crimson Cleave's small-to-huge progression) and scales into a massive emerald barbed vine-lash.
+        { damage: 3, cooldown: 0.75, reach: 84,  area: 1.00, count: 1, pierce: 99, knockback: 255, halfArc: 0.70 },
+        { damage: 4, cooldown: 0.67, reach: 116, area: 1.12, count: 1, pierce: 99, knockback: 265, halfArc: 0.92 },
+        { damage: 5, cooldown: 0.59, reach: 148, area: 1.24, count: 1, pierce: 99, knockback: 275, halfArc: 1.14 },
+        { damage: 6, cooldown: 0.51, reach: 180, area: 1.36, count: 1, pierce: 99, knockback: 285, halfArc: 1.36 },
+        { damage: 7, cooldown: 0.43, reach: 212, area: 1.48, count: 1, pierce: 99, knockback: 295, halfArc: 1.58 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.30, palette: ["#f4ffcf", "#4dff88", "#0d7a38"], ribbonWidth: 2,  trailLength: 6,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.30, intensity: 0.58, palette: ["#f8ffc4", "#5eff92", "#149c46"], ribbonWidth: 5,  trailLength: 10, vfxFlags: ["glowLight", "doubleArc"], particleBudget: 28, additiveBudget: 14 },
+        5: { scale: 1.56, intensity: 0.80, palette: ["#fff7c8", "#7aff9e", "#1ab852"], ribbonWidth: 8,  trailLength: 14, vfxFlags: ["shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
+        evolved: { scale: 1.80, intensity: 0.96, palette: ["#ffffff", "#ffe27a", "#38ff7a", "#0b5c2c"], ribbonWidth: 11, trailLength: 18, vfxFlags: ["evolvedBriar"], particleBudget: 56, additiveBudget: 30 },
+      },
+    },
+    {
+      id: "seed_pods", name: "SEED PODS", kind: "projectile", tags: ["homing", "nature"],
+      levels: [
+        { damage: 4, cooldown: 1.05, speed: 360, count: 1, pierce: 1, knockback: 165, burstRadius: 56 },
+        { damage: 5, cooldown: 0.94, speed: 385, count: 2, pierce: 1, knockback: 175, burstRadius: 68 },
+        { damage: 6, cooldown: 0.83, speed: 410, count: 3, pierce: 1, knockback: 185, burstRadius: 80 },
+        { damage: 7, cooldown: 0.72, speed: 435, count: 4, pierce: 2, knockback: 195, burstRadius: 92 },
+        { damage: 8, cooldown: 0.61, speed: 460, count: 5, pierce: 2, knockback: 205, burstRadius: 106 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.30, palette: ["#fff6b8", "#5aff8c", "#188f46"], ribbonWidth: 4,  trailLength: 7,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.22, intensity: 0.58, palette: ["#fff2a8", "#6eff9c", "#1ea852"], ribbonWidth: 6,  trailLength: 11, vfxFlags: ["glowLight"], particleBudget: 28, additiveBudget: 14 },
+        5: { scale: 1.44, intensity: 0.80, palette: ["#ffffff", "#ffe27a", "#38ff7a"], ribbonWidth: 8,  trailLength: 15, vfxFlags: ["glowLight", "shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
+        evolved: { scale: 1.78, intensity: 0.96, palette: ["#ffffff", "#ffe880", "#4dff88", "#0f6e34"], ribbonWidth: 11, trailLength: 20, vfxFlags: ["evolvedWorldroot"], particleBudget: 56, additiveBudget: 30 },
+      },
+    },
+    {
+      id: "spore_ring", name: "SPORE RING", kind: "orbital", tags: ["orbital", "nature"],
+      levels: [
+        { damage: 2, cooldown: 0.45, reach: 74, area: 1.00, count: 2, speed: 2.70, knockback: 150 },
+        { damage: 3, cooldown: 0.42, reach: 80, area: 1.12, count: 3, speed: 3.05, knockback: 160 },
+        { damage: 4, cooldown: 0.39, reach: 86, area: 1.24, count: 4, speed: 3.40, knockback: 170 },
+        { damage: 5, cooldown: 0.36, reach: 92, area: 1.36, count: 5, speed: 3.75, knockback: 180 },
+        { damage: 6, cooldown: 0.33, reach: 98, area: 1.48, count: 6, speed: 4.10, knockback: 190 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.30, palette: ["#f4ffb8", "#5aff8c", "#148a40"], ribbonWidth: 5,  trailLength: 8,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.20, intensity: 0.58, palette: ["#fff4b8", "#74ff9e", "#1da84e"], ribbonWidth: 8,  trailLength: 12, vfxFlags: ["glowLight"], particleBudget: 26, additiveBudget: 14 },
+        5: { scale: 1.40, intensity: 0.80, palette: ["#ffffff", "#8fffad", "#24c45c"], ribbonWidth: 10, trailLength: 15, vfxFlags: ["hitSparks"], particleBudget: 38, additiveBudget: 20 },
+        evolved: { scale: 1.72, intensity: 0.96, palette: ["#ffffff", "#ffe880", "#5aff8c", "#0f6e34"], ribbonWidth: 13, trailLength: 20, vfxFlags: ["evolvedCanopy"], particleBudget: 54, additiveBudget: 28 },
+      },
+    },
+  ],
+  passives: [
+    { id: "heart",  name: "LIVING SAP",       maxLevel: 4, modifiers: { might: 0.08, maxHp: 2 } },
+    { id: "magnet", name: "WILD GROWTH",      maxLevel: 3, modifiers: { area: 0.08, pickupRange: 0.15 } },
+    { id: "haste",  name: "WINDRUNNER VINES", maxLevel: 4, modifiers: { haste: 0.07, moveSpeed: 0.08 } },
+  ],
+  recipes: [
+    { id: "briar_cataclysm",   name: "BRIAR CATACLYSM",    baseWeapon: "thorn_whip", requiresWeaponLevel: 5, catalystPassive: "heart",  requiresPassiveLevel: 1, evolvedStats: { damage: 13, cooldown: 0.34, reach: 260, area: 1.85, count: 2, pierce: 99, knockback: 350, halfArc: 2.15 } },
+    { id: "worldroot_barrage", name: "WORLD-ROOT BARRAGE", baseWeapon: "seed_pods",  requiresWeaponLevel: 5, catalystPassive: "magnet", requiresPassiveLevel: 1, evolvedStats: { damage: 12, cooldown: 0.44, speed: 520, count: 6, pierce: 3, knockback: 240, burstRadius: 136 } },
+    { id: "queens_canopy",     name: "QUEEN'S CANOPY",     baseWeapon: "spore_ring", requiresWeaponLevel: 5, catalystPassive: "haste",  requiresPassiveLevel: 1, evolvedStats: { damage: 11, cooldown: 0.25, reach: 114, area: 1.80, count: 7, speed: 5.00, knockback: 230 } },
+  ],
+  startingWeapons: ["thorn_whip"],
+  startingPassives: [],
+  maxWeapons: 4,
+  maxPassives: 4,
+  guaranteedEvolution: true,
+  fallbackCard: { id: "elixir", name: "WORLD-ROOT SAP", description: "INSTANT HEAL +5 HP" },
+};
 const WP_CONFIG = WP_CONFIG_CRIMSON; // legacy alias (Crimson kit)
 let prog = null;
 let wp = null;
@@ -508,10 +606,11 @@ function onWeaponEvolved(info) {
   const h = state && state.hero;
   if (info && info.baseWeapon === "sigil") rebuildSigils();
   if (info && info.baseWeapon === "ice_ring") rebuildIceRing();
+  if (info && info.baseWeapon === "spore_ring") rebuildSporeRing();
   if (h) {
     fx.burst("goldburst", h.x, h.y - 40, { blend: "lighter" });
-    fx.shockwave(h.x, h.y - 40, { startRadius: 16, endRadius: 240, lifeSec: 0.65, lineWidth: 6, colorOverLife: ["#ffffff", "#ffd166", "#ff2a6d"], blend: "lighter" });
-    juiceLight(h.x, h.y - 40, { color: "#ffd166", radius: 340, intensity: 2.0, bloom: 0.45, life: 0.85 });
+    fx.shockwave(h.x, h.y - 40, { startRadius: 16, endRadius: 240, lifeSec: 0.65, lineWidth: 6, colorOverLife: isDrya() ? ["#ffffff", "#ffe27a", "#38ff7a"] : ["#ffffff", "#ffd166", "#ff2a6d"], blend: "lighter" });
+    juiceLight(h.x, h.y - 40, { color: isDrya() ? "#5aff8c" : "#ffd166", radius: 340, intensity: 2.0, bloom: 0.45, life: 0.85 });
     fx.shake(0.45, 0.35);
     state.popups.push({ x: h.x, y: h.y - HERO_H - 12, text: "EVOLVED: " + (info.evolvedName || (info.recipe && info.recipe.name) || info.recipeName || info.name || "WEAPON") + "!", t: 0, color: "#ffe28a" });
   }
@@ -521,7 +620,7 @@ function onWeaponEvolved(info) {
 function makeProgression() {
   prog = createProgression({ ...PROG_CONFIG, pacing: { timeScale: progTimeScale() } });
   // Weapon Progression v1: the selected Waifu's kit is bridged into Progression v1.1 via prog.use(wp.progressionPlugin()).
-  const kit = state && state.runWaifu === "vespera" ? WP_CONFIG_VESPERA : WP_CONFIG_CRIMSON;
+  const kit = state && state.runWaifu === "vespera" ? WP_CONFIG_VESPERA : (state && state.runWaifu === "drya" ? WP_CONFIG_DRYA : WP_CONFIG_CRIMSON);
   wp = createWeaponProgression({ ...kit, rng: E.rng, onEvolve: onWeaponEvolved });
   prog.use(wp.progressionPlugin());
 }
@@ -541,6 +640,18 @@ function syncHeroFromProg() {
       ice_lance: wlv("ice_lance") || 1,
       ice_ring: wlv("ice_ring"),
       ice_nova: wlv("ice_nova"),
+      haste: plv("haste"),
+      heart: plv("heart"),
+      magnet: plv("magnet"),
+      elixir: wp ? (wp.getStats().fallbackPicks || 0) : 0,
+    };
+    return;
+  }
+  if (state.runWaifu === "drya") {
+    state.upgrades = {
+      thorn_whip: wlv("thorn_whip") || 1,
+      seed_pods: wlv("seed_pods"),
+      spore_ring: wlv("spore_ring"),
       haste: plv("haste"),
       heart: plv("heart"),
       magnet: plv("magnet"),
@@ -623,7 +734,9 @@ const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 const CARD_W = 248, CARD_H = 318, CARD_GAP = 26, CARD_Y = 118;
 const CARD_ART = { cleave: "cardCleave", sigil: "cardSigil", bolt: "cardBolt", haste: "cardHaste", heart: "cardHeart", magnet: "cardMagnet", elixir: "cardElixir", sanguine_nova: "cardEvoNova", covenant_halo: "cardEvoHalo", crimson_barrage: "cardEvoBarrage",
   ice_lance: "cardIceLance", ice_ring: "cardIceRing", ice_nova: "cardIceNova",
-  boreal_cataclysm: "cardEvoCataclysm", empress_crown: "cardEvoCrown", eternal_winter: "cardEvoWinter" };
+  boreal_cataclysm: "cardEvoCataclysm", empress_crown: "cardEvoCrown", eternal_winter: "cardEvoWinter",
+  thorn_whip: "cardNatureWhip", seed_pods: "cardNatureSeeds", spore_ring: "cardNatureSpores",
+  briar_cataclysm: "cardEvoBriar", worldroot_barrage: "cardEvoWorldroot", queens_canopy: "cardEvoCanopy" };
 const CARD_ART_W = 232, CARD_ART_H = 174;
 // Animated card strips: 12 unique frames of 288x216. Ping-pong 0..11,10..1 (22 steps) at 12 FPS.
 // Visual only: a render-only counter advanced once per drawn frame (never read by the simulation), so determinism is unchanged.
@@ -953,6 +1066,283 @@ function drawIceLances() {
   }
 }
 
+// ======================= Chapter III: Drya — The Briar Queen (Weapon Progression v1 nature kit) =======================
+// Thorn Whip (melee) -> Briar Cataclysm, Seed Pods (homing explosive) -> World-Root Barrage, Spore Ring (orbital) -> Queen's Canopy.
+function thornWhipStats() {
+  const st = wp.getWeaponStats("thorn_whip");
+  const fxCfg = wp.toEffectsConfig("thorn_whip");
+  return {
+    every: st.cooldown,
+    dmg: Math.max(1, Math.round(st.damage)),
+    reach: st.reach,
+    half: st.halfArc || 0.70,
+    life: 0.22,
+    knock: st.knockback || 255,
+    count: st.count || 1,
+    evolved: !!fxCfg.evolved,
+    fx: fxCfg,
+  };
+}
+function seedPodsStats() {
+  if (!wp || !wp.hasWeapon("seed_pods")) return null;
+  const st = wp.getWeaponStats("seed_pods");
+  const fxCfg = wp.toEffectsConfig("seed_pods");
+  return {
+    every: st.cooldown,
+    count: Math.max(1, Math.round(st.count)),
+    dmg: Math.max(1, Math.round(st.damage)),
+    speed: st.speed || 360,
+    pierce: Math.max(1, Math.round(st.pierce || 1)),
+    burstRadius: st.burstRadius || 56,
+    life: 1.9,
+    knock: st.knockback || 165,
+    evolved: !!fxCfg.evolved,
+    fx: fxCfg,
+  };
+}
+function sporeRingStats() {
+  if (!wp || !wp.hasWeapon("spore_ring")) return null;
+  const st = wp.getWeaponStats("spore_ring");
+  const fxCfg = wp.toEffectsConfig("spore_ring");
+  return {
+    count: Math.max(1, Math.round(st.count)),
+    radius: st.reach || 74,
+    spin: st.speed || 2.7,
+    dmg: Math.max(1, Math.round(st.damage)),
+    r: Math.round(16 * Math.min(1.42, fxCfg.sizeScale)),
+    cooldown: st.cooldown,
+    knock: st.knockback || 150,
+    evolved: !!fxCfg.evolved,
+    fx: fxCfg,
+  };
+}
+function rebuildSporeRing() {
+  for (const sg of state.sigils) { E.hits.remove(sg); lighting.remove(sg); if (sg._tid) fx.clearTrail(sg._tid); }
+  state.sigils = [];
+  const SR = sporeRingStats();
+  if (!SR) return;
+  const h = state.hero;
+  const lightCol = SR.fx.colorOverLife[1] || "#5aff8c";
+  for (let i = 0; i < SR.count; i++) {
+    const a = (i / SR.count) * Math.PI * 2;
+    const sg = { kind: "spore", _tid: "spore-" + i, x: h.x + Math.cos(a) * SR.radius, y: h.y - 34 + Math.sin(a) * SR.radius * 0.8, spin: 0,
+      behaviors: [orbit({ radius: SR.radius, angularSpeed: SR.spin, angle: a })] };
+    boxSprite(sg, SR.r * 2, SR.r * 2, false);
+    E.hits.add(sg, { group: "sigil" });
+    lighting.add(sg, { color: lightCol, radius: Math.round(80 + SR.fx.intensity * 55), intensity: 0.65 + SR.fx.intensity * 0.4, bloom: 0.34 });
+    state.sigils.push(sg);
+  }
+}
+function explodeSeedPod(b) {
+  const pal = (b.fx && b.fx.colorOverLife) || ["#fff6b8", "#5aff8c", "#188f46"];
+  const br = b.burstRadius || 56;
+  fx.shockwave(b.x, b.y, { startRadius: 8, endRadius: br, lifeSec: 0.30, lineWidth: b.evolved ? 5 : 3.2, colorOverLife: pal, blend: "lighter" });
+  fx.burst("sporeburst", b.x, b.y, { count: b.evolved ? 14 : 8, blend: "lighter", colorOverLife: pal });
+  juiceLight(b.x, b.y, { color: pal[1] || "#5aff8c", radius: br * 1.45, intensity: b.evolved ? 1.2 : 0.85, bloom: 0.32, life: 0.22 });
+  for (const o of grid.queryCircle(b.x, b.y, br + 36)) {
+    if (o.dead || b.hit.has(o)) continue;
+    if (dist(o.x, o.y - o.h * 0.45, b.x, b.y) > br + o.r) continue;
+    b.hit.add(o);
+    damageEnemy(o, Math.max(1, Math.round(b.dmg * (b.evolved ? 0.85 : 0.65))), b.x, b.y, { knock: b.knock * 0.7, particles: "thornspark", sound: "hit" });
+  }
+}
+function stepDryaWeapons(dt) {
+  const h = state.hero;
+  for (const sg of state.sigils) {
+    sg.behaviors[0].center = { x: h.x, y: h.y - 34 };
+    sg.spin += dt * 3.2;
+  }
+  stepBehaviors(state.sigils, dt, null);
+  const SR = sporeRingStats();
+  if (SR) {
+    for (const sg of state.sigils) {
+      sg.y = h.y - 34 + (sg.y - (h.y - 34)) * 0.8;
+      if (sg._tid) fx.trailPoint(sg._tid, sg.x, sg.y, { width: SR.fx.ribbonWidth, endWidth: 1, lifeSec: 0.22, colorOverLife: SR.fx.colorOverLife, blend: SR.fx.blend, maxPoints: SR.fx.trailLength });
+    }
+  }
+
+  // Weapon 1: Thorn Whip (starter) -> Briar Cataclysm
+  const TW = thornWhipStats();
+  state.cleaveT -= dt;
+  if (state.cleaveT <= 0) {
+    state.cleaveT += TW.every;
+    const tgts = nearestEnemies(h.x, h.y - 40, 440, 1);
+    const tgt = tgts[0] || null;
+    let aim;
+    if (tgt) { aim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x); h.facing = tgt.x < h.x ? -1 : 1; }
+    else aim = h.facing < 0 ? Math.PI : 0;
+    state.cleaveAim = aim;
+    const wf = TW.fx;
+    const swingCount = wf.vfxFlags.includes("doubleArc") || wf.vfxFlags.includes("evolvedBriar") ? 2 : 1;
+    for (let si = 0; si < swingCount; si++) {
+      const sAim = si === 0 ? aim : aim + Math.PI;
+      const hx = h.x + Math.cos(sAim) * 50, hy = h.y - 40 + Math.sin(sAim) * 50;
+      const slash = { kind: "slash", nature: true, evolved: TW.evolved, x: hx, y: hy, aim: sAim, t: 0, life: TW.life, reach: TW.reach, half: TW.half, dmg: TW.dmg, knock: TW.knock, fx: wf, hit: new Set(), flip: Math.cos(sAim) < 0, behaviors: [despawnAfter({ ttl: TW.life })] };
+      boxSprite(slash, TW.reach * 1.6, TW.reach * 1.6, false);
+      state.slashes.push(slash);
+      E.hits.add(slash, { group: "slash" });
+      fx.slash(h.x, h.y - 40, { angle: sAim, sweep: TW.half * 2, radius: TW.reach * 0.96, thickness: Math.round(3 + wf.ribbonWidth * 1.9), lifeSec: TW.life, colorOverLife: wf.colorOverLife, blend: wf.blend });
+      fx.burst("thornspark", hx, hy, { count: Math.min(18, Math.round(6 + wf.intensity * 10)), angle: sAim, spread: TW.half * 1.2, colorOverLife: wf.colorOverLife, blend: wf.blend });
+    }
+    if (wf.vfxFlags.includes("evolvedBriar")) {
+      fx.shockwave(h.x, h.y - 40, { startRadius: TW.reach * 0.30, endRadius: TW.reach * 1.15, lifeSec: 0.34, lineWidth: 5.5, colorOverLife: wf.colorOverLife, blend: "lighter" });
+    }
+    const hx0 = h.x + Math.cos(aim) * 50, hy0 = h.y - 40 + Math.sin(aim) * 50;
+    juiceLight(hx0, hy0, { color: wf.colorOverLife[1] || "#4dff88", radius: TW.reach * (1.55 + wf.intensity * 0.35), intensity: 0.95 + wf.intensity * 0.55, bloom: 0.36, life: 0.26 });
+    if (E.audio) E.audio.play("slash", { vol: 0.7 });
+  }
+  stepBehaviors(state.slashes, dt, null);
+  for (const sl of state.slashes) {
+    sl.t += dt;
+    const p = clamp(sl.t / sl.life, 0, 1);
+    sl.sweep = sl.aim + (p - 0.5) * 0.95 * (sl.flip ? -1 : 1);
+  }
+
+  // Weapon 2: Seed Pods (homing explosive botanical volleys) -> World-Root Barrage
+  const SP = seedPodsStats();
+  if (SP) {
+    state.boltT -= dt;
+    if (state.boltT <= 0) {
+      const tgts = nearestEnemies(h.x, h.y - 40, 580, SP.count);
+      if (tgts.length > 0) {
+        state.boltT += SP.every;
+        for (let i = 0; i < SP.count; i++) {
+          const tgt = tgts[i % tgts.length];
+          const baseAim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x);
+          const spread = SP.count > 1 ? (i - (SP.count - 1) / 2) * 0.22 : 0;
+          const ang = baseAim + spread;
+          const b = { kind: "seedpod", nature: true, evolved: SP.evolved, _tid: "seed-" + (state.boltTrailSeq++), x: h.x + Math.cos(ang) * 24, y: h.y - 40 + Math.sin(ang) * 24, vx: Math.cos(ang) * SP.speed, vy: Math.sin(ang) * SP.speed, speed: SP.speed, angle: ang, dmg: SP.dmg, knock: SP.knock, burstRadius: SP.burstRadius, pierceLeft: SP.pierce, hit: new Set(), fx: SP.fx, dead: false, behaviors: [despawnAfter({ ttl: SP.life })] };
+          boxSprite(b, Math.round(22 * Math.min(1.45, SP.fx.sizeScale)), Math.round(22 * Math.min(1.45, SP.fx.sizeScale)), false);
+          E.hits.add(b, { group: "bolt" });
+          lighting.add(b, { color: SP.fx.colorOverLife[1] || "#5aff8c", radius: Math.round(70 + SP.fx.intensity * 35), intensity: 0.78 + SP.fx.intensity * 0.35, bloom: 0.32 });
+          state.bolts.push(b);
+        }
+        fx.burst("thornspark", h.x, h.y - 40, { count: 4, blend: "lighter" });
+        if (E.audio) E.audio.play("bolt", { vol: 0.6 });
+      } else {
+        state.boltT = 0.15;
+      }
+    }
+  }
+  stepBehaviors(state.bolts, dt, null);
+  for (const b of state.bolts) {
+    if (!b.dead && b.nature) {
+      const near = nearestEnemies(b.x, b.y, 260, 1)[0];
+      if (near && !b.hit.has(near)) {
+        const want = Math.atan2((near.y - near.h * 0.45) - b.y, near.x - b.x);
+        const diff = Math.atan2(Math.sin(want - b.angle), Math.cos(want - b.angle));
+        const turn = (b.evolved ? 6.5 : 4.8) * dt;
+        b.angle += clamp(diff, -turn, turn);
+        b.vx = Math.cos(b.angle) * b.speed;
+        b.vy = Math.sin(b.angle) * b.speed;
+      }
+    }
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    const bf = b.fx;
+    if (!b.dead && b._tid) fx.trailPoint(b._tid, b.x, b.y, { width: bf ? bf.ribbonWidth : 6, endWidth: 1, lifeSec: 0.22, colorOverLife: bf ? bf.colorOverLife : ["#fff6b8", "#5aff8c", "#188f46"], blend: bf ? bf.blend : "lighter", maxPoints: bf ? bf.trailLength : 10 });
+  }
+
+  const slashHits = [], sigilHits = [], boltHits = [], contactHits = [];
+  E.hits.update(dt);
+  for (const sl of state.slashes) {
+    for (const e of grid.queryCircle(h.x, h.y - 40, sl.reach + 48)) {
+      if (e.dead || sl.hit.has(e)) continue;
+      if (!E.hits.overlaps(sl, e)) continue;
+      const dx = e.x - h.x, dy = (e.y - e.h * 0.45) - (h.y - 40);
+      const d = Math.hypot(dx, dy);
+      let da = Math.atan2(dy, dx) - sl.aim;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (d <= sl.reach + e.r && Math.abs(da) <= sl.half) slashHits.push([sl, e]);
+    }
+  }
+  if (SR) for (const sg of state.sigils) for (const e of grid.queryCircle(sg.x, sg.y, SR.r + 48)) {
+    if (e.dead || e.sigilCd.has(sg)) continue;
+    if (E.hits.overlaps(sg, e)) sigilHits.push([sg, e]);
+  }
+  for (const b of state.bolts) {
+    if (b.dead) continue;
+    for (const e of grid.queryCircle(b.x, b.y, 56)) {
+      if (e.dead || b.hit.has(e)) continue;
+      if (E.hits.overlaps(b, e)) { boltHits.push([b, e]); break; }
+    }
+  }
+  for (const e of grid.queryCircle(h.x, h.y - 24, 96)) {
+    if (e.dead) continue;
+    if (E.hits.overlaps(h, e)) contactHits.push([h, e]);
+  }
+  for (const [sl, e] of slashHits) {
+    if (e.dead || sl.hit.has(e)) continue;
+    sl.hit.add(e);
+    damageEnemy(e, sl.dmg, h.x, h.y - 40, { knock: sl.knock, particles: "thornspark", sound: "hit" });
+    if (sl.fx && sl.fx.vfxFlags.includes("shockwaveOnHit")) {
+      fx.shockwave(e.x, e.y - e.h * 0.45, { startRadius: 8, endRadius: 56, lifeSec: 0.22, lineWidth: 2.5, colorOverLife: sl.fx.colorOverLife, blend: "lighter" });
+    }
+  }
+  if (SR) for (const [sg, e] of sigilHits) {
+    if (e.dead || e.sigilCd.has(sg)) continue;
+    e.sigilCd.set(sg, SR.cooldown);
+    damageEnemy(e, SR.dmg, sg.x, sg.y, { knock: SR.knock, particles: "thornspark", sound: "sigil" });
+  }
+  for (const [b, e] of boltHits) {
+    if (e.dead || b.dead || b.hit.has(e)) continue;
+    b.hit.add(e);
+    damageEnemy(e, b.dmg, b.x, b.y, { knock: b.knock, particles: "sporeburst", sound: "hit" });
+    explodeSeedPod(b);
+    b.pierceLeft -= 1;
+    if (b.pierceLeft <= 0) b.dead = true;
+  }
+  for (const [hh, e] of contactHits) {
+    if (e.dead) continue;
+    hurtHero(e);
+  }
+  for (let i = state.slashes.length - 1; i >= 0; i--) {
+    if (state.slashes[i].dead) { E.hits.remove(state.slashes[i]); state.slashes.splice(i, 1); }
+  }
+  for (let i = state.bolts.length - 1; i >= 0; i--) {
+    const b = state.bolts[i];
+    if (b.dead || b.x < BORDER || b.x > WORLD_W - BORDER || b.y < BORDER || b.y > WORLD_H - BORDER) {
+      if (b._tid) fx.clearTrail(b._tid);
+      E.hits.remove(b); lighting.remove(b); state.bolts.splice(i, 1);
+    }
+  }
+}
+function drawSporeRing(behind) {
+  const h = state.hero;
+  const SR = sporeRingStats();
+  if (!SR) return;
+  const pal = SR.fx.colorOverLife;
+  const sc = Math.min(1.45, SR.fx.sizeScale) * (SR.evolved ? 1.18 : 1);
+  for (const sg of state.sigils) {
+    const isBehind = sg.y < h.y - 34;
+    if (isBehind !== behind) continue;
+    withTransform(ctx, sg.x, sg.y, sg.spin * 0.7, 1, 1, () => {
+      drawEllipseStroke(ctx, 0, 0, 14 * sc, 14 * sc, { color: pal[1] || "#5aff8c", width: SR.evolved ? 2.4 : 1.5, alpha: 0.78 });
+      withTransform(ctx, 0, 0, Math.PI / 4, 1, 1, () => {
+        drawRect(ctx, -11 * sc, -11 * sc, 22 * sc, 22 * sc, pal[2] || "#148a40", 0.42 + SR.fx.intensity * 0.22);
+        drawRect(ctx, -8.5 * sc, -8.5 * sc, 17 * sc, 17 * sc, pal[1] || "#5aff8c", 0.92);
+      });
+      drawRect(ctx, -9 * sc, -3.5 * sc, 18 * sc, 7 * sc, pal[0] || "#f4ffb8", 0.85);
+      drawRect(ctx, -3.5 * sc, -9 * sc, 7 * sc, 18 * sc, pal[0] || "#f4ffb8", 0.85);
+      drawRect(ctx, -4.5 * sc, -4.5 * sc, 9 * sc, 9 * sc, SR.evolved ? "#ffe880" : "#ffffff", 0.96);
+    });
+  }
+}
+function drawSeedPods() {
+  for (const b of state.bolts) {
+    if (!b.nature) continue;
+    const pal = (b.fx && b.fx.colorOverLife) || ["#fff6b8", "#5aff8c", "#188f46"];
+    const sc = (b.fx ? Math.min(1.45, b.fx.sizeScale) : 1) * (b.evolved ? 1.25 : 1);
+    withTransform(ctx, b.x, b.y, b.angle, 1, 1, () => {
+      drawEllipseStroke(ctx, 0, 0, 12 * sc, 9 * sc, { color: pal[1] || "#5aff8c", width: b.evolved ? 2.6 : 1.8, alpha: 0.88 });
+      withTransform(ctx, 0, 0, Math.PI / 4, 1.15, 0.85, () => {
+        drawRect(ctx, -8 * sc, -8 * sc, 16 * sc, 16 * sc, pal[2] || "#188f46", 0.88);
+        drawRect(ctx, -5.5 * sc, -5.5 * sc, 11 * sc, 11 * sc, pal[1] || "#5aff8c", 0.95);
+        drawRect(ctx, -3 * sc, -3 * sc, 6 * sc, 6 * sc, pal[0] || "#fff6b8", 0.98);
+      });
+    });
+  }
+}
+
 function heroSpeed() { return HERO_SPEED_BASE * (1 + (state.upgrades.haste || 0) * 0.08); }
 function magnetRadius() { return 110 * (1 + (state.upgrades.magnet || 0) * 0.15); }
 
@@ -1076,7 +1466,7 @@ const PAUSE_BTNS = {
   title:   { x: 320, y: 318, w: 320, h: 42 },
 };
 const PAUSE_ORDER = ["pause-resume", "pause-fs", "pause-restart", "pause-title"];
-const TITLE_ORDER = ["enter-nave", "mode-toggle", "title-fs", "waifu-0", "waifu-1"];
+const TITLE_ORDER = ["enter-nave", "mode-toggle", "title-fs", "waifu-0", "waifu-1", "waifu-2"];
 
 let toggleFsHook = () => {};
 const ui = createUI3({
@@ -1118,19 +1508,24 @@ function handleUiAction(btnId) {
     } else if (btnId === "title-fs") { toggleFsHook(); }
     else if (btnId === "waifu-0") {
       selectedWaifu = 0;
-      const wasClo = isCloister();
+      const prev = state.selectedWaifu;
       state.selectedWaifu = 0;
       state.titleTeaser = "";
-      if (wasClo) applyStageLights();
+      if (prev !== 0) applyStageLights();
     } else if (btnId === "waifu-1") {
       // Chapter II Vespera is unlocked from the start
       selectedWaifu = 1;
-      const wasClo = isCloister();
+      const prev = state.selectedWaifu;
       state.selectedWaifu = 1;
       state.titleTeaser = "";
-      if (!wasClo) applyStageLights();
+      if (prev !== 1) applyStageLights();
     } else if (btnId === "waifu-2") {
-      state.titleTeaser = "More Waifus, realms, and animated cards coming soon.";
+      // Chapter III Drya is unlocked from the start
+      selectedWaifu = 2;
+      const prev = state.selectedWaifu;
+      state.selectedWaifu = 2;
+      state.titleTeaser = "";
+      if (prev !== 2) applyStageLights();
     }
   } else if (state.mode === "pause") {
     if (btnId === "pause-resume") { setMode("play"); }
@@ -1236,6 +1631,10 @@ function setupCombat() {
     // cool sapphire / cyan hero lighting for Vespera
     lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
     rebuildIceRing();
+  } else if (state.runWaifu === "drya") {
+    // lush emerald hero lighting for Drya
+    lighting.add(state.hero, { color: "#4dff88", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
+    rebuildSporeRing();
   }
   state.cleaveAim = 0;
   state.damageDealt = 0;
@@ -1243,7 +1642,7 @@ function setupCombat() {
   state.gemsCollected = 0;
   state.vacuumT = 0;
   state.heroHitFlash = 0;
-  if (state.runWaifu !== "vespera") rebuildSigils();
+  if (state.runWaifu === "crimson") rebuildSigils();
   E.hitstop = { remaining: 0, total: 0, hits: 0 };
   toasts.push("RING 0 · OPENING · SURVIVE THE HORDE");
 }
@@ -1281,6 +1680,7 @@ function applyUpgrade(u) {
   syncHeroFromProg();
   if (u.targetId === "sigil" || u.targetId === "covenant_halo") rebuildSigils();
   if (u.targetId === "ice_ring" || u.targetId === "empress_crown") rebuildIceRing();
+  if (u.targetId === "spore_ring" || u.targetId === "queens_canopy") rebuildSporeRing();
   if (!u.isEvolution) {
     toasts.push(u.name + (u.kind === "fallback" ? " USED" : " LV " + u.nextLevel));
   }
@@ -1731,6 +2131,8 @@ function stepCombat(dt) {
 
   if (isVespera()) {
     stepVesperaWeapons(dt);
+  } else if (isDrya()) {
+    stepDryaWeapons(dt);
   } else {
     // sigils orbit hero
     for (const sg of state.sigils) {
@@ -1814,7 +2216,7 @@ function stepCombat(dt) {
     }
 
   }
-  if (!isVespera()) {
+  if (!isVespera() && !isDrya()) {
     // hit-check overlaps
     const slashHits = [], sigilHits = [], boltHits = [], contactHits = [];
     const SG = sigilStats();
@@ -1983,16 +2385,35 @@ function drawSlashes() {
     const alpha = prog < 0.7 ? 1 : 1 - (prog - 0.7) / 0.3;
     const size = sl.reach * 2.1 * (0.85 + 0.2 * prog);
     const sweep = sl.sweep || sl.aim;
-    withTransform(ctx, h.x, h.y - 40, sweep, sl.flip ? -1 : 1, 1, () => {
-      drawSprite(ctx, IMG.slash, 30, 0, { w: size, h: size, alpha: alpha * 0.95 });
-    });
-    // Data-driven Cleave arc powered by wp.toEffectsConfig("cleave")
+    // Data-driven slash arc powered by wp.toEffectsConfig(...)
     const rr = sl.reach * (0.8 + 0.2 * prog);
     const pal = (sl.fx && sl.fx.colorOverLife) || ["#fff1c8", "#ff3a5a", "#c8102e"];
     const rw = (sl.fx && sl.fx.ribbonWidth) || 5;
-    drawArcStroke(ctx, h.x, h.y - 40, rr * 1.04, sweep - sl.half * 1.05, sweep + sl.half * 1.05, { color: pal[2] || "#c8102e", width: rw * 1.8, alpha: alpha * 0.48 });
-    drawArcStroke(ctx, h.x, h.y - 40, rr, sweep - sl.half, sweep + sl.half, { color: pal[1] || "#ff3a5a", width: rw * 0.95, alpha: alpha * 0.84 });
-    drawArcStroke(ctx, h.x, h.y - 40, rr * 0.95, sweep - sl.half * 0.92, sweep + sl.half * 0.98, { color: pal[0] || "#fff1c8", width: Math.max(2.2, rw * 0.42), alpha: alpha * 0.96 });
+    if (sl.nature) {
+      // Drya's Thorn Whip / Briar Cataclysm: multi-layered emerald & gilded barbed vine-lash
+      drawArcStroke(ctx, h.x, h.y - 40, rr * 1.05, sweep - sl.half * 1.06, sweep + sl.half * 1.06, { color: pal[2] || "#0d7a38", width: rw * 2.1, alpha: alpha * 0.52 });
+      drawArcStroke(ctx, h.x, h.y - 40, rr, sweep - sl.half, sweep + sl.half, { color: pal[1] || "#4dff88", width: rw * 1.15, alpha: alpha * 0.90 });
+      drawArcStroke(ctx, h.x, h.y - 40, rr * 0.94, sweep - sl.half * 0.94, sweep + sl.half * 0.96, { color: pal[0] || "#f4ffcf", width: Math.max(2.4, rw * 0.48), alpha: alpha * 0.96 });
+      if (sl.evolved) {
+        drawArcStroke(ctx, h.x, h.y - 40, rr * 0.82, sweep - sl.half * 0.88, sweep + sl.half * 0.88, { color: "#ffe27a", width: Math.max(2.5, rw * 0.45), alpha: alpha * 0.85 });
+      }
+      const thorns = sl.evolved ? 9 : 6;
+      for (let ti = 0; ti < thorns; ti++) {
+        const ta = sweep - sl.half * 0.9 + (sl.half * 1.8) * (ti / (thorns - 1));
+        const tx = h.x + Math.cos(ta) * rr, ty = h.y - 40 + Math.sin(ta) * rr;
+        withTransform(ctx, tx, ty, ta + Math.PI / 4, 1, 1, () => {
+          const ts = (sl.evolved ? 8 : 5.5) * alpha;
+          drawRect(ctx, -ts * 0.5, -ts * 0.5, ts, ts, sl.evolved ? "#ffe27a" : "#b8ff88", alpha * 0.92);
+        });
+      }
+    } else {
+      withTransform(ctx, h.x, h.y - 40, sweep, sl.flip ? -1 : 1, 1, () => {
+        drawSprite(ctx, IMG.slash, 30, 0, { w: size, h: size, alpha: alpha * 0.95 });
+      });
+      drawArcStroke(ctx, h.x, h.y - 40, rr * 1.04, sweep - sl.half * 1.05, sweep + sl.half * 1.05, { color: pal[2] || "#c8102e", width: rw * 1.8, alpha: alpha * 0.48 });
+      drawArcStroke(ctx, h.x, h.y - 40, rr, sweep - sl.half, sweep + sl.half, { color: pal[1] || "#ff3a5a", width: rw * 0.95, alpha: alpha * 0.84 });
+      drawArcStroke(ctx, h.x, h.y - 40, rr * 0.95, sweep - sl.half * 0.92, sweep + sl.half * 0.98, { color: pal[0] || "#fff1c8", width: Math.max(2.2, rw * 0.42), alpha: alpha * 0.96 });
+    }
   }
 }
 
@@ -2011,7 +2432,7 @@ function reset() {
     lookX: 0, lookY: 0,
     round: 0, level: 1, xp: 0, xpNext: 8, kills: 0,
     emberAcc: 0, dustAcc: 0,
-    selectedWaifu, runWaifu: selectedWaifu === 1 ? "vespera" : "crimson", titleTeaser: "",
+    selectedWaifu, runWaifu: selectedWaifu === 1 ? "vespera" : (selectedWaifu === 2 ? "drya" : "crimson"), titleTeaser: "",
   };
   state.lights = [];
   applyStageLights();
@@ -2074,6 +2495,7 @@ function stepUi(dt) {
   if (state.mode === "title") {
     if (input.pressed("pick1")) handleUiAction("waifu-0");
     else if (input.pressed("pick2")) handleUiAction("waifu-1");
+    else if (input.pressed("pick3")) handleUiAction("waifu-2");
     if (input.pressed("down") || input.pressed("right")) ui.input("down");
     else if (input.pressed("up") || input.pressed("left")) ui.input("up");
     else if (input.pressed("confirm")) ui.input("confirm");
@@ -2137,9 +2559,11 @@ function step(dt) {
   stepCombat(dt);
 
   stepBehaviors([h], dt * (0.35 + 0.65 * h.moveBlend) * (h.moveBlend > 0.05 ? 1 : 0), null);
-  // Vespera: subtle icy movement sparkles (tick-driven, never consumes E.rng)
+  // Vespera & Drya: subtle movement sparkles (tick-driven, never consumes E.rng)
   if (isVespera() && h.moveBlend > 0.25 && state.tick % 5 === 0) {
     fx.burst("frostdust", h.x - h.facing * 10, h.y - 6, { blend: "lighter" });
+  } else if (isDrya() && h.moveBlend > 0.25 && state.tick % 5 === 0) {
+    fx.burst("leafdust", h.x - h.facing * 10, h.y - 6, { blend: "lighter" });
   }
 
   state.emberAcc += dt * 9;
@@ -2149,6 +2573,7 @@ function step(dt) {
     const b = bs[Math.floor(E.rng() * bs.length) % bs.length];
     if (b && Math.abs(b.x - cam.x) < VIEW_W && Math.abs(b.y - cam.y) < VIEW_H) {
       if (isCloister()) fx.burst("lanternfrost", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
+      else if (isConservatory()) fx.burst("lanternemerald", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
       else fx.burst("ember", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
     }
   }
@@ -2156,6 +2581,7 @@ function step(dt) {
   while (state.dustAcc >= 1) {
     state.dustAcc -= 1;
     if (isCloister()) fx.burst("snowfall", { x: viewX() + E.rng() * VIEW_W, y: viewY() - 10 + E.rng() * VIEW_H * 0.4 });
+    else if (isConservatory()) fx.burst("pollen", { x: viewX() + E.rng() * VIEW_W, y: viewY() + E.rng() * VIEW_H });
     else fx.burst("dust", { x: viewX() + E.rng() * VIEW_W, y: viewY() + E.rng() * VIEW_H });
   }
   fx.step(dt);
@@ -2243,7 +2669,7 @@ function drawLandmark(l) {
 
 function drawHero() {
   const h = state.hero;
-  const heroImg = isVespera() && IMG.heroVespera ? IMG.heroVespera : IMG.hero;
+  const heroImg = isVespera() && IMG.heroVespera ? IMG.heroVespera : (isDrya() && IMG.heroDrya ? IMG.heroDrya : IMG.hero);
   const aspect = heroImg ? (heroImg.naturalWidth || heroImg.width) / (heroImg.naturalHeight || heroImg.height) : 0.9;
   const idle = 1 - h.moveBlend;
   const breath = breatheScale(state.t, 2.1, 0, 0.018 * idle + 0.004, 1);
@@ -2256,7 +2682,7 @@ function drawHero() {
   withTransform(ctx, h.x, h.y, h.lean, h.facing, 1, () => {
     drawSprite(ctx, heroImg, 0, bob, { w: HERO_H * aspect / breath, h: HERO_H * breath * squash, anchorY: 1, alpha: blink });
   });
-  drawBar(ctx, h.x, h.y + 21, 64, 7, h.hp / h.maxHp, { anchorX: 0.5, bg: "rgba(10,4,6,0.8)", fill: isVespera() ? "#3f8fe8" : "#d81f3f" });
+  drawBar(ctx, h.x, h.y + 21, 64, 7, h.hp / h.maxHp, { anchorX: 0.5, bg: "rgba(10,4,6,0.8)", fill: isVespera() ? "#3f8fe8" : (isDrya() ? "#28d668" : "#d81f3f") });
   drawRect(ctx, h.x - 32, h.y + 21, 64, 1, GOLD_DIM);
 }
 
@@ -2317,14 +2743,23 @@ function drawLevelUpOverlay() {
     const u = state.cards[i], r = cardRect(i);
     const isEvo = !!u.isEvolution;
     const hover = pointer.inside && pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h;
-    drawRect(ctx, r.x, r.y, r.w, r.h, isEvo ? (hover ? "#3e1120" : "#280915") : (hover ? "#2b0d19" : "#1a0710"), 0.97);
-    drawStrokeRect(ctx, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, { color: isEvo ? "#ffe27a" : (hover ? "#fff0b8" : GOLD), width: isEvo ? 3.5 : 3 });
-    if (isEvo) drawStrokeRect(ctx, r.x + 5, r.y + 5, r.w - 10, r.h - 10, { color: "#ff3a6a", width: 1.5 });
+    const dryaCard = isDrya();
+    const cardBg = dryaCard
+      ? (isEvo ? (hover ? "#123822" : "#0b2416") : (hover ? "#112b1b" : "#091a10"))
+      : (isEvo ? (hover ? "#3e1120" : "#280915") : (hover ? "#2b0d19" : "#1a0710"));
+    drawRect(ctx, r.x, r.y, r.w, r.h, cardBg, 0.97);
+    drawStrokeRect(ctx, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, { color: isEvo ? "#ffe27a" : (dryaCard ? (hover ? "#b8ffca" : "#4dff88") : (hover ? "#fff0b8" : GOLD)), width: isEvo ? 3.5 : 3 });
+    if (isEvo) drawStrokeRect(ctx, r.x + 5, r.y + 5, r.w - 10, r.h - 10, { color: dryaCard ? "#4dff88" : "#ff3a6a", width: 1.5 });
     const ax = r.x + (r.w - CARD_ART_W) / 2, ay = r.y + 8;
     let artKey = CARD_ART[u.targetId] || CARD_ART[u.id];
     if (isVespera()) {
       const pid = u.targetId || u.id;
       if (pid === "heart") artKey = "cardIceHeart"; else if (pid === "haste") artKey = "cardIceHaste"; else if (pid === "magnet") artKey = "cardIceMagnet";
+    } else if (dryaCard) {
+      const pid = u.targetId || u.id;
+      if (pid === "heart" || pid === "elixir") artKey = "cardNatureSap";
+      else if (pid === "magnet") artKey = "cardNatureGrowth";
+      else if (pid === "haste") artKey = "cardNatureVines";
     }
     const art = IMG[artKey];
     drawRect(ctx, ax, ay, CARD_ART_W, CARD_ART_H, "#0c0307");
@@ -2359,25 +2794,27 @@ function ptrIn(r) {
 }
 
 function drawTitleOverlay() {
-  // Subtle dark cathedral scrim so live embers & flickering braziers shine through behind the UI
-  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, isCloister() ? "rgba(3,8,22,0.62)" : "rgba(10,3,7,0.68)");
+  // Subtle dark cathedral scrim so live embers / frost / pollen shine through behind the UI
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, isCloister() ? "rgba(3,8,22,0.62)" : (isConservatory() ? "rgba(3,16,8,0.64)" : "rgba(10,3,7,0.68)"));
   // Top title header
   label("BOOBA SURVIVORS", VIEW_W / 2, 40, 30, "#ffe4a0");
   const vSel = state.selectedWaifu === 1;
-  label(vSel ? "CHAPTER II  ·  THE GLACIAL CLOISTER" : "CHAPTER I  ·  THE SCARLET NAVE", VIEW_W / 2, 61, 12, vSel ? "#9fe0ff" : "#ff8ca0");
+  const dSel = state.selectedWaifu === 2;
+  label(vSel ? "CHAPTER II  ·  THE GLACIAL CLOISTER" : (dSel ? "CHAPTER III  ·  THE OVERGROWN CONSERVATORY" : "CHAPTER I  ·  THE SCARLET NAVE"), VIEW_W / 2, 61, 12, vSel ? "#9fe0ff" : (dSel ? "#7dff9e" : "#ff8ca0"));
   drawRect(ctx, 220, 68, VIEW_W - 440, 1.5, GOLD_DIM);
 
-  // Left: selected Waifu's animated bouncy showcase portrait in an ornate gothic frame (crimson-gold / sapphire-silver)
+  // Left: selected Waifu's animated bouncy showcase portrait in an ornate gothic frame
   const px = 52, py = 78, pw = 256, ph = 344;
-  drawRect(ctx, px, py, pw, ph, vSel ? "#050b1a" : "#14050b", 0.96);
-  drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: vSel ? "#cfe8ff" : GOLD, width: 3 });
+  drawRect(ctx, px, py, pw, ph, vSel ? "#050b1a" : (dSel ? "#06160c" : "#14050b"), 0.96);
+  drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: vSel ? "#cfe8ff" : (dSel ? "#7dff9e" : GOLD), width: 3 });
   const art = IMG.waifuCrimson;
   const vArt = IMG.waifuVespera;
-  const pArt = vSel ? vArt : art;
+  const dArt = IMG.waifuDrya;
+  const pArt = vSel ? vArt : (dSel ? dArt : art);
   if (pArt) {
     drawSpriteFrame(ctx, pArt, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, px + pw / 2, py + ph / 2, { w: 240, h: 320 });
   }
-  drawStrokeRect(ctx, px + 8, py + 12, 240, 320, { color: vSel ? "#3f8fe8" : "#b81d38", width: 2 });
+  drawStrokeRect(ctx, px + 8, py + 12, 240, 320, { color: vSel ? "#3f8fe8" : (dSel ? "#28c85a" : "#b81d38"), width: 2 });
 
   // Right: selected Waifu's Lore & Launch Panel (grounded in LORE.md)
   const lx = 332, ly = 78, lw = 576, lh = 344;
@@ -2396,6 +2833,21 @@ function drawTitleOverlay() {
     labelLeft("WEAPON:  GLACIAL LANCE (Ice Arsenal)", lx + 28, ly + 166, 12, "#dceefa");
     labelLeft("STAGE:     The Glacial Cloister  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#dceefa");
     labelLeft("RIVAL:     The Mirror Queen (Frostspire Conclave)", lx + 28, ly + 204, 12, "#a8dcff");
+  } else if (dSel) {
+    drawRect(ctx, lx, ly, lw, lh, "#06190e", 0.94);
+    drawStrokeRect(ctx, lx + 1.5, ly + 1.5, lw - 3, lh - 3, { color: "#3aa85c", width: 2 });
+    drawRect(ctx, lx + 16, ly + 14, 132, 20, "#0e3d20");
+    drawStrokeRect(ctx, lx + 16, ly + 14, 132, 20, { color: "#7dff9e", width: 1 });
+    label("WAIFU III · SELECTED", lx + 82, ly + 28, 10, "#d8ffe4");
+    labelLeft("DRYA", lx + 28, ly + 60, 26, "#e4ffec");
+    labelLeft("THE BRIAR QUEEN  ·  FORMER WORLD-ROOT PRIESTESS", lx + 28, ly + 80, 12, "#6eff96");
+    drawRect(ctx, lx + 28, ly + 91, lw - 56, 1, "rgba(100,235,140,0.45)");
+    labelLeft('"They sealed her in glass to drain her immortal sap.', lx + 28, ly + 112, 13, "#e0f7e6");
+    labelLeft('Now the wild briar answers only to her."', lx + 28, ly + 130, 13, "#e0f7e6");
+    drawRect(ctx, lx + 28, ly + 144, lw - 56, 1, "rgba(100,235,140,0.28)");
+    labelLeft("WEAPON:  THORN WHIP (Nature Arsenal)", lx + 28, ly + 166, 12, "#d8f5df");
+    labelLeft("STAGE:     The Overgrown Conservatory  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#d8f5df");
+    labelLeft("RIVAL:     The Rot-Mother (Blighted Order)", lx + 28, ly + 204, 12, "#8cffaa");
   } else {
     drawRect(ctx, lx, ly, lw, lh, "#16060d", 0.94);
     drawStrokeRect(ctx, lx + 1.5, ly + 1.5, lw - 3, lh - 3, { color: GOLD_DIM, width: 2 });
@@ -2420,6 +2872,10 @@ function drawTitleOverlay() {
     drawRect(ctx, bEnter.x, bEnter.y, bEnter.w, bEnter.h, hEnter ? "#1d4f8f" : "#12305e", 0.98);
     drawStrokeRect(ctx, bEnter.x + 1.5, bEnter.y + 1.5, bEnter.w - 3, bEnter.h - 3, { color: hEnter ? "#e8fbff" : "#bfe6ff", width: 3 });
     label("ENTER THE CLOISTER", bEnter.x + bEnter.w / 2, bEnter.y + 27, 17, "#eefaff");
+  } else if (dSel) {
+    drawRect(ctx, bEnter.x, bEnter.y, bEnter.w, bEnter.h, hEnter ? "#1a6b38" : "#104524", 0.98);
+    drawStrokeRect(ctx, bEnter.x + 1.5, bEnter.y + 1.5, bEnter.w - 3, bEnter.h - 3, { color: hEnter ? "#e8ffef" : "#7dff9e", width: 3 });
+    label("ENTER THE CONSERVATORY", bEnter.x + bEnter.w / 2, bEnter.y + 27, 17, "#e8ffef");
   } else {
   drawRect(ctx, bEnter.x, bEnter.y, bEnter.w, bEnter.h, hEnter ? "#6e1026" : "#4a0a1b", 0.98);
   drawStrokeRect(ctx, bEnter.x + 1.5, bEnter.y + 1.5, bEnter.w - 3, bEnter.h - 3, { color: hEnter ? "#fff0b8" : GOLD, width: 3 });
@@ -2449,26 +2905,28 @@ function drawTitleOverlay() {
   const slots = [
     { r: TITLE_BTNS.w0, idx: 0, title: "I · CRIMSON", sub: "The Heretic Blade  ·  PLAYABLE", unlocked: true, art },
     { r: TITLE_BTNS.w1, idx: 1, title: "II · VESPERA", sub: "The Frozen Empress  ·  PLAYABLE", unlocked: true, art: vArt },
-    { r: TITLE_BTNS.w2, idx: 2, title: "III · LOCKED WAIFU", sub: "Chapter III  ·  Coming Soon", unlocked: false, art: null },
+    { r: TITLE_BTNS.w2, idx: 2, title: "III · DRYA", sub: "The Briar Queen  ·  PLAYABLE", unlocked: true, art: dArt },
   ];
   for (const sl of slots) {
     const hv = ptrIn(sl.r);
     const sel = sl.unlocked && state.selectedWaifu === sl.idx;
     const ice = sl.idx === 1;
+    const nat = sl.idx === 2;
     const kbd = sl.unlocked && focW === 3 + sl.idx;
     let bg, bd;
     if (!sl.unlocked) { bg = hv ? "#1b0b12" : "#12060b"; bd = hv ? "#8c5c6a" : "#4a2a36"; }
     else if (ice) { bg = sel || hv ? "#0e2448" : "#08162e"; bd = sel ? "#e6f6ff" : "#7fb4e8"; }
+    else if (nat) { bg = sel || hv ? "#0f3b21" : "#082213"; bd = sel ? "#9effb8" : "#42c86e"; }
     else { bg = sel || hv ? "#2c0d1a" : "#210813"; bd = sel ? "#fff0b8" : GOLD; }
     drawRect(ctx, sl.r.x, sl.r.y, sl.r.w, sl.r.h, bg, 0.95);
     drawStrokeRect(ctx, sl.r.x + 1.5, sl.r.y + 1.5, sl.r.w - 3, sl.r.h - 3, { color: bd, width: sel ? 3.5 : (sl.unlocked ? 2.5 : 1.5) });
     if (kbd) drawStrokeRect(ctx, sl.r.x + 4.5, sl.r.y + 4.5, sl.r.w - 9, sl.r.h - 9, { color: "#ffffff", width: 1.2, alpha: 0.8 });
     if (sl.unlocked && sl.art) {
       drawSpriteFrame(ctx, sl.art, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, sl.r.x + 38, sl.r.y + 43, { w: 54, h: 72 });
-      drawStrokeRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, { color: ice ? "#9fd0ff" : GOLD, width: 1.5 });
-      labelLeft(sl.title, sl.r.x + 78, sl.r.y + 34, 14, ice ? "#e6f6ff" : "#ffe4a0");
-      labelLeft(sl.sub, sl.r.x + 78, sl.r.y + 56, 10.5, ice ? "#8fd4ff" : "#ff9aa8");
-      if (sel) labelRight("SELECTED", sl.r.x + sl.r.w - 8, sl.r.y + 14, 8.5, ice ? "#bfefff" : "#ffe4a0");
+      drawStrokeRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, { color: ice ? "#9fd0ff" : (nat ? "#6eff96" : GOLD), width: 1.5 });
+      labelLeft(sl.title, sl.r.x + 78, sl.r.y + 34, 14, ice ? "#e6f6ff" : (nat ? "#e4ffec" : "#ffe4a0"));
+      labelLeft(sl.sub, sl.r.x + 78, sl.r.y + 56, 10.5, ice ? "#8fd4ff" : (nat ? "#6eff96" : "#ff9aa8"));
+      if (sel) labelRight("SELECTED", sl.r.x + sl.r.w - 8, sl.r.y + 14, 8.5, ice ? "#bfefff" : (nat ? "#9effb8" : "#ffe4a0"));
     } else {
       drawRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, "#0b0408");
       drawStrokeRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, { color: "#4a2a36", width: 1.5 });
@@ -2538,13 +2996,13 @@ function render() {
     drawTelegraphs(ctx, roles.getActiveTelegraphs(), modules.spriteSystem, isVespera() ? CONCLAVE_TELEGRAPH_STYLE : undefined);
     waveChoreography.drawTelegraphs(ctx, choreo.getActiveTelegraphs(), modules.spriteSystem, isVespera() ? CONCLAVE_TELEGRAPH_STYLE : undefined);
     drawPickups();
-    if (isVespera()) drawIceShards(true); else drawSigils(true);
+    if (isVespera()) drawIceShards(true); else if (isDrya()) drawSporeRing(true); else drawSigils(true);
     const solids = state.landmarks.filter((l) => l.kind !== "rune").map((l) => ({ l, y: l.y }));
     solids.push({ hero: true, y: state.hero.y });
     for (const e of state.enemies) solids.push({ e, y: e.y });
     for (const s of sortByY(solids, (q) => q.y)) { if (s.hero) drawHero(); else if (s.e) drawEnemy(s.e); else drawLandmark(s.l); }
-    if (isVespera()) drawIceShards(false); else drawSigils(false);
-    if (isVespera()) drawIceLances(); else drawBolts();
+    if (isVespera()) drawIceShards(false); else if (isDrya()) drawSporeRing(false); else drawSigils(false);
+    if (isVespera()) drawIceLances(); else if (isDrya()) drawSeedPods(); else drawBolts();
     drawSlashes();
     // Effects System v2 world pass: trails, afterimages, additive sparks, shockwaves, slash smears
     fx.drawWorld(ctx);
@@ -2683,6 +3141,10 @@ function drawObserverWorld() {
     const NV = iceNovaStats(), IR = iceRingStats();
     if (NV) obsRing(h.x, h.y - 30, NV.reach, "#7fdcff", 1.5, 0.55);
     if (IR) obsRing(h.x, h.y - 34, IR.radius, "#bfefff", 1.2, 0.5);
+  } else if (isDrya()) {
+    const TW = thornWhipStats(), SR = sporeRingStats();
+    if (TW) obsRing(h.x, h.y - 40, TW.reach, "#4dff88", 1.5, 0.55);
+    if (SR) obsRing(h.x, h.y - 34, SR.radius, "#9effb8", 1.2, 0.5);
   } else {
     const CL = cleaveStats(), SG = sigilStats();
     obsRing(h.x, h.y - 40, CL.reach, "#ff4d6d", 1.5, 0.55);
@@ -2744,7 +3206,7 @@ if (typeof window !== "undefined") {
         upgrades: { ...state.upgrades },
         weaponBuild: wp ? wp.getBuildSummary() : null,
         weaponStats: wp ? wp.getStats() : null,
-        ...(isVespera() ? { waifu: "vespera", selectedWaifu: state.selectedWaifu } : {}),
+        ...(isVespera() ? { waifu: "vespera", selectedWaifu: state.selectedWaifu } : (isDrya() ? { waifu: "drya", selectedWaifu: state.selectedWaifu } : {})),
       };
     },
     hash() { return hashHex(this.snapshot()); },
@@ -2767,7 +3229,7 @@ if (typeof window !== "undefined") {
           camOn: camOn(), fps: st.fps || 0, frameMs: st.lastFrameMs || 0, seed: SEED, fast: fastMode,
           game: window.__booba.snapshot(), hash: window.__booba.hash(),
           camera: { x: cam.x, y: cam.y, lookX: state.lookX, lookY: state.lookY, view: { x: viewX(), y: viewY(), w: VIEW_W, h: VIEW_H } },
-          radii: isVespera() ? { iceNova: (iceNovaStats() || { reach: 0 }).reach, iceRing: (iceRingStats() || { radius: 0 }).radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 } : { cleave: cleaveStats().reach, sigil: sigilStats().radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 },
+          radii: isVespera() ? { iceNova: (iceNovaStats() || { reach: 0 }).reach, iceRing: (iceRingStats() || { radius: 0 }).radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 } : (isDrya() ? { thornWhip: thornWhipStats().reach, sporeRing: (sporeRingStats() || { radius: 0 }).radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 } : { cleave: cleaveStats().reach, sigil: sigilStats().radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 }),
           recentByName: Object.fromEntries(OBS_NAMES.map((n) => [n, OBS.events.filter((e) => e.name === n).length])),
           recentEvents: this.recentEvents(),
           hitboxes: obsHitboxes(),
