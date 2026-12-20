@@ -30,6 +30,10 @@ const params = new URLSearchParams(location.search);
 const SEED = Number(params.get("seed") || 42);
 let fastMode = params.get("fast") === "1";
 const AUTOSTART = params.get("autostart") === "1";
+// Chapter II: ?waifu=vespera starts on Vespera (unlocked from the start); omitted / any other value keeps Crimson (existing runs untouched).
+const WAIFU_PARAM = String(params.get("waifu") || "").toLowerCase() === "vespera" ? 1 : 0;
+let selectedWaifu = WAIFU_PARAM; // persists across reset() so Title selection carries into the run
+function isVespera() { return !!state && state.runWaifu === "vespera"; }
 function bossHpScale() { return fastMode ? 0.35 : 1; }
 // Progression System v1.1: ?fast=1 (or Title Mode toggle) runs pacing time 10x, so the 10-minute 6-ring arc plays in ~60 s.
 function progTimeScale() { return fastMode ? 10 : 1; }
@@ -68,6 +72,12 @@ const E = createEngine({
         gravity: 30, drag: 2.6, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff3a5a"] },
       boltimpact: { count: 10, speed: [140, 340], angle: [0, Math.PI * 2], life: [0.18, 0.38], size: [2.5, 5], sizeCurve: "shrink", alphaCurve: "fadeTail",
         gravity: 40, drag: 2.8, alpha: 1, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#ff6a9a", "#c8102e"] },
+      frostspark: { count: 7, speed: [120, 300], angle: [0, Math.PI * 2], life: [0.16, 0.34], size: [2, 4], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 20, drag: 3.0, alpha: 1, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#9fe8ff", "#3a7bff"] },
+      iceshatter: { count: 12, speed: [90, 280], angle: [0, Math.PI * 2], life: [0.3, 0.62], size: [2.5, 5.5], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 120, drag: 2.2, alpha: 0.95, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#bff4ff", "#4f8dff"] },
+      frostdust: { count: 1, speed: [8, 26], angle: [Math.PI * 0.6, Math.PI * 1.4], life: [0.4, 0.8], size: [1.5, 3], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 30, drag: 1.2, alpha: 0.8, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#a8ecff", "#5a8cff"] },
       bossnova: { count: 38, speed: [120, 440], angle: [0, Math.PI * 2], life: [0.45, 0.95], size: [3.5, 8], sizeCurve: "popExpand", alphaCurve: "fadeTail",
         gravity: 50, drag: 1.7, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff5a3c", "#c8102e"] },
     },
@@ -137,6 +147,15 @@ const ART = {
   cardEvoHalo: "./assets/card-evo-halo-strip.png",
   cardEvoBarrage: "./assets/card-evo-barrage-strip.png",
   waifuCrimson: "./assets/waifu-crimson-select.png",
+  // Chapter II Vespera art pack (adopted, provenance-listed)
+  heroVespera: "./assets/hero-vespera.png",
+  waifuVespera: "./assets/waifu-vespera-select.png",
+  cardIceLance: "./assets/card-ice-lance-strip.png",
+  cardIceRing: "./assets/card-ice-ring-strip.png",
+  cardIceNova: "./assets/card-ice-nova-strip.png",
+  cardEvoCataclysm: "./assets/card-evo-cataclysm-strip.png",
+  cardEvoCrown: "./assets/card-evo-crown-strip.png",
+  cardEvoWinter: "./assets/card-evo-winter-strip.png",
 };
 let IMG = {};
 let audioUnlocked = false;
@@ -259,7 +278,7 @@ const PROG_CONFIG = {
     fallbackCard: { id: "elixir", label: "BLOOD ELIXIR", stat: "heal", amount: 5, meta: { kind: "heal", artKey: "cardElixir" } },
   },
 };
-const WP_CONFIG = {
+const WP_CONFIG_CRIMSON = {
   weapons: [
     {
       id: "cleave", name: "CRIMSON CLEAVE", kind: "melee", tags: ["blade", "crimson"],
@@ -328,11 +347,83 @@ const WP_CONFIG = {
   guaranteedEvolution: true,
   fallbackCard: { id: "elixir", name: "BLOOD ELIXIR", description: "INSTANT HEAL +5 HP" },
 };
+const WP_CONFIG_VESPERA = {
+  weapons: [
+    {
+      id: "ice_lance", name: "GLACIAL LANCE", kind: "projectile", tags: ["lance", "ice"],
+      levels: [
+        // Glacial Lance: Lv 1 is a single crisp, narrow sapphire lance; count / damage / pierce / speed rise every level.
+        { damage: 4, cooldown: 1.00, speed: 470, count: 1, pierce: 1, knockback: 170, length: 34, width: 6 },
+        { damage: 5, cooldown: 0.90, speed: 495, count: 2, pierce: 1, knockback: 180, length: 38, width: 7 },
+        { damage: 6, cooldown: 0.80, speed: 520, count: 3, pierce: 2, knockback: 190, length: 42, width: 8 },
+        { damage: 7, cooldown: 0.70, speed: 545, count: 4, pierce: 2, knockback: 200, length: 46, width: 9 },
+        { damage: 8, cooldown: 0.60, speed: 570, count: 5, pierce: 3, knockback: 210, length: 50, width: 10 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.30, palette: ["#ffffff", "#8fe6ff", "#2f6fe0"], ribbonWidth: 3,  trailLength: 7,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.22, intensity: 0.58, palette: ["#ffffff", "#7fdcff", "#3a7bff"], ribbonWidth: 5,  trailLength: 11, vfxFlags: ["glowLight"], particleBudget: 28, additiveBudget: 14 },
+        5: { scale: 1.44, intensity: 0.80, palette: ["#ffffff", "#b8f2ff", "#4f8dff"], ribbonWidth: 8,  trailLength: 15, vfxFlags: ["glowLight", "shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
+        evolved: { scale: 1.78, intensity: 0.96, palette: ["#ffffff", "#e6fbff", "#6fd8ff", "#2a4fd0"], ribbonWidth: 11, trailLength: 20, vfxFlags: ["evolvedCataclysm"], particleBudget: 56, additiveBudget: 30 },
+      },
+    },
+    {
+      id: "ice_ring", name: "FROSTBITE RING", kind: "orbital", tags: ["orbital", "ice"],
+      levels: [
+        { damage: 2, cooldown: 0.45, reach: 74, area: 1.00, count: 2, speed: 2.70, knockback: 150 },
+        { damage: 3, cooldown: 0.42, reach: 80, area: 1.12, count: 3, speed: 3.05, knockback: 160 },
+        { damage: 4, cooldown: 0.39, reach: 86, area: 1.24, count: 4, speed: 3.40, knockback: 170 },
+        { damage: 5, cooldown: 0.36, reach: 92, area: 1.36, count: 5, speed: 3.75, knockback: 180 },
+        { damage: 6, cooldown: 0.33, reach: 98, area: 1.48, count: 6, speed: 4.10, knockback: 190 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.30, palette: ["#ffffff", "#9fe8ff", "#2f6fe0"], ribbonWidth: 5,  trailLength: 8,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.20, intensity: 0.58, palette: ["#ffffff", "#bfefff", "#3a7bff"], ribbonWidth: 8,  trailLength: 12, vfxFlags: ["glowLight"], particleBudget: 26, additiveBudget: 14 },
+        5: { scale: 1.40, intensity: 0.80, palette: ["#ffffff", "#d8f6ff", "#5a8cff"], ribbonWidth: 10, trailLength: 15, vfxFlags: ["hitSparks"], particleBudget: 38, additiveBudget: 20 },
+        evolved: { scale: 1.72, intensity: 0.96, palette: ["#ffffff", "#eafcff", "#8fe6ff", "#5a4fe0"], ribbonWidth: 13, trailLength: 20, vfxFlags: ["evolvedCrown"], particleBudget: 54, additiveBudget: 28 },
+      },
+    },
+    {
+      id: "ice_nova", name: "SHATTER NOVA", kind: "nova", tags: ["nova", "ice"],
+      levels: [
+        // Shatter Nova: starts tight and compact at Lv 1 (reach 88), grows smoothly to Lv 5 (reach 210) and Evolved Eternal Winter (reach 255).
+        { damage: 3, cooldown: 2.40, reach: 88,  area: 1.00, count: 1, knockback: 220 },
+        { damage: 4, cooldown: 2.20, reach: 118, area: 1.12, count: 1, knockback: 230 },
+        { damage: 5, cooldown: 2.00, reach: 148, area: 1.24, count: 1, knockback: 240 },
+        { damage: 6, cooldown: 1.80, reach: 180, area: 1.36, count: 1, knockback: 250 },
+        { damage: 7, cooldown: 1.60, reach: 210, area: 1.48, count: 1, knockback: 260 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.28, palette: ["#ffffff", "#9fe8ff", "#2f6fe0"], ribbonWidth: 2,  trailLength: 6,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.30, intensity: 0.56, palette: ["#ffffff", "#bfefff", "#3a7bff"], ribbonWidth: 5,  trailLength: 10, vfxFlags: ["glowLight"], particleBudget: 28, additiveBudget: 14 },
+        5: { scale: 1.56, intensity: 0.80, palette: ["#ffffff", "#d8f6ff", "#5a8cff"], ribbonWidth: 8,  trailLength: 14, vfxFlags: ["shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
+        evolved: { scale: 1.80, intensity: 0.96, palette: ["#ffffff", "#eafcff", "#8fe6ff", "#3a3fc0"], ribbonWidth: 11, trailLength: 18, vfxFlags: ["evolvedWinter"], particleBudget: 56, additiveBudget: 30 },
+      },
+    },
+  ],
+  passives: [
+    { id: "heart",  name: "ABSOLUTE ZERO",     maxLevel: 4, modifiers: { might: 0.08, maxHp: 2 } },
+    { id: "haste",  name: "WINTER'S VEIL",     maxLevel: 4, modifiers: { haste: 0.07, moveSpeed: 0.08 } },
+    { id: "magnet", name: "MIRROR RESONANCE",  maxLevel: 3, modifiers: { area: 0.08, pickupRange: 0.15 } },
+  ],
+  recipes: [
+    { id: "boreal_cataclysm", name: "BOREAL CATACLYSM", baseWeapon: "ice_lance", requiresWeaponLevel: 5, catalystPassive: "heart",  requiresPassiveLevel: 1, evolvedStats: { damage: 14, cooldown: 0.50, speed: 640, count: 2, pierce: 6, knockback: 300, length: 72, width: 16 } },
+    { id: "empress_crown",    name: "EMPRESS'S CROWN",  baseWeapon: "ice_ring",  requiresWeaponLevel: 5, catalystPassive: "haste",  requiresPassiveLevel: 1, evolvedStats: { damage: 11, cooldown: 0.25, reach: 114, area: 1.80, count: 7, speed: 5.00, knockback: 230 } },
+    { id: "eternal_winter",   name: "ETERNAL WINTER",   baseWeapon: "ice_nova",  requiresWeaponLevel: 5, catalystPassive: "magnet", requiresPassiveLevel: 1, evolvedStats: { damage: 12, cooldown: 1.30, reach: 255, area: 1.85, count: 2, knockback: 320 } },
+  ],
+  startingWeapons: ["ice_lance"],
+  startingPassives: [],
+  maxWeapons: 4,
+  maxPassives: 4,
+  guaranteedEvolution: true,
+  fallbackCard: { id: "elixir", name: "FROST ELIXIR", description: "INSTANT HEAL +5 HP" },
+};
+const WP_CONFIG = WP_CONFIG_CRIMSON; // legacy alias (Crimson kit)
 let prog = null;
 let wp = null;
 function onWeaponEvolved(info) {
   const h = state && state.hero;
   if (info && info.baseWeapon === "sigil") rebuildSigils();
+  if (info && info.baseWeapon === "ice_ring") rebuildIceRing();
   if (h) {
     fx.burst("goldburst", h.x, h.y - 40, { blend: "lighter" });
     fx.shockwave(h.x, h.y - 40, { startRadius: 16, endRadius: 240, lifeSec: 0.65, lineWidth: 6, colorOverLife: ["#ffffff", "#ffd166", "#ff2a6d"], blend: "lighter" });
@@ -345,7 +436,9 @@ function onWeaponEvolved(info) {
 }
 function makeProgression() {
   prog = createProgression({ ...PROG_CONFIG, pacing: { timeScale: progTimeScale() } });
-  wp = createWeaponProgression({ ...WP_CONFIG, rng: E.rng, onEvolve: onWeaponEvolved });
+  // Weapon Progression v1: the selected Waifu's kit is bridged into Progression v1.1 via prog.use(wp.progressionPlugin()).
+  const kit = state && state.runWaifu === "vespera" ? WP_CONFIG_VESPERA : WP_CONFIG_CRIMSON;
+  wp = createWeaponProgression({ ...kit, rng: E.rng, onEvolve: onWeaponEvolved });
   prog.use(wp.progressionPlugin());
 }
 function progStats() { return prog ? prog.stats() : {}; }
@@ -359,6 +452,18 @@ function syncHeroFromProg() {
   const wb = wp ? wp.getBuildSummary() : { weapons: [], passives: [] };
   const wlv = (id) => { const w = wb.weapons.find((x) => x.id === id); return w ? w.level : 0; };
   const plv = (id) => { const p = wb.passives.find((x) => x.id === id); return p ? p.level : 0; };
+  if (state.runWaifu === "vespera") {
+    state.upgrades = {
+      ice_lance: wlv("ice_lance") || 1,
+      ice_ring: wlv("ice_ring"),
+      ice_nova: wlv("ice_nova"),
+      haste: plv("haste"),
+      heart: plv("heart"),
+      magnet: plv("magnet"),
+      elixir: wp ? (wp.getStats().fallbackPicks || 0) : 0,
+    };
+    return;
+  }
   state.upgrades = {
     cleave: wlv("cleave") || 1,
     sigil: wlv("sigil") || 1,
@@ -419,7 +524,9 @@ const UPGRADES = [
 const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 
 const CARD_W = 248, CARD_H = 318, CARD_GAP = 26, CARD_Y = 118;
-const CARD_ART = { cleave: "cardCleave", sigil: "cardSigil", bolt: "cardBolt", haste: "cardHaste", heart: "cardHeart", magnet: "cardMagnet", elixir: "cardElixir", sanguine_nova: "cardEvoNova", covenant_halo: "cardEvoHalo", crimson_barrage: "cardEvoBarrage" };
+const CARD_ART = { cleave: "cardCleave", sigil: "cardSigil", bolt: "cardBolt", haste: "cardHaste", heart: "cardHeart", magnet: "cardMagnet", elixir: "cardElixir", sanguine_nova: "cardEvoNova", covenant_halo: "cardEvoHalo", crimson_barrage: "cardEvoBarrage",
+  ice_lance: "cardIceLance", ice_ring: "cardIceRing", ice_nova: "cardIceNova",
+  boreal_cataclysm: "cardEvoCataclysm", empress_crown: "cardEvoCrown", eternal_winter: "cardEvoWinter" };
 const CARD_ART_W = 232, CARD_ART_H = 174;
 // Animated card strips: 12 unique frames of 288x216. Ping-pong 0..11,10..1 (22 steps) at 12 FPS.
 // Visual only: a render-only counter advanced once per drawn frame (never read by the simulation), so determinism is unchanged.
@@ -499,6 +606,256 @@ function boltStats() {
     fx: fxCfg,
   };
 }
+// ======================= Chapter II: Vespera — The Frozen Empress (Weapon Progression v1 ice kit) =======================
+// Glacial Lance (projectile) -> Boreal Cataclysm, Frostbite Ring (orbital) -> Empress's Crown, Shatter Nova (nova) -> Eternal Winter.
+// All visuals come from wp.toEffectsConfig(<weapon>) and are drawn with Sprite System v2.6 draw helpers + Effects System v2.
+function iceLanceStats() {
+  const st = wp.getWeaponStats("ice_lance");
+  const fxCfg = wp.toEffectsConfig("ice_lance");
+  const evolved = !!fxCfg.evolved;
+  return {
+    every: st.cooldown,
+    count: evolved ? 2 : Math.max(1, Math.round(st.count)),
+    dmg: Math.max(1, Math.round(st.damage)),
+    speed: st.speed || 470,
+    pierce: Math.max(1, Math.round(st.pierce || 1)),
+    life: 1.6,
+    knock: st.knockback || 170,
+    len: (st.length || 34) * (evolved ? 1.0 : Math.min(1.25, 0.85 + fxCfg.sizeScale * 0.15)),
+    wid: st.width || 6,
+    evolved,
+    fx: fxCfg,
+  };
+}
+function iceRingStats() {
+  if (!wp || !wp.hasWeapon("ice_ring")) return null;
+  const st = wp.getWeaponStats("ice_ring");
+  const fxCfg = wp.toEffectsConfig("ice_ring");
+  return {
+    count: Math.max(1, Math.round(st.count)),
+    radius: st.reach || 74,
+    spin: st.speed || 2.7,
+    dmg: Math.max(1, Math.round(st.damage)),
+    r: Math.round(16 * Math.min(1.4, fxCfg.sizeScale)),
+    cooldown: st.cooldown,
+    knock: st.knockback || 150,
+    evolved: !!fxCfg.evolved,
+    fx: fxCfg,
+  };
+}
+function iceNovaStats() {
+  if (!wp || !wp.hasWeapon("ice_nova")) return null;
+  const st = wp.getWeaponStats("ice_nova");
+  const fxCfg = wp.toEffectsConfig("ice_nova");
+  return {
+    every: st.cooldown,
+    reach: st.reach || 88,
+    dmg: Math.max(1, Math.round(st.damage)),
+    knock: st.knockback || 220,
+    evolved: !!fxCfg.evolved,
+    fx: fxCfg,
+  };
+}
+function rebuildIceRing() {
+  for (const sg of state.sigils) { E.hits.remove(sg); lighting.remove(sg); if (sg._tid) fx.clearTrail(sg._tid); }
+  state.sigils = [];
+  const S = iceRingStats();
+  if (!S) return;
+  const h = state.hero;
+  const lightCol = S.fx.colorOverLife[1] || "#8fe6ff";
+  for (let i = 0; i < S.count; i++) {
+    const a = (i / S.count) * Math.PI * 2;
+    const sg = { kind: "iceshard", _tid: "iceshard-" + i, x: h.x + Math.cos(a) * S.radius, y: h.y - 34 + Math.sin(a) * S.radius * 0.8, spin: 0,
+      behaviors: [orbit({ radius: S.radius, angularSpeed: S.spin, angle: a })] };
+    boxSprite(sg, S.r * 2, S.r * 2, false);
+    E.hits.add(sg, { group: "sigil" });
+    lighting.add(sg, { color: lightCol, radius: Math.round(80 + S.fx.intensity * 55), intensity: 0.6 + S.fx.intensity * 0.4, bloom: 0.32 });
+    state.sigils.push(sg);
+  }
+}
+function spawnIceLance(h, ang, L, heavy) {
+  const b = { kind: "lance", ice: true, heavy: !!heavy, _tid: "lance-" + (state.boltTrailSeq++), x: h.x + Math.cos(ang) * 24, y: h.y - 40 + Math.sin(ang) * 24,
+    vx: Math.cos(ang) * L.speed, vy: Math.sin(ang) * L.speed, angle: ang, dmg: L.dmg, knock: L.knock, pierceLeft: L.pierce, hit: new Set(), fx: L.fx,
+    len: L.len, wid: L.wid, dead: false, behaviors: [despawnAfter({ ttl: L.life })] };
+  const k = heavy ? 1.45 : 1;
+  boxSprite(b, Math.round(L.len * 0.8 * k), Math.round(L.wid * 2.2 * k), false);
+  E.hits.add(b, { group: "bolt" });
+  lighting.add(b, { color: L.fx.colorOverLife[1] || "#8fe6ff", radius: Math.round((heavy ? 95 : 60) + L.fx.intensity * 35), intensity: 0.7 + L.fx.intensity * 0.35, bloom: 0.32 });
+  state.bolts.push(b);
+}
+function iceLanceDetonate(b, pal) {
+  // Boreal Cataclysm: heavy cryo-lances detonate into crystalline shockwaves on hit
+  fx.shockwave(b.x, b.y, { startRadius: 8, endRadius: 96, lifeSec: 0.36, lineWidth: 5, colorOverLife: pal, blend: "lighter" });
+  fx.burst("iceshatter", b.x, b.y, { count: 16, blend: "lighter", colorOverLife: pal });
+  juiceLight(b.x, b.y, { color: pal[1] || "#bff4ff", radius: 210, intensity: 1.5, life: 0.3 });
+  for (const o of grid.queryCircle(b.x, b.y, 96)) {
+    if (o.dead || b.hit.has(o)) continue;
+    if (dist(o.x, o.y - o.h * 0.45, b.x, b.y) > 96 + o.r) continue;
+    b.hit.add(o);
+    damageEnemy(o, Math.max(1, Math.round(b.dmg * 0.6)), b.x, b.y, { knock: b.knock, particles: "frostspark", sound: "hit" });
+  }
+}
+function castIceNova(h, N, reach, dmg, delayIdx) {
+  const pal = N.fx.colorOverLife;
+  const lw = Math.max(2, N.fx.ribbonWidth);
+  fx.shockwave(h.x, h.y - 30, { startRadius: Math.max(10, reach * (delayIdx ? 0.42 : 0.22)), endRadius: reach, lifeSec: 0.42, lineWidth: lw, colorOverLife: pal, blend: "lighter" });
+  const shards = Math.min(22, Math.round(6 + N.fx.intensity * 14));
+  fx.burst("iceshatter", h.x, h.y - 30, { count: shards, blend: "lighter", colorOverLife: pal });
+  juiceLight(h.x, h.y - 30, { color: pal[1] || "#9fe8ff", radius: reach * 1.3, intensity: 0.8 + N.fx.intensity * 0.6, bloom: 0.32, life: 0.3 });
+  for (const e of grid.queryCircle(h.x, h.y - 30, reach + 48)) {
+    if (e.dead) continue;
+    if (dist(e.x, e.y - e.h * 0.45, h.x, h.y - 30) > reach + e.r) continue;
+    damageEnemy(e, dmg, h.x, h.y - 30, { knock: N.knock, particles: "frostspark", sound: "hit" });
+  }
+}
+function stepVesperaWeapons(dt) {
+  const h = state.hero;
+  // Frostbite Ring orbitals
+  for (const sg of state.sigils) {
+    sg.behaviors[0].center = { x: h.x, y: h.y - 34 };
+    sg.spin += dt * 3;
+  }
+  stepBehaviors(state.sigils, dt, null);
+  const IR = iceRingStats();
+  if (IR) {
+    for (const sg of state.sigils) {
+      sg.y = h.y - 34 + (sg.y - (h.y - 34)) * 0.8;
+      if (sg._tid) fx.trailPoint(sg._tid, sg.x, sg.y, { width: IR.fx.ribbonWidth, endWidth: 1, lifeSec: 0.22, colorOverLife: IR.fx.colorOverLife, blend: IR.fx.blend, maxPoints: IR.fx.trailLength });
+    }
+  }
+
+  // Glacial Lance (starter) / Boreal Cataclysm (evolved twin heavy cryo-lances)
+  const L = iceLanceStats();
+  state.boltT -= dt;
+  if (state.boltT <= 0) {
+    const tgts = nearestEnemies(h.x, h.y - 40, 560, L.count);
+    if (tgts.length > 0) {
+      state.boltT += L.every;
+      for (let i = 0; i < L.count; i++) {
+        const tgt = tgts[i % tgts.length];
+        const baseAim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x);
+        const spread = L.evolved ? (i === 0 ? -0.07 : 0.07) : (L.count > 1 ? (i - (L.count - 1) / 2) * 0.14 : 0);
+        spawnIceLance(h, baseAim + spread, L, L.evolved);
+      }
+      fx.burst("frostspark", h.x, h.y - 40, { count: 4, blend: "lighter" });
+      if (E.audio) E.audio.play("bolt", { vol: 0.6 });
+    } else {
+      state.boltT = 0.15;
+    }
+  }
+  stepBehaviors(state.bolts, dt, null);
+  for (const b of state.bolts) {
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    const bf = b.fx;
+    if (!b.dead && b._tid) fx.trailPoint(b._tid, b.x - Math.cos(b.angle) * b.len * 0.4, b.y - Math.sin(b.angle) * b.len * 0.4, { width: (bf ? bf.ribbonWidth : 4) * (b.heavy ? 1.4 : 1), endWidth: 1, lifeSec: 0.2, colorOverLife: bf ? bf.colorOverLife : ["#ffffff", "#8fe6ff", "#2f6fe0"], blend: bf ? bf.blend : "lighter", maxPoints: bf ? bf.trailLength : 10 });
+  }
+
+  // Shatter Nova / Eternal Winter (chained concentric double glacial shockwaves)
+  const N = iceNovaStats();
+  if (N) {
+    state.novaT -= dt;
+    if (state.novaT <= 0) {
+      state.novaT += N.every;
+      castIceNova(h, N, N.reach, N.dmg, 0);
+      if (N.evolved) state.novaChainT = 0.22;
+      if (E.audio) E.audio.play("sigil", { vol: 0.6 });
+    }
+  }
+  if (state.novaChainT > 0) {
+    state.novaChainT -= dt;
+    if (state.novaChainT <= 0 && N) castIceNova(h, N, N.reach * 0.78, Math.max(1, Math.round(N.dmg * 0.7)), 1);
+  }
+
+  // hit-check overlaps
+  const lanceHits = [], shardHits = [], contactHits = [];
+  E.hits.update(dt);
+  for (const b of state.bolts) {
+    if (b.dead) continue;
+    for (const e of grid.queryCircle(b.x, b.y, 56)) {
+      if (e.dead) continue;
+      if (E.hits.overlaps(b, e)) { lanceHits.push([b, e]); break; }
+    }
+  }
+  if (IR) for (const sg of state.sigils) for (const e of grid.queryCircle(sg.x, sg.y, IR.r + 48)) {
+    if (e.dead || e.sigilCd.has(sg)) continue;
+    if (E.hits.overlaps(sg, e)) shardHits.push([sg, e]);
+  }
+  for (const e of state.enemies) if (!e.dead && E.hits.overlaps(h, e)) contactHits.push(e);
+
+  for (const [b, e] of lanceHits) {
+    if (b.dead || e.dead || b.hit.has(e)) continue;
+    b.hit.add(e);
+    const bf = b.fx;
+    const pal = bf ? bf.colorOverLife : ["#ffffff", "#8fe6ff", "#2f6fe0"];
+    damageEnemy(e, b.dmg, b.x - b.vx * 0.05, b.y - b.vy * 0.05, { knock: b.knock, particles: "frostspark", sound: "hit" });
+    fx.burst("frostspark", b.x, b.y, { angle: b.angle + Math.PI, spread: 1.1, colorOverLife: pal, blend: "lighter" });
+    if (b.heavy) {
+      iceLanceDetonate(b, pal);
+    } else if (bf && (bf.vfxFlags.includes("shockwaveOnHit") || bf.intensity >= 0.75)) {
+      fx.shockwave(b.x, b.y, { startRadius: 5, endRadius: 44, lifeSec: 0.26, lineWidth: 3, colorOverLife: pal, blend: "lighter" });
+    }
+    juiceLight(b.x, b.y, { color: pal[1] || "#8fe6ff", radius: b.heavy ? 170 : 120, intensity: 1.2, life: 0.24 });
+    b.pierceLeft = (b.pierceLeft || 1) - 1;
+    if (b.pierceLeft <= 0) {
+      b.dead = true;
+      lighting.remove(b);
+      if (b._tid) fx.clearTrail(b._tid);
+    }
+  }
+  if (IR) for (const [sg, e] of shardHits) {
+    if (e.dead || e.sigilCd.has(sg)) continue;
+    e.sigilCd.set(sg, IR.cooldown);
+    damageEnemy(e, IR.dmg, sg.x, sg.y, { knock: IR.knock, particles: "frostspark", sound: "sigil" });
+    juiceLight(sg.x, sg.y, { color: IR.fx.colorOverLife[1] || "#8fe6ff", radius: IR.evolved ? 150 : 110, intensity: 1.1, life: 0.22 });
+    if (IR.evolved) fx.burst("frostspark", sg.x, sg.y, { count: 4, blend: "lighter", colorOverLife: IR.fx.colorOverLife });
+  }
+  for (const e of contactHits) hurtHero(e);
+
+  for (let i = state.bolts.length - 1; i >= 0; i--) if (state.bolts[i].dead) { E.hits.remove(state.bolts[i]); lighting.remove(state.bolts[i]); if (state.bolts[i]._tid) fx.clearTrail(state.bolts[i]._tid); state.bolts.splice(i, 1); }
+}
+
+function drawIceShards(behind) {
+  const h = state.hero;
+  const IR = iceRingStats();
+  if (!IR) return;
+  const pal = IR.fx.colorOverLife;
+  const sc = Math.min(1.45, IR.fx.sizeScale) * (IR.evolved ? 1.15 : 1);
+  for (const sg of state.sigils) {
+    const isBehind = sg.y < h.y - 34;
+    if (isBehind !== behind) continue;
+    withTransform(ctx, sg.x, sg.y, sg.spin * 0.6, 1, 1, () => {
+      // crystal ice mirror / frost shard: outer glow diamond, sapphire body, frost-silver core
+      withTransform(ctx, 0, 0, Math.PI / 4, 1, 1, () => {
+        drawRect(ctx, -13 * sc, -13 * sc, 26 * sc, 26 * sc, pal[2] || "#2f6fe0", 0.35 + IR.fx.intensity * 0.2);
+        drawRect(ctx, -10 * sc, -10 * sc, 20 * sc, 20 * sc, pal[1] || "#9fe8ff", 0.9);
+        drawRect(ctx, -5.5 * sc, -5.5 * sc, 11 * sc, 11 * sc, "#ffffff", 0.92);
+      });
+      drawStrokeRect(ctx, -10 * sc, -10 * sc, 20 * sc, 20 * sc, { color: IR.evolved ? "#eafcff" : "#d8f6ff", width: IR.evolved ? 2 : 1.2, alpha: 0.85 });
+    });
+  }
+}
+function drawIceLances() {
+  for (const b of state.bolts) {
+    if (!b.ice) continue;
+    const pal = (b.fx && b.fx.colorOverLife) || ["#ffffff", "#8fe6ff", "#2f6fe0"];
+    const k = b.heavy ? 1.45 : 1;
+    const len = b.len * k, wid = b.wid * k;
+    withTransform(ctx, b.x, b.y, b.angle, 1, 1, () => {
+      // outer sapphire glow, cyan body, white frost core, pointed tip
+      drawRect(ctx, -len * 0.5, -wid * 0.95, len * 0.86, wid * 1.9, pal[2] || "#2f6fe0", 0.45);
+      drawRect(ctx, -len * 0.5, -wid * 0.5, len * 0.86, wid, pal[1] || "#8fe6ff", 0.95);
+      drawRect(ctx, -len * 0.45, -wid * 0.18, len * 0.8, Math.max(1.5, wid * 0.36), "#ffffff", 0.95);
+      withTransform(ctx, len * 0.36, 0, Math.PI / 4, 1, 1, () => {
+        drawRect(ctx, -wid * 0.72, -wid * 0.72, wid * 1.44, wid * 1.44, pal[1] || "#8fe6ff", 0.95);
+        drawRect(ctx, -wid * 0.34, -wid * 0.34, wid * 0.68, wid * 0.68, "#ffffff", 0.95);
+      });
+      withTransform(ctx, -len * 0.5, 0, Math.PI / 4, 1, 1, () => {
+        drawRect(ctx, -wid * 0.55, -wid * 0.55, wid * 1.1, wid * 1.1, pal[2] || "#2f6fe0", 0.85);
+      });
+    });
+  }
+}
+
 function heroSpeed() { return HERO_SPEED_BASE * (1 + (state.upgrades.haste || 0) * 0.08); }
 function magnetRadius() { return 110 * (1 + (state.upgrades.magnet || 0) * 0.15); }
 
@@ -622,7 +979,7 @@ const PAUSE_BTNS = {
   title:   { x: 320, y: 318, w: 320, h: 42 },
 };
 const PAUSE_ORDER = ["pause-resume", "pause-fs", "pause-restart", "pause-title"];
-const TITLE_ORDER = ["enter-nave", "mode-toggle", "title-fs"];
+const TITLE_ORDER = ["enter-nave", "mode-toggle", "title-fs", "waifu-0", "waifu-1"];
 
 let toggleFsHook = () => {};
 const ui = createUI3({
@@ -663,9 +1020,15 @@ function handleUiAction(btnId) {
       state.titleTeaser = fastMode ? "Fast Mode (10x): full 6-ring Scarlet Nave run in ~60 seconds." : "Normal Mode: full 10-minute gothic survival run.";
     } else if (btnId === "title-fs") { toggleFsHook(); }
     else if (btnId === "waifu-0") {
+      selectedWaifu = 0;
       state.selectedWaifu = 0;
       state.titleTeaser = "";
-    } else if (btnId === "waifu-1" || btnId === "waifu-2") {
+    } else if (btnId === "waifu-1") {
+      // Chapter II Vespera is unlocked from the start
+      selectedWaifu = 1;
+      state.selectedWaifu = 1;
+      state.titleTeaser = "";
+    } else if (btnId === "waifu-2") {
       state.titleTeaser = "More Waifus, realms, and animated cards coming soon.";
     }
   } else if (state.mode === "pause") {
@@ -766,13 +1129,20 @@ function setupCombat() {
   state.cards = [];
   state.cleaveT = 0.6;
   state.boltT = 0.4;
+  state.novaT = 1.2;
+  state.novaChainT = 0;
+  if (state.runWaifu === "vespera") {
+    // cool sapphire / cyan hero lighting for Vespera
+    lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
+    rebuildIceRing();
+  }
   state.cleaveAim = 0;
   state.damageDealt = 0;
   state.spawned = 0;
   state.gemsCollected = 0;
   state.vacuumT = 0;
   state.heroHitFlash = 0;
-  rebuildSigils();
+  if (state.runWaifu !== "vespera") rebuildSigils();
   E.hitstop = { remaining: 0, total: 0, hits: 0 };
   toasts.push("RING 0 · OPENING · SURVIVE THE HORDE");
 }
@@ -809,6 +1179,7 @@ function applyUpgrade(u) {
   }
   syncHeroFromProg();
   if (u.targetId === "sigil" || u.targetId === "covenant_halo") rebuildSigils();
+  if (u.targetId === "ice_ring" || u.targetId === "empress_crown") rebuildIceRing();
   if (!u.isEvolution) {
     toasts.push(u.name + (u.kind === "fallback" ? " USED" : " LV " + u.nextLevel));
   }
@@ -1256,159 +1627,165 @@ function stepCombat(dt) {
     }
   }
 
-  // sigils orbit hero
-  for (const sg of state.sigils) {
-    sg.behaviors[0].center = { x: h.x, y: h.y - 34 };
-    sg.spin += dt * 3;
-  }
-  stepBehaviors(state.sigils, dt, null);
-  const SGF = sigilStats().fx;
-  for (const sg of state.sigils) {
-    sg.y = h.y - 34 + (sg.y - (h.y - 34)) * 0.8;
-    if (sg._tid) fx.trailPoint(sg._tid, sg.x, sg.y, { width: SGF.ribbonWidth, endWidth: 1, lifeSec: 0.22, colorOverLife: SGF.colorOverLife, blend: SGF.blend, maxPoints: SGF.trailLength });
-  }
-
-  // Weapon 1: Crimson Cleave
-  const CL = cleaveStats();
-  state.cleaveT -= dt;
-  if (state.cleaveT <= 0) {
-    state.cleaveT += CL.every;
-    const tgts = nearestEnemies(h.x, h.y - 40, 420, 1);
-    const tgt = tgts[0] || null;
-    let aim;
-    if (tgt) { aim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x); h.facing = tgt.x < h.x ? -1 : 1; }
-    else aim = h.facing < 0 ? Math.PI : 0;
-    state.cleaveAim = aim;
-    const cf = CL.fx;
-    const swingCount = cf.vfxFlags.includes("doubleArc") || cf.vfxFlags.includes("evolvedNova") ? 2 : 1;
-    for (let si = 0; si < swingCount; si++) {
-      const sAim = si === 0 ? aim : aim + Math.PI;
-      const hx = h.x + Math.cos(sAim) * 50, hy = h.y - 40 + Math.sin(sAim) * 50;
-      const slash = { kind: "slash", x: hx, y: hy, aim: sAim, t: 0, life: CL.life, reach: CL.reach, half: CL.half, dmg: CL.dmg, knock: CL.knock, fx: cf, hit: new Set(), flip: Math.cos(sAim) < 0, behaviors: [despawnAfter({ ttl: CL.life })] };
-      boxSprite(slash, CL.reach * 1.6, CL.reach * 1.6, false);
-      state.slashes.push(slash);
-      E.hits.add(slash, { group: "slash" });
-      fx.slash(h.x, h.y - 40, { angle: sAim, sweep: CL.half * 2, radius: CL.reach * 0.96, thickness: Math.round(3 + cf.ribbonWidth * 1.9), lifeSec: CL.life, colorOverLife: cf.colorOverLife, blend: cf.blend });
-      fx.burst("slashspark", hx, hy, { count: Math.min(18, Math.round(6 + cf.intensity * 10)), angle: sAim, spread: CL.half * 1.2, colorOverLife: cf.colorOverLife, blend: cf.blend });
+  if (isVespera()) {
+    stepVesperaWeapons(dt);
+  } else {
+    // sigils orbit hero
+    for (const sg of state.sigils) {
+      sg.behaviors[0].center = { x: h.x, y: h.y - 34 };
+      sg.spin += dt * 3;
     }
-    if (cf.vfxFlags.includes("evolvedNova")) {
-      fx.shockwave(h.x, h.y - 40, { startRadius: CL.reach * 0.32, endRadius: CL.reach * 1.15, lifeSec: 0.32, lineWidth: 5, colorOverLife: cf.colorOverLife, blend: "lighter" });
+    stepBehaviors(state.sigils, dt, null);
+    const SGF = sigilStats().fx;
+    for (const sg of state.sigils) {
+      sg.y = h.y - 34 + (sg.y - (h.y - 34)) * 0.8;
+      if (sg._tid) fx.trailPoint(sg._tid, sg.x, sg.y, { width: SGF.ribbonWidth, endWidth: 1, lifeSec: 0.22, colorOverLife: SGF.colorOverLife, blend: SGF.blend, maxPoints: SGF.trailLength });
     }
-    const hx0 = h.x + Math.cos(aim) * 50, hy0 = h.y - 40 + Math.sin(aim) * 50;
-    juiceLight(hx0, hy0, { color: cf.colorOverLife[1] || "#ffb347", radius: CL.reach * (1.55 + cf.intensity * 0.35), intensity: 0.95 + cf.intensity * 0.55, bloom: 0.35, life: 0.26 });
-    if (E.audio) E.audio.play("slash", { vol: 0.7 });
-  }
-  stepBehaviors(state.slashes, dt, null);
-  for (const sl of state.slashes) {
-    sl.t += dt;
-    const prog = clamp(sl.t / sl.life, 0, 1);
-    sl.sweep = sl.aim + (prog - 0.5) * 0.9 * (sl.flip ? -1 : 1);
-  }
 
-  // Weapon 3: Scarlet Bolt (unlocked via level-up card)
-  const BS = boltStats();
-  if (BS) {
-    state.boltT -= dt;
-    if (state.boltT <= 0) {
-      const tgts = nearestEnemies(h.x, h.y - 40, 560, BS.count);
-      if (tgts.length > 0) {
-        state.boltT += BS.every;
-        for (let i = 0; i < BS.count; i++) {
-          const tgt = tgts[i % tgts.length];
-          const baseAim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x);
-          const spread = BS.count > 1 ? (i - (BS.count - 1) / 2) * 0.14 : 0;
-          const ang = baseAim + spread;
-          const b = { kind: "bolt", _tid: "bolt-" + (state.boltTrailSeq++), x: h.x + Math.cos(ang) * 24, y: h.y - 40 + Math.sin(ang) * 24, vx: Math.cos(ang) * BS.speed, vy: Math.sin(ang) * BS.speed, angle: ang, dmg: BS.dmg, knock: BS.knock, pierceLeft: BS.pierce, hit: new Set(), fx: BS.fx, dead: false, behaviors: [despawnAfter({ ttl: BS.life })] };
-          boxSprite(b, Math.round(24 * Math.min(1.4, BS.fx.sizeScale)), Math.round(16 * Math.min(1.4, BS.fx.sizeScale)), false);
-          E.hits.add(b, { group: "bolt" });
-          lighting.add(b, { color: BS.fx.colorOverLife[1] || "#ff3a5a", radius: Math.round(65 + BS.fx.intensity * 35), intensity: 0.75 + BS.fx.intensity * 0.35, bloom: 0.3 });
-          state.bolts.push(b);
+    // Weapon 1: Crimson Cleave
+    const CL = cleaveStats();
+    state.cleaveT -= dt;
+    if (state.cleaveT <= 0) {
+      state.cleaveT += CL.every;
+      const tgts = nearestEnemies(h.x, h.y - 40, 420, 1);
+      const tgt = tgts[0] || null;
+      let aim;
+      if (tgt) { aim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x); h.facing = tgt.x < h.x ? -1 : 1; }
+      else aim = h.facing < 0 ? Math.PI : 0;
+      state.cleaveAim = aim;
+      const cf = CL.fx;
+      const swingCount = cf.vfxFlags.includes("doubleArc") || cf.vfxFlags.includes("evolvedNova") ? 2 : 1;
+      for (let si = 0; si < swingCount; si++) {
+        const sAim = si === 0 ? aim : aim + Math.PI;
+        const hx = h.x + Math.cos(sAim) * 50, hy = h.y - 40 + Math.sin(sAim) * 50;
+        const slash = { kind: "slash", x: hx, y: hy, aim: sAim, t: 0, life: CL.life, reach: CL.reach, half: CL.half, dmg: CL.dmg, knock: CL.knock, fx: cf, hit: new Set(), flip: Math.cos(sAim) < 0, behaviors: [despawnAfter({ ttl: CL.life })] };
+        boxSprite(slash, CL.reach * 1.6, CL.reach * 1.6, false);
+        state.slashes.push(slash);
+        E.hits.add(slash, { group: "slash" });
+        fx.slash(h.x, h.y - 40, { angle: sAim, sweep: CL.half * 2, radius: CL.reach * 0.96, thickness: Math.round(3 + cf.ribbonWidth * 1.9), lifeSec: CL.life, colorOverLife: cf.colorOverLife, blend: cf.blend });
+        fx.burst("slashspark", hx, hy, { count: Math.min(18, Math.round(6 + cf.intensity * 10)), angle: sAim, spread: CL.half * 1.2, colorOverLife: cf.colorOverLife, blend: cf.blend });
+      }
+      if (cf.vfxFlags.includes("evolvedNova")) {
+        fx.shockwave(h.x, h.y - 40, { startRadius: CL.reach * 0.32, endRadius: CL.reach * 1.15, lifeSec: 0.32, lineWidth: 5, colorOverLife: cf.colorOverLife, blend: "lighter" });
+      }
+      const hx0 = h.x + Math.cos(aim) * 50, hy0 = h.y - 40 + Math.sin(aim) * 50;
+      juiceLight(hx0, hy0, { color: cf.colorOverLife[1] || "#ffb347", radius: CL.reach * (1.55 + cf.intensity * 0.35), intensity: 0.95 + cf.intensity * 0.55, bloom: 0.35, life: 0.26 });
+      if (E.audio) E.audio.play("slash", { vol: 0.7 });
+    }
+    stepBehaviors(state.slashes, dt, null);
+    for (const sl of state.slashes) {
+      sl.t += dt;
+      const prog = clamp(sl.t / sl.life, 0, 1);
+      sl.sweep = sl.aim + (prog - 0.5) * 0.9 * (sl.flip ? -1 : 1);
+    }
+
+    // Weapon 3: Scarlet Bolt (unlocked via level-up card)
+    const BS = boltStats();
+    if (BS) {
+      state.boltT -= dt;
+      if (state.boltT <= 0) {
+        const tgts = nearestEnemies(h.x, h.y - 40, 560, BS.count);
+        if (tgts.length > 0) {
+          state.boltT += BS.every;
+          for (let i = 0; i < BS.count; i++) {
+            const tgt = tgts[i % tgts.length];
+            const baseAim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x);
+            const spread = BS.count > 1 ? (i - (BS.count - 1) / 2) * 0.14 : 0;
+            const ang = baseAim + spread;
+            const b = { kind: "bolt", _tid: "bolt-" + (state.boltTrailSeq++), x: h.x + Math.cos(ang) * 24, y: h.y - 40 + Math.sin(ang) * 24, vx: Math.cos(ang) * BS.speed, vy: Math.sin(ang) * BS.speed, angle: ang, dmg: BS.dmg, knock: BS.knock, pierceLeft: BS.pierce, hit: new Set(), fx: BS.fx, dead: false, behaviors: [despawnAfter({ ttl: BS.life })] };
+            boxSprite(b, Math.round(24 * Math.min(1.4, BS.fx.sizeScale)), Math.round(16 * Math.min(1.4, BS.fx.sizeScale)), false);
+            E.hits.add(b, { group: "bolt" });
+            lighting.add(b, { color: BS.fx.colorOverLife[1] || "#ff3a5a", radius: Math.round(65 + BS.fx.intensity * 35), intensity: 0.75 + BS.fx.intensity * 0.35, bloom: 0.3 });
+            state.bolts.push(b);
+          }
+          if (E.audio) E.audio.play("bolt", { vol: 0.65 });
+        } else {
+          state.boltT = 0.15;
         }
-        if (E.audio) E.audio.play("bolt", { vol: 0.65 });
-      } else {
-        state.boltT = 0.15;
       }
     }
-  }
-  stepBehaviors(state.bolts, dt, null);
-  for (const b of state.bolts) {
-    b.x += b.vx * dt; b.y += b.vy * dt;
-    const bf = b.fx;
-    if (!b.dead && b._tid) fx.trailPoint(b._tid, b.x, b.y, { width: bf ? bf.ribbonWidth : 7, endWidth: 1, lifeSec: 0.2, colorOverLife: bf ? bf.colorOverLife : ["#ffffff", "#ff5a8a", "#c8102e"], blend: bf ? bf.blend : "lighter", maxPoints: bf ? bf.trailLength : 12 });
-  }
+    stepBehaviors(state.bolts, dt, null);
+    for (const b of state.bolts) {
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      const bf = b.fx;
+      if (!b.dead && b._tid) fx.trailPoint(b._tid, b.x, b.y, { width: bf ? bf.ribbonWidth : 7, endWidth: 1, lifeSec: 0.2, colorOverLife: bf ? bf.colorOverLife : ["#ffffff", "#ff5a8a", "#c8102e"], blend: bf ? bf.blend : "lighter", maxPoints: bf ? bf.trailLength : 12 });
+    }
 
-  // hit-check overlaps
-  const slashHits = [], sigilHits = [], boltHits = [], contactHits = [];
-  const SG = sigilStats();
-  E.hits.update(dt);
-  for (const sl of state.slashes) {
-    for (const e of grid.queryCircle(h.x, h.y - 40, sl.reach + 48)) {
+  }
+  if (!isVespera()) {
+    // hit-check overlaps
+    const slashHits = [], sigilHits = [], boltHits = [], contactHits = [];
+    const SG = sigilStats();
+    E.hits.update(dt);
+    for (const sl of state.slashes) {
+      for (const e of grid.queryCircle(h.x, h.y - 40, sl.reach + 48)) {
+        if (e.dead || sl.hit.has(e)) continue;
+        if (!E.hits.overlaps(sl, e)) continue;
+        const dx = e.x - h.x, dy = (e.y - e.h * 0.45) - (h.y - 40);
+        const d = Math.hypot(dx, dy);
+        let da = Math.atan2(dy, dx) - sl.aim;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (d <= sl.reach + e.r && Math.abs(da) <= sl.half) slashHits.push([sl, e]);
+      }
+    }
+    for (const sg of state.sigils) for (const e of grid.queryCircle(sg.x, sg.y, SG.r + 48)) {
+      if (e.dead || e.sigilCd.has(sg)) continue;
+      if (E.hits.overlaps(sg, e)) sigilHits.push([sg, e]);
+    }
+    for (const b of state.bolts) {
+      if (b.dead) continue;
+      for (const e of grid.queryCircle(b.x, b.y, 48)) {
+        if (e.dead) continue;
+        if (E.hits.overlaps(b, e)) { boltHits.push([b, e]); break; }
+      }
+    }
+    for (const e of state.enemies) if (!e.dead && E.hits.overlaps(h, e)) contactHits.push(e);
+
+    for (const [sl, e] of slashHits) {
       if (e.dead || sl.hit.has(e)) continue;
-      if (!E.hits.overlaps(sl, e)) continue;
-      const dx = e.x - h.x, dy = (e.y - e.h * 0.45) - (h.y - 40);
-      const d = Math.hypot(dx, dy);
-      let da = Math.atan2(dy, dx) - sl.aim;
-      da = Math.atan2(Math.sin(da), Math.cos(da));
-      if (d <= sl.reach + e.r && Math.abs(da) <= sl.half) slashHits.push([sl, e]);
-    }
-  }
-  for (const sg of state.sigils) for (const e of grid.queryCircle(sg.x, sg.y, SG.r + 48)) {
-    if (e.dead || e.sigilCd.has(sg)) continue;
-    if (E.hits.overlaps(sg, e)) sigilHits.push([sg, e]);
-  }
-  for (const b of state.bolts) {
-    if (b.dead) continue;
-    for (const e of grid.queryCircle(b.x, b.y, 48)) {
-      if (e.dead) continue;
-      if (E.hits.overlaps(b, e)) { boltHits.push([b, e]); break; }
-    }
-  }
-  for (const e of state.enemies) if (!e.dead && E.hits.overlaps(h, e)) contactHits.push(e);
-
-  for (const [sl, e] of slashHits) {
-    if (e.dead || sl.hit.has(e)) continue;
-    sl.hit.add(e);
-    damageEnemy(e, sl.dmg, h.x, h.y - 40, { knock: sl.knock, particles: "slashspark", sound: "hit" });
-    if (e.dead) {
-      state.cleaveKills = (state.cleaveKills || 0) + 1;
-      state.cleaveKillT = 0;
-      if (state.cleaveKills >= 3 && state.cleaveKills % 3 === 0) {
-        fx.burst("cleaveflare", e.x, e.y - e.h * 0.5, { angle: sl.aim, spread: 1.2, blend: "lighter" });
-        fx.shockwave(h.x, h.y - 40, { startRadius: sl.reach * 0.45, endRadius: sl.reach * 1.22, lifeSec: 0.28, lineWidth: 4, colorOverLife: ["#ffffff", "#ffd27a", "#ff3a5a"], blend: "lighter" });
-        juiceLight(e.x, e.y - e.h * 0.5, { color: "#ffd27a", radius: 200, intensity: 1.4, life: 0.3 });
-        fx.shake(0.2, 0.18, { dirX: Math.cos(sl.aim), dirY: Math.sin(sl.aim) });
+      sl.hit.add(e);
+      damageEnemy(e, sl.dmg, h.x, h.y - 40, { knock: sl.knock, particles: "slashspark", sound: "hit" });
+      if (e.dead) {
+        state.cleaveKills = (state.cleaveKills || 0) + 1;
+        state.cleaveKillT = 0;
+        if (state.cleaveKills >= 3 && state.cleaveKills % 3 === 0) {
+          fx.burst("cleaveflare", e.x, e.y - e.h * 0.5, { angle: sl.aim, spread: 1.2, blend: "lighter" });
+          fx.shockwave(h.x, h.y - 40, { startRadius: sl.reach * 0.45, endRadius: sl.reach * 1.22, lifeSec: 0.28, lineWidth: 4, colorOverLife: ["#ffffff", "#ffd27a", "#ff3a5a"], blend: "lighter" });
+          juiceLight(e.x, e.y - e.h * 0.5, { color: "#ffd27a", radius: 200, intensity: 1.4, life: 0.3 });
+          fx.shake(0.2, 0.18, { dirX: Math.cos(sl.aim), dirY: Math.sin(sl.aim) });
+        }
       }
     }
-  }
-  for (const [sg, e] of sigilHits) {
-    if (e.dead || e.sigilCd.has(sg)) continue;
-    e.sigilCd.set(sg, SG.cooldown);
-    damageEnemy(e, SG.dmg, sg.x, sg.y, { knock: SG.knock, sound: "sigil" });
-    juiceLight(sg.x, sg.y, { color: "#ff3a5a", radius: 120, intensity: 1.2, life: 0.22 });
-  }
-  for (const [b, e] of boltHits) {
-    if (b.dead || e.dead || (b.hit && b.hit.has(e))) continue;
-    if (b.hit) b.hit.add(e);
-    const bf = b.fx;
-    const pal = bf ? bf.colorOverLife : ["#ffffff", "#ff4d7a", "#c8102e"];
-    damageEnemy(e, b.dmg, b.x - b.vx * 0.05, b.y - b.vy * 0.05, { knock: b.knock, particles: "slashspark", sound: "hit" });
-    fx.burst("boltimpact", b.x, b.y, { angle: b.angle + Math.PI, spread: 1.1, colorOverLife: pal, blend: bf ? bf.blend : "lighter" });
-    if (!bf || bf.vfxFlags.includes("shockwaveOnHit") || bf.vfxFlags.includes("evolvedBarrage") || (b.pierceLeft || 1) <= 1) {
-      fx.shockwave(b.x, b.y, { startRadius: 6, endRadius: bf && bf.evolved ? 72 : 52, lifeSec: 0.28, lineWidth: bf && bf.evolved ? 4.5 : 3.5, colorOverLife: pal, blend: "lighter" });
+    for (const [sg, e] of sigilHits) {
+      if (e.dead || e.sigilCd.has(sg)) continue;
+      e.sigilCd.set(sg, SG.cooldown);
+      damageEnemy(e, SG.dmg, sg.x, sg.y, { knock: SG.knock, sound: "sigil" });
+      juiceLight(sg.x, sg.y, { color: "#ff3a5a", radius: 120, intensity: 1.2, life: 0.22 });
     }
-    juiceLight(b.x, b.y, { color: pal[1] || "#ff4d6a", radius: bf && bf.evolved ? 185 : 150, intensity: 1.35, life: 0.26 });
-    b.pierceLeft = (b.pierceLeft || 1) - 1;
-    if (b.pierceLeft <= 0) {
-      b.dead = true;
-      lighting.remove(b);
-      if (b._tid) fx.clearTrail(b._tid);
+    for (const [b, e] of boltHits) {
+      if (b.dead || e.dead || (b.hit && b.hit.has(e))) continue;
+      if (b.hit) b.hit.add(e);
+      const bf = b.fx;
+      const pal = bf ? bf.colorOverLife : ["#ffffff", "#ff4d7a", "#c8102e"];
+      damageEnemy(e, b.dmg, b.x - b.vx * 0.05, b.y - b.vy * 0.05, { knock: b.knock, particles: "slashspark", sound: "hit" });
+      fx.burst("boltimpact", b.x, b.y, { angle: b.angle + Math.PI, spread: 1.1, colorOverLife: pal, blend: bf ? bf.blend : "lighter" });
+      if (!bf || bf.vfxFlags.includes("shockwaveOnHit") || bf.vfxFlags.includes("evolvedBarrage") || (b.pierceLeft || 1) <= 1) {
+        fx.shockwave(b.x, b.y, { startRadius: 6, endRadius: bf && bf.evolved ? 72 : 52, lifeSec: 0.28, lineWidth: bf && bf.evolved ? 4.5 : 3.5, colorOverLife: pal, blend: "lighter" });
+      }
+      juiceLight(b.x, b.y, { color: pal[1] || "#ff4d6a", radius: bf && bf.evolved ? 185 : 150, intensity: 1.35, life: 0.26 });
+      b.pierceLeft = (b.pierceLeft || 1) - 1;
+      if (b.pierceLeft <= 0) {
+        b.dead = true;
+        lighting.remove(b);
+        if (b._tid) fx.clearTrail(b._tid);
+      }
     }
-  }
-  for (const e of contactHits) hurtHero(e);
+    for (const e of contactHits) hurtHero(e);
 
-  // retire finished slashes, bolts, and dead enemies
-  for (let i = state.slashes.length - 1; i >= 0; i--) if (state.slashes[i].dead || state.slashes[i].t >= state.slashes[i].life) { E.hits.remove(state.slashes[i]); state.slashes.splice(i, 1); }
-  for (let i = state.bolts.length - 1; i >= 0; i--) if (state.bolts[i].dead) { E.hits.remove(state.bolts[i]); lighting.remove(state.bolts[i]); if (state.bolts[i]._tid) fx.clearTrail(state.bolts[i]._tid); state.bolts.splice(i, 1); }
+    // retire finished slashes, bolts, and dead enemies
+    for (let i = state.slashes.length - 1; i >= 0; i--) if (state.slashes[i].dead || state.slashes[i].t >= state.slashes[i].life) { E.hits.remove(state.slashes[i]); state.slashes.splice(i, 1); }
+    for (let i = state.bolts.length - 1; i >= 0; i--) if (state.bolts[i].dead) { E.hits.remove(state.bolts[i]); lighting.remove(state.bolts[i]); if (state.bolts[i]._tid) fx.clearTrail(state.bolts[i]._tid); state.bolts.splice(i, 1); }
+  }
   stepJuice(dt);
   for (let i = state.enemies.length - 1; i >= 0; i--) if (state.enemies[i].dead) state.enemies.splice(i, 1);
 
@@ -1532,7 +1909,7 @@ function reset() {
     lookX: 0, lookY: 0,
     round: 0, level: 1, xp: 0, xpNext: 8, kills: 0,
     emberAcc: 0, dustAcc: 0,
-    selectedWaifu: 0, titleTeaser: "",
+    selectedWaifu, runWaifu: selectedWaifu === 1 ? "vespera" : "crimson", titleTeaser: "",
   };
   state.lights = [];
   for (const l of state.landmarks) {
@@ -1595,6 +1972,8 @@ function stepUi(dt) {
   if (state.uiGuard > 0) { state.uiGuard = Math.max(0, state.uiGuard - dt); pointer.clicked = null; return; }
 
   if (state.mode === "title") {
+    if (input.pressed("pick1")) handleUiAction("waifu-0");
+    else if (input.pressed("pick2")) handleUiAction("waifu-1");
     if (input.pressed("down") || input.pressed("right")) ui.input("down");
     else if (input.pressed("up") || input.pressed("left")) ui.input("up");
     else if (input.pressed("confirm")) ui.input("confirm");
@@ -1658,6 +2037,10 @@ function step(dt) {
   stepCombat(dt);
 
   stepBehaviors([h], dt * (0.35 + 0.65 * h.moveBlend) * (h.moveBlend > 0.05 ? 1 : 0), null);
+  // Vespera: subtle icy movement sparkles (tick-driven, never consumes E.rng)
+  if (isVespera() && h.moveBlend > 0.25 && state.tick % 5 === 0) {
+    fx.burst("frostdust", h.x - h.facing * 10, h.y - 6, { blend: "lighter" });
+  }
 
   state.emberAcc += dt * 9;
   while (state.emberAcc >= 1) {
@@ -1743,7 +2126,8 @@ function drawLandmark(l) {
 
 function drawHero() {
   const h = state.hero;
-  const aspect = IMG.hero ? (IMG.hero.naturalWidth || IMG.hero.width) / (IMG.hero.naturalHeight || IMG.hero.height) : 0.9;
+  const heroImg = isVespera() && IMG.heroVespera ? IMG.heroVespera : IMG.hero;
+  const aspect = heroImg ? (heroImg.naturalWidth || heroImg.width) / (heroImg.naturalHeight || heroImg.height) : 0.9;
   const idle = 1 - h.moveBlend;
   const breath = breatheScale(state.t, 2.1, 0, 0.018 * idle + 0.004, 1);
   const bob = h.bobOffset * h.moveBlend;
@@ -1753,9 +2137,9 @@ function drawHero() {
   drawDecal(ctx, IMG.aura, h.x, h.y + 2, 92, 34, 0.55 + 0.15 * Math.sin(state.t * 2.4));
   const blink = h.inv > 0 && Math.floor(h.inv * 18) % 2 === 0 ? 0.45 : 1;
   withTransform(ctx, h.x, h.y, h.lean, h.facing, 1, () => {
-    drawSprite(ctx, IMG.hero, 0, bob, { w: HERO_H * aspect / breath, h: HERO_H * breath * squash, anchorY: 1, alpha: blink });
+    drawSprite(ctx, heroImg, 0, bob, { w: HERO_H * aspect / breath, h: HERO_H * breath * squash, anchorY: 1, alpha: blink });
   });
-  drawBar(ctx, h.x, h.y + 21, 64, 7, h.hp / h.maxHp, { anchorX: 0.5, bg: "rgba(10,4,6,0.8)", fill: "#d81f3f" });
+  drawBar(ctx, h.x, h.y + 21, 64, 7, h.hp / h.maxHp, { anchorX: 0.5, bg: "rgba(10,4,6,0.8)", fill: isVespera() ? "#3f8fe8" : "#d81f3f" });
   drawRect(ctx, h.x - 32, h.y + 21, 64, 1, GOLD_DIM);
 }
 
@@ -1858,35 +2242,54 @@ function drawTitleOverlay() {
   drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(10,3,7,0.68)");
   // Top title header
   label("BOOBA SURVIVORS", VIEW_W / 2, 40, 30, "#ffe4a0");
-  label("CHAPTER I  ·  THE SCARLET NAVE", VIEW_W / 2, 61, 12, "#ff8ca0");
+  const vSel = state.selectedWaifu === 1;
+  label(vSel ? "CHAPTER II  ·  THE GLACIAL CLOISTER" : "CHAPTER I  ·  THE SCARLET NAVE", VIEW_W / 2, 61, 12, vSel ? "#9fe0ff" : "#ff8ca0");
   drawRect(ctx, 220, 68, VIEW_W - 440, 1.5, GOLD_DIM);
 
-  // Left: Crimson animated bouncy showcase portrait in an ornate crimson-gold gothic frame
+  // Left: selected Waifu's animated bouncy showcase portrait in an ornate gothic frame (crimson-gold / sapphire-silver)
   const px = 52, py = 78, pw = 256, ph = 344;
-  drawRect(ctx, px, py, pw, ph, "#14050b", 0.96);
-  drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: GOLD, width: 3 });
+  drawRect(ctx, px, py, pw, ph, vSel ? "#050b1a" : "#14050b", 0.96);
+  drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: vSel ? "#cfe8ff" : GOLD, width: 3 });
   const art = IMG.waifuCrimson;
-  if (art) {
-    drawSpriteFrame(ctx, art, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, px + pw / 2, py + ph / 2, { w: 240, h: 320 });
+  const vArt = IMG.waifuVespera;
+  const pArt = vSel ? vArt : art;
+  if (pArt) {
+    drawSpriteFrame(ctx, pArt, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, px + pw / 2, py + ph / 2, { w: 240, h: 320 });
   }
-  drawStrokeRect(ctx, px + 8, py + 12, 240, 320, { color: "#b81d38", width: 2 });
+  drawStrokeRect(ctx, px + 8, py + 12, 240, 320, { color: vSel ? "#3f8fe8" : "#b81d38", width: 2 });
 
-  // Right: Crimson Lore & Launch Panel (grounded in LORE.md)
+  // Right: selected Waifu's Lore & Launch Panel (grounded in LORE.md)
   const lx = 332, ly = 78, lw = 576, lh = 344;
-  drawRect(ctx, lx, ly, lw, lh, "#16060d", 0.94);
-  drawStrokeRect(ctx, lx + 1.5, ly + 1.5, lw - 3, lh - 3, { color: GOLD_DIM, width: 2 });
-  drawRect(ctx, lx + 16, ly + 14, 122, 20, "#3a0b1a");
-  drawStrokeRect(ctx, lx + 16, ly + 14, 122, 20, { color: GOLD, width: 1 });
-  label("WAIFU I · SELECTED", lx + 77, ly + 28, 10, "#ffe4a0");
-  labelLeft("CRIMSON", lx + 28, ly + 60, 26, "#ffe6a8");
-  labelLeft("THE HERETIC BLADE  ·  REBEL FIRST EXECUTIONER", lx + 28, ly + 80, 12, "#ff7d92");
-  drawRect(ctx, lx + 28, ly + 91, lw - 56, 1, "rgba(201,162,74,0.45)");
-  labelLeft("\"She broke her vows in blood.", lx + 28, ly + 112, 13, "#f4e6d2");
-  labelLeft("Now the whole Sanctum wants her heart back.\"", lx + 28, ly + 130, 13, "#f4e6d2");
-  drawRect(ctx, lx + 28, ly + 144, lw - 56, 1, "rgba(201,162,74,0.28)");
-  labelLeft("WEAPON:  Heartblade (Crimson Cleave)", lx + 28, ly + 166, 12, "#f0dfc8");
-  labelLeft("STAGE I:   The Scarlet Nave  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#f0dfc8");
-  labelLeft("RIVAL:     The Crimson Matriarch (Scarlet Covenant)", lx + 28, ly + 204, 12, "#ff9aa8");
+  if (vSel) {
+    drawRect(ctx, lx, ly, lw, lh, "#07101f", 0.94);
+    drawStrokeRect(ctx, lx + 1.5, ly + 1.5, lw - 3, lh - 3, { color: "#5f86b8", width: 2 });
+    drawRect(ctx, lx + 16, ly + 14, 128, 20, "#0d2a52");
+    drawStrokeRect(ctx, lx + 16, ly + 14, 128, 20, { color: "#cfe8ff", width: 1 });
+    label("WAIFU II · SELECTED", lx + 80, ly + 28, 10, "#e6f6ff");
+    labelLeft("VESPERA", lx + 28, ly + 60, 26, "#e8f6ff");
+    labelLeft("THE FROZEN EMPRESS  ·  FORMER HIGH CRYOMANCER", lx + 28, ly + 80, 12, "#8fd4ff");
+    drawRect(ctx, lx + 28, ly + 91, lw - 56, 1, "rgba(150,200,255,0.45)");
+    labelLeft("\"They sealed her in eternal ice to silence her.", lx + 28, ly + 112, 13, "#e2f0fa");
+    labelLeft("Now winter kneels only to her.\"", lx + 28, ly + 130, 13, "#e2f0fa");
+    drawRect(ctx, lx + 28, ly + 144, lw - 56, 1, "rgba(150,200,255,0.28)");
+    labelLeft("WEAPON:  GLACIAL LANCE (Ice Arsenal)", lx + 28, ly + 166, 12, "#dceefa");
+    labelLeft("STAGE:     The Scarlet Nave  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#dceefa");
+    labelLeft("RIVAL:     The Mirror Queen (Frostspire Conclave)", lx + 28, ly + 204, 12, "#a8dcff");
+  } else {
+    drawRect(ctx, lx, ly, lw, lh, "#16060d", 0.94);
+    drawStrokeRect(ctx, lx + 1.5, ly + 1.5, lw - 3, lh - 3, { color: GOLD_DIM, width: 2 });
+    drawRect(ctx, lx + 16, ly + 14, 122, 20, "#3a0b1a");
+    drawStrokeRect(ctx, lx + 16, ly + 14, 122, 20, { color: GOLD, width: 1 });
+    label("WAIFU I · SELECTED", lx + 77, ly + 28, 10, "#ffe4a0");
+    labelLeft("CRIMSON", lx + 28, ly + 60, 26, "#ffe6a8");
+    labelLeft("THE HERETIC BLADE  ·  REBEL FIRST EXECUTIONER", lx + 28, ly + 80, 12, "#ff7d92");
+    drawRect(ctx, lx + 28, ly + 91, lw - 56, 1, "rgba(201,162,74,0.45)");
+    labelLeft("\"She broke her vows in blood.", lx + 28, ly + 112, 13, "#f4e6d2");
+    labelLeft("Now the whole Sanctum wants her heart back.\"", lx + 28, ly + 130, 13, "#f4e6d2");
+    drawRect(ctx, lx + 28, ly + 144, lw - 56, 1, "rgba(201,162,74,0.28)");
+    labelLeft("WEAPON:  Heartblade (Crimson Cleave)", lx + 28, ly + 166, 12, "#f0dfc8");
+    labelLeft("STAGE I:   The Scarlet Nave  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#f0dfc8");
+    labelLeft("RIVAL:     The Crimson Matriarch (Scarlet Covenant)", lx + 28, ly + 204, 12, "#ff9aa8");  }
 
   // Primary CTA button: ENTER THE NAVE (focus index 0)
   const foc = ui.focus();
@@ -1914,23 +2317,31 @@ function drawTitleOverlay() {
     label(state.titleTeaser, lx + lw / 2, ly + lh - 12, 11, "#ffd88a");
   }
 
-  // Bottom 3-slot Waifu Roster Strip
+  // Bottom 3-slot Waifu Roster Strip (Slot 1 Crimson + Slot 2 Vespera unlocked from the start; Slot 3 locked for Waifu #3)
+  const focW = ui.focus();
   const slots = [
-    { r: TITLE_BTNS.w0, title: "I · CRIMSON", sub: "The Heretic Blade  ·  PLAYABLE", unlocked: true },
-    { r: TITLE_BTNS.w1, title: "II · LOCKED WAIFU", sub: "Chapter II  ·  Coming Soon", unlocked: false },
-    { r: TITLE_BTNS.w2, title: "III · LOCKED WAIFU", sub: "Chapter III  ·  Coming Soon", unlocked: false },
+    { r: TITLE_BTNS.w0, idx: 0, title: "I · CRIMSON", sub: "The Heretic Blade  ·  PLAYABLE", unlocked: true, art },
+    { r: TITLE_BTNS.w1, idx: 1, title: "II · VESPERA", sub: "The Frozen Empress  ·  PLAYABLE", unlocked: true, art: vArt },
+    { r: TITLE_BTNS.w2, idx: 2, title: "III · LOCKED WAIFU", sub: "Chapter III  ·  Coming Soon", unlocked: false, art: null },
   ];
   for (const sl of slots) {
     const hv = ptrIn(sl.r);
-    const bg = sl.unlocked ? (hv ? "#2c0d1a" : "#210813") : (hv ? "#1b0b12" : "#12060b");
-    const bd = sl.unlocked ? GOLD : (hv ? "#8c5c6a" : "#4a2a36");
+    const sel = sl.unlocked && state.selectedWaifu === sl.idx;
+    const ice = sl.idx === 1;
+    const kbd = sl.unlocked && focW === 3 + sl.idx;
+    let bg, bd;
+    if (!sl.unlocked) { bg = hv ? "#1b0b12" : "#12060b"; bd = hv ? "#8c5c6a" : "#4a2a36"; }
+    else if (ice) { bg = sel || hv ? "#0e2448" : "#08162e"; bd = sel ? "#e6f6ff" : "#7fb4e8"; }
+    else { bg = sel || hv ? "#2c0d1a" : "#210813"; bd = sel ? "#fff0b8" : GOLD; }
     drawRect(ctx, sl.r.x, sl.r.y, sl.r.w, sl.r.h, bg, 0.95);
-    drawStrokeRect(ctx, sl.r.x + 1.5, sl.r.y + 1.5, sl.r.w - 3, sl.r.h - 3, { color: bd, width: sl.unlocked ? 2.5 : 1.5 });
-    if (sl.unlocked && art) {
-      drawSpriteFrame(ctx, art, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, sl.r.x + 38, sl.r.y + 43, { w: 54, h: 72 });
-      drawStrokeRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, { color: GOLD, width: 1.5 });
-      labelLeft(sl.title, sl.r.x + 78, sl.r.y + 34, 14, "#ffe4a0");
-      labelLeft(sl.sub, sl.r.x + 78, sl.r.y + 56, 11, "#ff9aa8");
+    drawStrokeRect(ctx, sl.r.x + 1.5, sl.r.y + 1.5, sl.r.w - 3, sl.r.h - 3, { color: bd, width: sel ? 3.5 : (sl.unlocked ? 2.5 : 1.5) });
+    if (kbd) drawStrokeRect(ctx, sl.r.x + 4.5, sl.r.y + 4.5, sl.r.w - 9, sl.r.h - 9, { color: "#ffffff", width: 1.2, alpha: 0.8 });
+    if (sl.unlocked && sl.art) {
+      drawSpriteFrame(ctx, sl.art, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, sl.r.x + 38, sl.r.y + 43, { w: 54, h: 72 });
+      drawStrokeRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, { color: ice ? "#9fd0ff" : GOLD, width: 1.5 });
+      labelLeft(sl.title, sl.r.x + 78, sl.r.y + 34, 14, ice ? "#e6f6ff" : "#ffe4a0");
+      labelLeft(sl.sub, sl.r.x + 78, sl.r.y + 56, 10.5, ice ? "#8fd4ff" : "#ff9aa8");
+      if (sel) labelRight("SELECTED", sl.r.x + sl.r.w - 8, sl.r.y + 14, 8.5, ice ? "#bfefff" : "#ffe4a0");
     } else {
       drawRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, "#0b0408");
       drawStrokeRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, { color: "#4a2a36", width: 1.5 });
@@ -1999,13 +2410,13 @@ function render() {
     drawTelegraphs(ctx, roles.getActiveTelegraphs(), modules.spriteSystem);
     waveChoreography.drawTelegraphs(ctx, choreo.getActiveTelegraphs(), modules.spriteSystem);
     drawPickups();
-    drawSigils(true);
+    if (isVespera()) drawIceShards(true); else drawSigils(true);
     const solids = state.landmarks.filter((l) => l.kind !== "rune").map((l) => ({ l, y: l.y }));
     solids.push({ hero: true, y: state.hero.y });
     for (const e of state.enemies) solids.push({ e, y: e.y });
     for (const s of sortByY(solids, (q) => q.y)) { if (s.hero) drawHero(); else if (s.e) drawEnemy(s.e); else drawLandmark(s.l); }
-    drawSigils(false);
-    drawBolts();
+    if (isVespera()) drawIceShards(false); else drawSigils(false);
+    if (isVespera()) drawIceLances(); else drawBolts();
     drawSlashes();
     // Effects System v2 world pass: trails, afterimages, additive sparks, shockwaves, slash smears
     fx.drawWorld(ctx);
@@ -2139,9 +2550,15 @@ function drawObserverWorld() {
   obsText("SPAWN BAND (60px outside view)", ax, vy + VIEW_H - 22, "#ffb870");
 
   // combat + pickup radii
-  const CL = cleaveStats(), SG = sigilStats();
-  obsRing(h.x, h.y - 40, CL.reach, "#ff4d6d", 1.5, 0.55);
-  obsRing(h.x, h.y - 34, SG.radius, "#ff7ad9", 1.2, 0.5);
+  if (isVespera()) {
+    const NV = iceNovaStats(), IR = iceRingStats();
+    if (NV) obsRing(h.x, h.y - 30, NV.reach, "#7fdcff", 1.5, 0.55);
+    if (IR) obsRing(h.x, h.y - 34, IR.radius, "#bfefff", 1.2, 0.5);
+  } else {
+    const CL = cleaveStats(), SG = sigilStats();
+    obsRing(h.x, h.y - 40, CL.reach, "#ff4d6d", 1.5, 0.55);
+    obsRing(h.x, h.y - 34, SG.radius, "#ff7ad9", 1.2, 0.5);
+  }
   obsRing(h.x, h.y - 26, state.vacuumT > 0 ? 240 : magnetRadius(), "#6dff8f", 1.5, 0.6);
   // flat elliptical ground ring under the hero (Sprite System v2.7 drawEllipseStroke)
   drawEllipseStroke(ctx, h.x, h.y + 2, 40, 15, { color: "#3ff0ff", width: 1.5, alpha: 0.7 });
@@ -2198,6 +2615,7 @@ if (typeof window !== "undefined") {
         upgrades: { ...state.upgrades },
         weaponBuild: wp ? wp.getBuildSummary() : null,
         weaponStats: wp ? wp.getStats() : null,
+        ...(isVespera() ? { waifu: "vespera", selectedWaifu: state.selectedWaifu } : {}),
       };
     },
     hash() { return hashHex(this.snapshot()); },
@@ -2220,7 +2638,7 @@ if (typeof window !== "undefined") {
           camOn: camOn(), fps: st.fps || 0, frameMs: st.lastFrameMs || 0, seed: SEED, fast: fastMode,
           game: window.__booba.snapshot(), hash: window.__booba.hash(),
           camera: { x: cam.x, y: cam.y, lookX: state.lookX, lookY: state.lookY, view: { x: viewX(), y: viewY(), w: VIEW_W, h: VIEW_H } },
-          radii: { cleave: cleaveStats().reach, sigil: sigilStats().radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 },
+          radii: isVespera() ? { iceNova: (iceNovaStats() || { reach: 0 }).reach, iceRing: (iceRingStats() || { radius: 0 }).radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 } : { cleave: cleaveStats().reach, sigil: sigilStats().radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 },
           recentByName: Object.fromEntries(OBS_NAMES.map((n) => [n, OBS.events.filter((e) => e.name === n).length])),
           recentEvents: this.recentEvents(),
           hitboxes: obsHitboxes(),
