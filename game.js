@@ -180,6 +180,11 @@ const ART = {
   obelisk: "./assets/prop-obelisk.png",
   lantern: "./assets/prop-lantern.png",
   frostSeal: "./assets/decal-frost-seal.png",
+  // Stage 3: The Overgrown Conservatory environment for Drya (adopted, provenance-listed)
+  floorConservatory: "./assets/floor-conservatory.png",
+  briarPillar: "./assets/prop-briar-pillar.png",
+  sporeLantern: "./assets/prop-spore-lantern.png",
+  rootSeal: "./assets/decal-root-seal.png",
   cardIceHeart: "./assets/card-ice-heart-strip.png",
   cardIceHaste: "./assets/card-ice-haste-strip.png",
   cardIceMagnet: "./assets/card-ice-magnet-strip.png",
@@ -323,7 +328,37 @@ function buildCloisterLandmarks() {
   for (const [x, y] of [[170, 190], [WORLD_W - 170, 190], [170, WORLD_H - 150], [WORLD_W - 170, WORLD_H - 150]]) list.push({ kind: "brazier", x, y });
   return list;
 }
-function stageLandmarks() { return isCloister() ? buildCloisterLandmarks() : buildLandmarks(); }
+// Stage 3: The Overgrown Conservatory layout (deterministic, fixed geometry; never touches E.rng so the Scarlet Nave and
+// Glacial Cloister layouts are unchanged). Drya's ruined glasshouse: a great World-Root seal at the crossing ringed by
+// gnarled briar pillars, spore-lanterns glowing between them, an outer ring of root-seals set among briar pillars, and
+// spore-lanterns in the four corners of the conservatory.
+function buildConservatoryLandmarks() {
+  const list = [];
+  const cx = WORLD_W / 2, cy = WORLD_H / 2;
+  list.push({ kind: "rune", x: cx, y: cy + 10, w: 350, h: 190 });
+  // inner ring: 8 briar pillars around the crossing seal
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI / 8 + (i / 8) * Math.PI * 2;
+    list.push({ kind: "pillar", x: cx + Math.cos(a) * 420, y: cy + Math.sin(a) * 420 });
+  }
+  // spore-lanterns between the inner pillars
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    list.push({ kind: "brazier", x: cx + Math.cos(a) * 640, y: cy + Math.sin(a) * 640 });
+  }
+  // outer root-seals with briar pillars flanking the garden beds
+  for (let i = 0; i < 6; i++) {
+    const a = 0.4 + (i / 6) * Math.PI * 2;
+    list.push({ kind: "rune", x: cx + Math.cos(a) * 860, y: cy + Math.sin(a) * 860, w: 240, h: 130 });
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
+    list.push({ kind: "pillar", x: clamp(cx + Math.cos(a) * 1040, 120, WORLD_W - 120), y: clamp(cy + Math.sin(a) * 1040, 160, WORLD_H - 80) });
+  }
+  for (const [x, y] of [[170, 190], [WORLD_W - 170, 190], [170, WORLD_H - 150], [WORLD_W - 170, WORLD_H - 150]]) list.push({ kind: "brazier", x, y });
+  return list;
+}
+function stageLandmarks() { return isCloister() ? buildCloisterLandmarks() : (isConservatory() ? buildConservatoryLandmarks() : buildLandmarks()); }
 // Stage lighting: cold sapphire ambient + glacial-cyan lantern witchfire for the Cloister; the Scarlet Nave stays warm.
 function applyStageLights() {
   lighting.clear();
@@ -2476,12 +2511,16 @@ function stepUi(dt) {
     if (isCloister()) {
       state.snowAcc = (state.snowAcc || 0) + dt * 9;
       while (state.snowAcc >= 1) { state.snowAcc -= 1; fx.burst("snowfall", { x: viewX() + E.rng() * VIEW_W, y: viewY() - 10 + E.rng() * VIEW_H * 0.3 }); }
+    } else if (isConservatory()) {
+      state.pollenAcc = (state.pollenAcc || 0) + dt * 5;
+      while (state.pollenAcc >= 1) { state.pollenAcc -= 1; fx.burst("pollen", { x: viewX() + E.rng() * VIEW_W, y: viewY() + E.rng() * VIEW_H }); }
     }
     while (state.emberAcc >= 1) {
       state.emberAcc -= 1;
       const b = state.lights[Math.floor(E.rng() * state.lights.length)];
       if (b && Math.abs(b.x - cam.x) < VIEW_W && Math.abs(b.y - cam.y) < VIEW_H) {
         if (isCloister()) fx.burst("lanternfrost", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
+        else if (isConservatory()) fx.burst("lanternemerald", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
         else fx.burst("ember", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
       }
     }
@@ -2612,8 +2651,9 @@ function labelRight(text, x, y, size, color) {
 function drawBorder(vx, vy) {
   const B = BORDER;
   const clo = isCloister();
-  const wall = clo ? "#0e1a33" : "#24121a", block = clo ? "#1b2f55" : "#3b1e28", blockHi = clo ? "#34568c" : "#55303a", seam = clo ? "#050a18" : "#120810", trim = clo ? "#9fc4e8" : GOLD_DIM;
-  const band = clo ? "#2f6fc4" : CRIMSON;
+  const con = isConservatory();
+  const wall = clo ? "#0e1a33" : (con ? "#0f2216" : "#24121a"), block = clo ? "#1b2f55" : (con ? "#1d3b27" : "#3b1e28"), blockHi = clo ? "#34568c" : (con ? "#35613f" : "#55303a"), seam = clo ? "#050a18" : (con ? "#06100a" : "#120810"), trim = clo ? "#9fc4e8" : (con ? "#8a7a3a" : GOLD_DIM);
+  const band = clo ? "#2f6fc4" : (con ? "#1f8f4a" : CRIMSON);
   drawRect(ctx, 0, 0, WORLD_W, B, wall);
   drawRect(ctx, 0, WORLD_H - B, WORLD_W, B, wall);
   drawRect(ctx, 0, 0, B, WORLD_H, wall);
@@ -2645,7 +2685,16 @@ function drawBorder(vx, vy) {
 
 function drawLandmark(l) {
   const clo = isCloister();
+  const con = isConservatory();
   if (l.kind === "rune") {
+    if (con && IMG.rootSeal) {
+      // World-Root seals breathe softly and brighten as the rings escalate
+      const ring = prog && state.mode !== "title" ? prog.pacingNow().ringIndex : 0;
+      const flare = clamp(ring / 6, 0, 1);
+      const pulse = clamp(0.64 + 0.18 * flare + (0.12 + 0.08 * flare) * Math.sin(state.t * (1.4 + 0.25 * ring) + l.x * 0.01), 0, 1);
+      drawDecal(ctx, IMG.rootSeal, l.x, l.y, l.w, l.h, pulse);
+      return;
+    }
     if (clo) {
       // frost-rune seals subtly pulse and flare brighter cyan as the rings escalate
       const ring = prog && state.mode !== "title" ? prog.pacingNow().ringIndex : 0;
@@ -2659,10 +2708,12 @@ function drawLandmark(l) {
   } else if (l.kind === "brazier") {
     drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 84, 30, 0.8);
     if (clo) drawSprite(ctx, IMG.lantern, l.x, l.y, { w: 74, h: 104, anchorY: 1 });
+    else if (con && IMG.sporeLantern) drawSprite(ctx, IMG.sporeLantern, l.x, l.y, { w: 70, h: 108, anchorY: 1 });
     else drawSprite(ctx, IMG.brazier, l.x, l.y, { w: 78, h: 104, anchorY: 1 });
   } else if (l.kind === "pillar") {
     drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 110, 36, 0.85);
     if (clo) drawSprite(ctx, IMG.obelisk, l.x, l.y, { w: 72, h: 172, anchorY: 1 });
+    else if (con && IMG.briarPillar) drawSprite(ctx, IMG.briarPillar, l.x, l.y, { w: 70, h: 172, anchorY: 1 });
     else drawSprite(ctx, IMG.pillar, l.x, l.y, { w: 70, h: 168, anchorY: 1 });
   }
 }
@@ -2987,7 +3038,7 @@ function render() {
   const shake = fx.getShakeOffset ? fx.getShakeOffset() : fx.offset();
   const vx = viewX(), vy = viewY();
   withTransform(ctx, -vx + shake.x, -vy + shake.y, 0, 1, 1, () => {
-    drawTiledFloor(ctx, isCloister() && IMG.floorCloister ? IMG.floorCloister : IMG.floor, vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
+    drawTiledFloor(ctx, isCloister() && IMG.floorCloister ? IMG.floorCloister : (isConservatory() && IMG.floorConservatory ? IMG.floorConservatory : IMG.floor), vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
     for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
     drawJuiceGround();
     drawBorder(vx, vy);
