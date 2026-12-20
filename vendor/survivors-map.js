@@ -734,7 +734,7 @@ function buildSingleAttempt(opts, presetDef, attemptSeed) {
   for (const ch of chambers) {
     if (ch.role === "start" || ch.role === "pocket") continue;
     const isBoss = ch.role === "boss";
-    if (ch.style === "stone" && rng() < presetDef.pillarChance && ch.radius >= 340) {
+    if (ch.style === "stone" && rng() < opts.pillarChance && ch.radius >= 340) {
       // Symmetrical 2 or 4 pillars with wide clearance (>= 240 px around every pillar)
       const off = isBoss ? ch.radius * 0.44 : ch.radius * 0.42;
       const pr = cellSize * 0.95; // ~38 px radius -> 80x80 pillar
@@ -759,7 +759,7 @@ function buildSingleAttempt(opts, presetDef, attemptSeed) {
         }
         pillars.push({ x: Math.round(px), y: Math.round(py), radius: Math.round(pr), kind: "pillar", chamberId: ch.id });
       }
-    } else if (ch.style === "organic" && !isBoss && rng() < presetDef.islandChance && ch.radius >= 350) {
+    } else if (ch.style === "organic" && !isBoss && rng() < opts.islandChance && ch.radius >= 350) {
       // Small central/off-center rock island to kite around (guaranteed >= 240 px ring clearance)
       const ir = clamp(ch.radius * 0.22, 55, 85);
       const ox = (rng() - 0.5) * 40;
@@ -980,6 +980,19 @@ export function createSurvivorsMap(config = {}) {
     seed: baseSeed,
     idlePingSec: Number.isFinite(c.idlePingSec) ? Math.max(1, c.idlePingSec) : DEFAULT_OPTIONS.idlePingSec,
     sconceSpacingCells: Number.isFinite(c.sconceSpacingCells) ? clamp(Math.floor(c.sconceSpacingCells), 2, 12) : 5,
+    // v1.2 patch: pillar / rock-island overrides (defaults keep preset behavior)
+    pillars: c.pillars !== false,
+    pillarChance: c.pillars === false
+      ? 0
+      : typeof c.pillarChance === "number" && Number.isFinite(c.pillarChance)
+        ? clamp(c.pillarChance, 0, 1)
+        : presetDef.pillarChance,
+    rockIslands: c.rockIslands !== false,
+    islandChance: c.rockIslands === false
+      ? 0
+      : typeof c.islandChance === "number" && Number.isFinite(c.islandChance)
+        ? clamp(c.islandChance, 0, 1)
+        : presetDef.islandChance,
   };
 
   let customPoiLabels = c.poiLabels && typeof c.poiLabels === "object" ? Object.assign({}, c.poiLabels) : null;

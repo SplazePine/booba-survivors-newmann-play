@@ -50,7 +50,6 @@ const SCARLET_NAVE_THEME = Object.freeze({
   wallRim: "#7d293e",
   floorPrimary: "#2e1620",
   floorSecondary: "#371b27",
-  pillarFill: "#5c2535",
   barricadeFill: "#b86b24",
   fogFill: "rgba(12, 5, 9, 0.88)",
   landmarkGlow: "#ff9b42",
@@ -149,7 +148,6 @@ const ART = {
   wallScarlet: "./assets/wall-scarlet.png",
   wallFacadeScarlet: "./assets/wall-facade-scarlet.png",
   barricadeScarlet: "./assets/barricade-scarlet.png",
-  pillarScarlet: "./assets/pillar-scarlet.png",
   poiReliquaryScarlet: "./assets/poi-reliquary-scarlet.png",
   poiSimpScarlet: "./assets/poi-simp-scarlet.png",
   decalMosaicScarlet: "./assets/decal-mosaic-scarlet.png",
@@ -157,7 +155,6 @@ const ART = {
   hero: "./assets/hero.png",
   shadow: "./assets/shadow.png",
   brazier: "./assets/brazier.png",
-  pillar: "./assets/pillar.png",
   rune: "./assets/rune-circle.png",
   aura: "./assets/aura-ring.png",
   imp: "./assets/enemy-imp.png",
@@ -201,12 +198,10 @@ const ART = {
   cardEvoWinter: "./assets/card-evo-winter-strip.png",
   // Stage 2: The Glacial Cloister environment + Vespera's ice passive cards (adopted, provenance-listed)
   floorCloister: "./assets/floor-cloister.png",
-  obelisk: "./assets/prop-obelisk.png",
   lantern: "./assets/prop-lantern.png",
   frostSeal: "./assets/decal-frost-seal.png",
   // Stage 3: The Overgrown Conservatory environment for Drya (adopted, provenance-listed)
   floorConservatory: "./assets/floor-conservatory.png",
-  briarPillar: "./assets/prop-briar-pillar.png",
   sporeLantern: "./assets/prop-spore-lantern.png",
   rootSeal: "./assets/decal-root-seal.png",
   cardIceHeart: "./assets/card-ice-heart-strip.png",
@@ -299,9 +294,7 @@ function buildLandmarks() {
   list.push({ kind: "rune", x: cx, y: cy + 10, w: 330, h: 165 });
   const rings = [
     { r: 330, n: 6, kind: "brazier", off: Math.PI / 6 },
-    { r: 560, n: 8, kind: "pillar", off: 0 },
     { r: 820, n: 10, kind: "brazier", off: Math.PI / 10 },
-    { r: 1040, n: 12, kind: "pillar", off: 0 },
   ];
   for (const ring of rings) {
     for (let i = 0; i < ring.n; i++) {
@@ -321,32 +314,16 @@ function buildLandmarks() {
 }
 
 // Stage 2: The Glacial Cloister layout (deterministic, fixed geometry; never touches E.rng so the Scarlet Nave layout is unchanged).
-// A symmetrical cathedral-cloister: square ring of frosted crystal obelisks ("pillar") forming frost-sightline lanes along the
-// cardinal and diagonal axes, pale blue soul-lanterns ("brazier") at the cloister corners and colonnade, giant cyan frost-rune
+// A symmetrical cathedral-cloister (columns removed 2026-12-20 at Splaze's request): pale blue soul-lanterns ("brazier") at the cloister corners and colonnade, giant cyan frost-rune
 // containment seals ("rune") at the crossing and the four cloister corners.
 function buildCloisterLandmarks() {
   const list = [];
   const cx = WORLD_W / 2, cy = WORLD_H / 2;
   list.push({ kind: "rune", x: cx, y: cy + 10, w: 360, h: 180 });
-  // inner cloister: square of obelisks (5 per side, corners shared) -> sightline lanes between them
   const S1 = 470;
-  for (let side = 0; side < 4; side++) {
-    for (let i = 0; i < 5; i++) {
-      const t = -S1 + (i / 4) * 2 * S1;
-      const p = side === 0 ? [t, -S1] : side === 1 ? [S1, t] : side === 2 ? [-t, S1] : [-S1, -t];
-      if (i === 4) continue; // corner already placed by the next side
-      list.push({ kind: "pillar", x: cx + p[0], y: cy + p[1] });
-    }
-  }
   // soul-lanterns just outside the cloister corners and at the colonnade midpoints
   for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) list.push({ kind: "brazier", x: cx + dx * (S1 + 110), y: cy + dy * (S1 + 110) });
   for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) list.push({ kind: "brazier", x: cx + dx * (S1 + 150), y: cy + dy * (S1 + 150) });
-  // outer colonnade: diamond ring of obelisks framing the diagonal lanes
-  const R2 = 980;
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
-    list.push({ kind: "pillar", x: clamp(cx + Math.cos(a) * R2, 120, WORLD_W - 120), y: clamp(cy + Math.sin(a) * R2, 160, WORLD_H - 80) });
-  }
   // giant frost-rune seals at the four cloister corners' outer courts + lanterns between them
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i / 4) * Math.PI * 2;
@@ -361,30 +338,21 @@ function buildCloisterLandmarks() {
 }
 // Stage 3: The Overgrown Conservatory layout (deterministic, fixed geometry; never touches E.rng so the Scarlet Nave and
 // Glacial Cloister layouts are unchanged). Drya's ruined glasshouse: a great World-Root seal at the crossing ringed by
-// gnarled briar pillars, spore-lanterns glowing between them, an outer ring of root-seals set among briar pillars, and
+// spore-lanterns glowing around it (columns removed 2026-12-20 at Splaze's request), an outer ring of root-seals, and
 // spore-lanterns in the four corners of the conservatory.
 function buildConservatoryLandmarks() {
   const list = [];
   const cx = WORLD_W / 2, cy = WORLD_H / 2;
   list.push({ kind: "rune", x: cx, y: cy + 10, w: 350, h: 190 });
-  // inner ring: 8 briar pillars around the crossing seal
-  for (let i = 0; i < 8; i++) {
-    const a = Math.PI / 8 + (i / 8) * Math.PI * 2;
-    list.push({ kind: "pillar", x: cx + Math.cos(a) * 420, y: cy + Math.sin(a) * 420 });
-  }
-  // spore-lanterns between the inner pillars
+  // spore-lanterns around the crossing seal
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     list.push({ kind: "brazier", x: cx + Math.cos(a) * 640, y: cy + Math.sin(a) * 640 });
   }
-  // outer root-seals with briar pillars flanking the garden beds
+  // outer root-seals around the garden beds
   for (let i = 0; i < 6; i++) {
     const a = 0.4 + (i / 6) * Math.PI * 2;
     list.push({ kind: "rune", x: cx + Math.cos(a) * 860, y: cy + Math.sin(a) * 860, w: 240, h: 130 });
-  }
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
-    list.push({ kind: "pillar", x: clamp(cx + Math.cos(a) * 1040, 120, WORLD_W - 120), y: clamp(cy + Math.sin(a) * 1040, 160, WORLD_H - 80) });
   }
   for (const [x, y] of [[170, 190], [WORLD_W - 170, 190], [170, WORLD_H - 150], [WORLD_W - 170, WORLD_H - 150]]) list.push({ kind: "brazier", x, y });
   return list;
@@ -396,9 +364,6 @@ function buildDungeonLandmarks(dmap) {
   for (const lm of dmap.landmarks) {
     if (lm.kind === "start_hearth" || lm.kind === "boss_sanctum") continue;
     list.push({ kind: "rune", x: lm.x, y: lm.y + 6, w: 190, h: 95 });
-  }
-  for (const p of dmap.pillars) {
-    list.push({ kind: "pillar", x: p.x, y: p.y + 24 });
   }
   const addBrazierNear = (cx, cy, ox, oy) => {
     const bx = cx + ox, by = cy + oy;
@@ -3033,6 +2998,9 @@ function reset() {
       width: 4000,
       height: 3200,
       cellSize: 40,
+      // survivors-map-v1.2 (2026-12-20): Splaze asked for every column removed (no column art, no column shadows, no column collision cells).
+      pillars: false,
+      rockIslands: false,
       idlePingSec: 16,
       sconceSpacingCells: 5,
       // Front Door v1.9 (survivors-map-v1.1): Scarlet Nave lore labels instead of preset defaults.
@@ -3331,8 +3299,8 @@ function drawBorder(vx, vy) {
 }
 
 // Front Door v1.9 textured sprite-tiling: Crimson's adopted Sprite Maker gothic floor tile; walls keep the procedural
-// walls reuse the same gothic stone tile with the theme wall trim (reads as dark stone walls). Pillar/barricade/POI cells keep procedural fills
-// because pillar.png / brazier.png are tall props and POIs are already drawn by drawDungeonWorldProps.
+// walls reuse the same gothic stone tile with the theme wall trim (reads as dark stone walls). Barricade/POI cells keep procedural fills
+// because brazier.png is a tall prop and POIs are already drawn by drawDungeonWorldProps.
 function dungeonSprites() {
   if (!IMG.floor) return null;
   const decals = [IMG.decalMosaicScarlet, IMG.decalRubbleScarlet].filter(Boolean);
@@ -3341,7 +3309,6 @@ function dungeonSprites() {
     wallSprite: IMG.wallScarlet || IMG.floor,
     wallFacadeSprite: IMG.wallFacadeScarlet || null,
     barricadeSprite: IMG.barricadeScarlet || null,
-    pillarSprite: IMG.pillarScarlet || null,
     floorDecalSprites: decals,
     poiSprite: IMG.poiReliquaryScarlet || null,
     bossDenSprite: IMG.poiReliquaryScarlet || null,
@@ -3409,11 +3376,6 @@ function drawLandmark(l) {
     if (clo) drawSprite(ctx, IMG.lantern, l.x, l.y, { w: 74, h: 104, anchorY: 1 });
     else if (con && IMG.sporeLantern) drawSprite(ctx, IMG.sporeLantern, l.x, l.y, { w: 70, h: 108, anchorY: 1 });
     else drawSprite(ctx, IMG.brazier, l.x, l.y, { w: 78, h: 104, anchorY: 1 });
-  } else if (l.kind === "pillar") {
-    drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 110, 36, 0.85);
-    if (clo) drawSprite(ctx, IMG.obelisk, l.x, l.y, { w: 72, h: 172, anchorY: 1 });
-    else if (con && IMG.briarPillar) drawSprite(ctx, IMG.briarPillar, l.x, l.y, { w: 70, h: 172, anchorY: 1 });
-    else drawSprite(ctx, IMG.pillar, l.x, l.y, { w: 70, h: 168, anchorY: 1 });
   }
 }
 
@@ -4058,7 +4020,7 @@ function render() {
     }
     if (isCrimsonDungeon() && typeof state.dungeonMap.drawMapForeground === "function") {
       state.dungeonMap.drawMapForeground(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
-        sprites: { pillarCapSprite: IMG.pillarScarlet || null },
+        sprites: {},
         archLintels: true,
       });
     }
