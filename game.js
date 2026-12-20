@@ -152,6 +152,17 @@ const ART = {
   poiSimpScarlet: "./assets/poi-simp-scarlet.png",
   decalMosaicScarlet: "./assets/decal-mosaic-scarlet.png",
   decalRubbleScarlet: "./assets/decal-rubble-scarlet.png",
+  // Engine Front Door v1.11 / survivors-map-v1.3 pre-rendered 2.5D architecture (Sprite Maker v1.2, built-in image generator).
+  abyssScarlet: "./assets/abyss-scarlet.png",
+  floorScarletV2: "./assets/floor-scarlet-v2.png",
+  borderTrimScarlet: "./assets/border-trim-scarlet.png",
+  carpetScarlet: "./assets/carpet-scarlet.png",
+  daisScarlet: "./assets/dais-scarlet.png",
+  wallNorthScarlet: "./assets/wall-north-scarlet.png",
+  wallSideScarlet: "./assets/wall-side-scarlet.png",
+  wallCornerScarlet: "./assets/wall-corner-scarlet.png",
+  archLintelScarlet: "./assets/arch-lintel-scarlet.png",
+  chandelierScarlet: "./assets/chandelier-scarlet.png",
   hero: "./assets/hero.png",
   shadow: "./assets/shadow.png",
   brazier: "./assets/brazier.png",
@@ -3001,6 +3012,8 @@ function reset() {
       // survivors-map-v1.2 (2026-12-20): Splaze asked for every column removed (no column art, no column shadows, no column collision cells).
       pillars: false,
       rockIslands: false,
+      // survivors-map-v1.3 (Front Door v1.11): architectural room templates (nave, cruciform, octagonal sanctum, alcove hall).
+      roomStyle: "architectural",
       idlePingSec: 16,
       sconceSpacingCells: 5,
       // Front Door v1.9 (survivors-map-v1.1): Scarlet Nave lore labels instead of preset defaults.
@@ -3312,6 +3325,15 @@ function dungeonSprites() {
     floorDecalSprites: decals,
     poiSprite: IMG.poiReliquaryScarlet || null,
     bossDenSprite: IMG.poiReliquaryScarlet || null,
+    // survivors-map-v1.3 4-layer 2.5D architecture slots (bespoke Scarlet Nave art, no procedural fallbacks).
+    abyssSprite: IMG.abyssScarlet || null,
+    floorSprites: [IMG.floor, IMG.floorScarletV2].filter(Boolean),
+    borderTrimSprite: IMG.borderTrimScarlet || null,
+    carpetSprite: IMG.carpetScarlet || null,
+    daisSprite: IMG.daisScarlet || null,
+    wallNorthSprite: IMG.wallNorthScarlet || null,
+    wallSideSprite: IMG.wallSideScarlet || null,
+    wallCornerSprite: IMG.wallCornerScarlet || null,
     poiSpritesByKind: {
       relic_chest: IMG.poiReliquaryScarlet || null,
       evolution_chest: IMG.poiReliquaryScarlet || null,
@@ -3319,6 +3341,19 @@ function dungeonSprites() {
       boss_altar: IMG.poiReliquaryScarlet || null,
     },
   };
+}
+
+function drawScarletDoorwayArches(vx, vy) {
+  if (!isCrimsonDungeon() || !IMG.archLintelScarlet) return;
+  const dm = state.dungeonMap;
+  if (!dm || typeof dm.getDoorwayArches !== "function") return;
+  const cs = dm.cellSize;
+  for (const a of dm.getDoorwayArches()) {
+    const span = a.widthPx + cs;
+    const depth = Math.round(span * 0.36);
+    if (a.x + span < vx || a.x - span > vx + VIEW_W || a.y + span < vy || a.y - span > vy + VIEW_H) continue;
+    drawDecal(ctx, IMG.archLintelScarlet, a.x, a.y, span, depth, 0.9, a.orientation === "vertical" ? Math.PI / 2 : 0);
+  }
 }
 
 function drawDungeonWorldProps(vx, vy) {
@@ -3974,7 +4009,18 @@ function render() {
       state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
         theme: SCARLET_NAVE_THEME,
         elapsedSec: state.t,
-        wallFacadeHeight: 18,
+        wallFacadeHeight: 34,
+        wallAutoTile: true,
+        // Layer 1: parallax abyss below the cathedral
+        abyss: true,
+        abyssParallax: 0.35,
+        // Layer 2: multi-zone floors (stone variants, border trim, carpet runner, dais)
+        floorZones: true,
+        // Layer 3: stained-glass light shafts (crimson/amber) + subtle ground mist
+        lightShafts: true,
+        lightShaftColors: ["#dc2626", "#f59e0b", "#b91c3c", "#fbbf24"],
+        groundMist: true,
+        mistAlpha: 0.15,
         wallShadows: true,
         shadowOffset: { x: 8, y: 12 },
         shadowAlpha: 0.34,
@@ -4020,9 +4066,20 @@ function render() {
     }
     if (isCrimsonDungeon() && typeof state.dungeonMap.drawMapForeground === "function") {
       state.dungeonMap.drawMapForeground(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
-        sprites: {},
+        sprites: {
+          archLintelSprite: IMG.archLintelScarlet || null,
+          chandelierSprite: IMG.chandelierScarlet || null,
+        },
         archLintels: true,
+        // survivors-map-v1.3 draws its single archLintelSprite unrotated, so vertical doorway arches get squashed into
+        // thin chain-like strips. We turn the engine pass off and draw the same Sprite Maker arch with drawDecal
+        // (Sprite System), rotated 90 degrees on vertical doorways, in drawScarletDoorwayArches().
+        doorwayArches: false,
+        ceilingRibs: true,
+        ceilingRibAlpha: 0.16,
+        foregroundParallax: 1.14,
       });
+      drawScarletDoorwayArches(vx, vy);
     }
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
     lighting.draw();

@@ -32,7 +32,7 @@ import * as waveChoreography from "./wave-choreography.js";
 import * as weaponProgression from "./weapon-progression.js";
 import * as survivorsMap from "./survivors-map.js";
 
-export const FRONTDOOR_VERSION = "1.10.0-proposed";
+export const FRONTDOOR_VERSION = "1.11.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -130,11 +130,13 @@ export {
   createWeaponProgression, simulateWeaponProgression, verifyWeaponProgression,
 } from "./weapon-progression.js";
 
-// ---- v1.8 / v1.9 / v1.10: Survivors Dungeon & Cavern Map System (survivors-map v1.2) ----
+// ---- v1.8 / v1.9 / v1.10 / v1.11: Survivors Dungeon & Cavern Map System (survivors-map v1.3) ----
 export { survivorsMap };
 export {
   SurvivorsMap, SURVIVORS_MAP_PRESETS, DIAGNOSTIC_THRESHOLDS, DEFAULT_PRESET_LABELS,
   DEFAULT_IGNORE_STATES, DEFAULT_STATIONARY_ROLES,
+  FLOOR_ZONE_STONE, FLOOR_ZONE_PERIMETER, FLOOR_ZONE_CARPET, FLOOR_ZONE_DAIS,
+  ROOM_TEMPLATES, ROOM_STYLES, DEFAULT_LIGHT_SHAFT_COLORS,
   CELL_WALL, CELL_FLOOR_CAVERN, CELL_FLOOR_STONE, CELL_BARRICADE, CELL_PILLAR,
   createSurvivorsMap, verifySurvivorsMap, benchmarkSurvivorsMapSeeds,
 } from "./survivors-map.js";

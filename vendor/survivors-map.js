@@ -1,5 +1,5 @@
 /**
- * Survivors Dungeon & Cavern Map System (survivors-map v1.2, PROPOSED 2026-12-20).
+ * Survivors Dungeon & Cavern Map System (survivors-map v1.3, PROPOSED 2026-12-20).
  * Zero external runtime dependencies. Deterministic via E.rng or numeric seed.
  *
  * Provides:
@@ -13,7 +13,7 @@
  */
 
 export const NAME = "survivors-map";
-export const VERSION = "1.2.0";
+export const VERSION = "1.3.0";
 export const STATUS = "PROPOSED";
 
 export const CELL_WALL = 0;
@@ -142,6 +142,17 @@ export const DIAGNOSTIC_THRESHOLDS = Object.freeze({
   chokepointPeakDensityWarn: 6,
 });
 
+export const FLOOR_ZONE_STONE = 0;
+export const FLOOR_ZONE_PERIMETER = 1;
+export const FLOOR_ZONE_CARPET = 2;
+export const FLOOR_ZONE_DAIS = 3;
+
+export const ROOM_TEMPLATES = Object.freeze(["nave", "cruciform", "octagonal", "alcove_hall", "organic"]);
+
+export const ROOM_STYLES = Object.freeze(["auto", "architectural", "organic"]);
+
+export const DEFAULT_LIGHT_SHAFT_COLORS = Object.freeze(["#dc2626", "#f59e0b", "#8b5cf6", "#facc15"]);
+
 export const DEFAULT_IGNORE_STATES = Object.freeze([
   "encirclement",
   "windup",
@@ -205,6 +216,10 @@ function _resolveSprite(desc) {
   const ok = (desc.complete === undefined || desc.complete) && ((desc.naturalWidth || desc.width || 0) > 0);
   if (!ok) return null;
   return { img: desc, sx: 0, sy: 0, sw: desc.naturalWidth || desc.width, sh: desc.naturalHeight || desc.height, atlas: false };
+}
+
+function hasRadialGradSafe(ctx) {
+  return !!ctx && typeof ctx.createRadialGradient === "function";
 }
 
 function _drawSpriteBox(ctx, sp, dx, dy, dw, dh) {
@@ -532,6 +547,87 @@ function findNearestWalkableCell(grid, cols, rows, gx0, gy0) {
   return null;
 }
 
+// ---- v1.3 Architectural Room Templates ----
+function carveArchitecturalChamber(grid, cellTypes, cols, rows, cellSize, ch, template, rx, ry, floorType, marginCells) {
+  const lo = marginCells;
+  const hiX = cols - 1 - marginCells;
+  const hiY = rows - 1 - marginCells;
+  const minGx = Math.max(lo, Math.floor((ch.x - rx) / cellSize));
+  const maxGx = Math.min(hiX, Math.ceil((ch.x + rx) / cellSize));
+  const minGy = Math.max(lo, Math.floor((ch.y - ry) / cellSize));
+  const maxGy = Math.min(hiY, Math.ceil((ch.y + ry) / cellSize));
+  const setFloor = (gx, gy) => {
+    if (gx < lo || gy < lo || gx > hiX || gy > hiY) return;
+    const idx = gy * cols + gx;
+    grid[idx] = 1;
+    cellTypes[idx] = floorType;
+  };
+  const inRect = (wx, wy, x0, y0, x1, y1) => wx >= x0 && wx <= x1 && wy >= y0 && wy <= y1;
+  const cx = ch.x;
+  const cy = ch.y;
+  for (let gy = minGy; gy <= maxGy; gy++) {
+    const wy = (gy + 0.5) * cellSize;
+    const ady = Math.abs(wy - cy);
+    for (let gx = minGx; gx <= maxGx; gx++) {
+      const wx = (gx + 0.5) * cellSize;
+      const adx = Math.abs(wx - cx);
+      let inside = false;
+      if (template === "octagonal") {
+        const cut = Math.min(rx, ry) * 0.42;
+        inside = adx <= rx && ady <= ry && adx + ady <= rx + ry - cut;
+      } else if (template === "cruciform") {
+        const hall = inRect(wx, wy, cx - rx, cy - ry * 0.62, cx + rx, cy + ry * 0.62);
+        const transept = inRect(wx, wy, cx - rx * 0.46, cy - ry, cx + rx * 0.46, cy + ry);
+        inside = hall || transept;
+      } else if (template === "alcove_hall") {
+        const hall = inRect(wx, wy, cx - rx, cy - ry * 0.66, cx + rx, cy + ry * 0.66);
+        const nicheW = rx * 0.2;
+        const nicheN = inRect(wx, wy, cx - rx * 0.62 - nicheW, cy - ry, cx - rx * 0.62 + nicheW, cy) ||
+          inRect(wx, wy, cx + rx * 0.62 - nicheW, cy - ry, cx + rx * 0.62 + nicheW, cy);
+        const nicheS = inRect(wx, wy, cx - rx * 0.62 - nicheW, cy, cx - rx * 0.62 + nicheW, cy + ry) ||
+          inRect(wx, wy, cx + rx * 0.62 - nicheW, cy, cx + rx * 0.62 + nicheW, cy + ry);
+        inside = hall || nicheN || nicheS;
+      } else {
+        const bevel = cellSize * 1.05;
+        inside = adx <= rx && ady <= ry && !(adx > rx - bevel && ady > ry - bevel);
+      }
+      if (inside) setFloor(gx, gy);
+    }
+  }
+}
+
+function pickRoomTemplate(ch, seed) {
+  if (ch.role === "boss" || ch.role === "start") return "octagonal";
+  let h = (seed ^ 0x9e3779b9) >>> 0;
+  for (let i = 0; i < ch.id.length; i++) h = (Math.imul(h ^ ch.id.charCodeAt(i), 16777619) >>> 0);
+  const pool = ch.role === "pocket" ? ["nave", "octagonal"] : ["nave", "cruciform", "alcove_hall", "nave", "cruciform"];
+  return pool[h % pool.length];
+}
+
+function computeChamberBounds(grid, cols, rows, cellSize, ch) {
+  const cgx = clamp(Math.floor(ch.x / cellSize), 0, cols - 1);
+  const cgy = clamp(Math.floor(ch.y / cellSize), 0, rows - 1);
+  const reach = Math.ceil((ch.radius * 1.35) / cellSize) + 1;
+  let minGx = cgx, maxGx = cgx, minGy = cgy, maxGy = cgy;
+  for (let gy = Math.max(0, cgy - reach); gy <= Math.min(rows - 1, cgy + reach); gy++) {
+    for (let gx = Math.max(0, cgx - reach); gx <= Math.min(cols - 1, cgx + reach); gx++) {
+      if (grid[gy * cols + gx] !== 1) continue;
+      if (dist2D((gx + 0.5) * cellSize, (gy + 0.5) * cellSize, ch.x, ch.y) > ch.radius * 1.3) continue;
+      if (gx < minGx) minGx = gx;
+      if (gx > maxGx) maxGx = gx;
+      if (gy < minGy) minGy = gy;
+      if (gy > maxGy) maxGy = gy;
+    }
+  }
+  return {
+    minGx, maxGx, minGy, maxGy,
+    x: minGx * cellSize,
+    y: minGy * cellSize,
+    w: (maxGx - minGx + 1) * cellSize,
+    h: (maxGy - minGy + 1) * cellSize,
+  };
+}
+
 // ---- Core Generation Pipeline ----
 function buildSingleAttempt(opts, presetDef, attemptSeed) {
   const rng = makeRng(attemptSeed);
@@ -648,9 +744,26 @@ function buildSingleAttempt(opts, presetDef, attemptSeed) {
       const rx = Math.max(ch.radius * 0.96, ch.radius * aspect);
       const ry = Math.max(ch.radius * 0.96, ch.radius / aspect);
       const chamfer = ch.role === "boss" || rng() < 0.55;
-      carveStoneChamber(grid, cellTypes, cols, rows, cellSize, ch.x, ch.y, rx, ry, chamfer, floorType, marginCells);
+      if (opts.roomStyle !== "organic") {
+        const template = pickRoomTemplate(ch, attemptSeed);
+        let trx = rx;
+        let tryy = ry;
+        if (template === "nave" || template === "alcove_hall") {
+          trx = Math.max(rx, ry) * 1.12;
+          tryy = Math.min(rx, ry) * 0.92;
+        } else if (template === "cruciform") {
+          trx = Math.max(rx, ry) * 1.08;
+          tryy = Math.max(rx, ry) * 1.02;
+        }
+        carveArchitecturalChamber(grid, cellTypes, cols, rows, cellSize, ch, template, trx, tryy, floorType, marginCells);
+        ch.template = template;
+      } else {
+        carveStoneChamber(grid, cellTypes, cols, rows, cellSize, ch.x, ch.y, rx, ry, chamfer, floorType, marginCells);
+        ch.template = chamfer ? "octagonal" : "nave";
+      }
     } else {
       carveOrganicChamber(grid, cellTypes, cols, rows, cellSize, ch.x, ch.y, ch.radius, rng, floorType, marginCells);
+      ch.template = "organic";
     }
   }
 
@@ -788,6 +901,60 @@ function buildSingleAttempt(opts, presetDef, attemptSeed) {
     }
   }
 
+  // 4b. v1.3: keep >= 150 px kite clearance between architectural-room pillars and chamber walls.
+  // Pillars that end up closer (cruciform arm tips, alcove niches) are removed and their cells restored to floor.
+  if (opts.roomStyle !== "organic" && pillars.some((pl) => pl.kind === "pillar")) {
+    const minGap = 150;
+    const kept = [];
+    for (const pl of pillars) {
+      if (pl.kind !== "pillar") {
+        kept.push(pl);
+        continue;
+      }
+      const cgx = Math.floor(pl.x / cellSize);
+      const cgy = Math.floor(pl.y / cellSize);
+      let gap = Infinity;
+      for (let gy = Math.max(0, cgy - 14); gy <= Math.min(rows - 1, cgy + 14); gy++) {
+        for (let gx = Math.max(0, cgx - 14); gx <= Math.min(cols - 1, cgx + 14); gx++) {
+          const i = gy * cols + gx;
+          if (grid[i] !== 0 || cellTypes[i] === CELL_PILLAR) continue;
+          const d = Math.hypot((gx + 0.5) * cellSize - pl.x, (gy + 0.5) * cellSize - pl.y) - pl.radius - cellSize * 0.5;
+          if (d < gap) gap = d;
+        }
+      }
+      if (gap >= minGap) {
+        kept.push(pl);
+        continue;
+      }
+      const rr = pl.radius + cellSize;
+      const minGx = Math.max(0, Math.floor((pl.x - rr) / cellSize));
+      const maxGx = Math.min(cols - 1, Math.ceil((pl.x + rr) / cellSize));
+      const minGy = Math.max(0, Math.floor((pl.y - rr) / cellSize));
+      const maxGy = Math.min(rows - 1, Math.ceil((pl.y + rr) / cellSize));
+      for (let gy = minGy; gy <= maxGy; gy++) {
+        for (let gx = minGx; gx <= maxGx; gx++) {
+          const i = gy * cols + gx;
+          if (cellTypes[i] !== CELL_PILLAR) continue;
+          const wx = (gx + 0.5) * cellSize;
+          const wy = (gy + 0.5) * cellSize;
+          // Only restore cells belonging to this pillar (nearest pillar wins)
+          let nearest = pl;
+          let nd = dist2D(wx, wy, pl.x, pl.y);
+          for (const other of pillars) {
+            if (other === pl || other.kind !== "pillar") continue;
+            const od = dist2D(wx, wy, other.x, other.y);
+            if (od < nd) { nd = od; nearest = other; }
+          }
+          if (nearest !== pl) continue;
+          grid[i] = 1;
+          cellTypes[i] = CELL_FLOOR_STONE;
+        }
+      }
+    }
+    pillars.length = 0;
+    for (const pl of kept) pillars.push(pl);
+  }
+
   // 5. Organic Smoothing (never narrows corridors)
   if (presetDef.smoothPasses > 0) {
     smoothGridOrganic(grid, cellTypes, cols, rows, marginCells, presetDef.smoothPasses);
@@ -821,6 +988,10 @@ function buildSingleAttempt(opts, presetDef, attemptSeed) {
       ch.anchorX = ch.x;
       ch.anchorY = ch.y;
     }
+  }
+
+  for (const ch of chambers) {
+    ch.bounds = computeChamberBounds(grid, cols, rows, cellSize, ch);
   }
 
   // Cyclomatic loop count on open edges (E_open - V + 1)
@@ -993,16 +1164,21 @@ export function createSurvivorsMap(config = {}) {
       : typeof c.islandChance === "number" && Number.isFinite(c.islandChance)
         ? clamp(c.islandChance, 0, 1)
         : presetDef.islandChance,
+    roomStyle: typeof c.roomStyle === "string" && ROOM_STYLES.includes(c.roomStyle) ? c.roomStyle : "auto",
   };
 
   let customPoiLabels = c.poiLabels && typeof c.poiLabels === "object" ? Object.assign({}, c.poiLabels) : null;
   let customBossDenLabel = typeof c.bossDenLabel === "string" && c.bossDenLabel.trim() ? c.bossDenLabel.trim() : null;
 
   let built = null;
-  for (let attempt = 0; attempt < 24; attempt++) {
+  const forcedAttempt = Number.isInteger(c._attemptIndex) && c._attemptIndex >= 0 && c._attemptIndex < 24 ? c._attemptIndex : null;
+  for (let attempt = forcedAttempt === null ? 0 : forcedAttempt; attempt < (forcedAttempt === null ? 24 : forcedAttempt + 1); attempt++) {
     const attemptSeed = ((baseSeed + Math.imul(attempt, 7919)) >>> 0) || 1;
     built = buildSingleAttempt(opts, presetDef, attemptSeed);
-    if (built) break;
+    if (built) {
+      built.attemptIndex = attempt;
+      break;
+    }
   }
   if (!built) {
     throw new Error("survivors-map: failed to build valid map topology after 24 deterministic attempts");
@@ -1349,6 +1525,307 @@ export function createSurvivorsMap(config = {}) {
       out.push(Object.assign({}, d));
     }
     return out;
+  }
+
+  // ---- v1.3 Floor Zones, Doorway Arches & Architectural Anchors ----
+  const floorZones = new Uint8Array(totalCells);
+  const floorVariants = new Uint8Array(totalCells);
+  const chamberOwner = new Int16Array(totalCells).fill(-1);
+  const chamberIndexById = new Map();
+  built.chambers.forEach((ch, i) => chamberIndexById.set(ch.id, i));
+
+  function _isWallish(gx, gy) {
+    if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return true;
+    return grid[gy * cols + gx] !== 1;
+  }
+
+  (function _assignChamberOwners() {
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        const idx = gy * cols + gx;
+        if (grid[idx] !== 1) continue;
+        const wx = (gx + 0.5) * cellSize;
+        const wy = (gy + 0.5) * cellSize;
+        let best = -1;
+        let bestScore = Infinity;
+        for (let i = 0; i < built.chambers.length; i++) {
+          const ch = built.chambers[i];
+          const b = ch.bounds;
+          const inside = b && gx >= b.minGx && gx <= b.maxGx && gy >= b.minGy && gy <= b.maxGy;
+          const d = dist2D(wx, wy, ch.x, ch.y);
+          if (!inside && d > ch.radius * 1.25) continue;
+          const score = d / Math.max(1, ch.radius) - (inside ? 0.35 : 0);
+          if (score < bestScore) {
+            bestScore = score;
+            best = i;
+          }
+        }
+        chamberOwner[idx] = best;
+      }
+    }
+  })();
+
+  function _inChamberFootprint(ch, gx, gy) {
+    const idx = gy * cols + gx;
+    return chamberOwner[idx] === chamberIndexById.get(ch.id);
+  }
+
+  const cachedDoorwayArches = [];
+  (function _buildDoorwaysAndZones() {
+    // 1. Perimeter trim: walkable cells touching a wall / void / pillar / barricade (8-neighborhood)
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        const idx = gy * cols + gx;
+        const h = ((gx * 73856093) ^ (gy * 19349663) ^ built.seed) >>> 0;
+        floorVariants[idx] = (h >>> 3) & 3;
+        if (grid[idx] !== 1) continue;
+        let edge = false;
+        for (let oy = -1; oy <= 1 && !edge; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            if (ox === 0 && oy === 0) continue;
+            if (_isWallish(gx + ox, gy + oy)) { edge = true; break; }
+          }
+        }
+        floorZones[idx] = edge ? FLOOR_ZONE_PERIMETER : FLOOR_ZONE_STONE;
+      }
+    }
+
+    // 2. Doorway thresholds: walkable chamber-footprint cells 4-adjacent to a walkable corridor cell
+    const doorwayCellsByChamber = new Map();
+    for (let gy = 1; gy < rows - 1; gy++) {
+      for (let gx = 1; gx < cols - 1; gx++) {
+        const idx = gy * cols + gx;
+        if (grid[idx] !== 1) continue;
+        const owner = chamberOwner[idx];
+        if (owner < 0) continue;
+        const neigh = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        for (const [ox, oy] of neigh) {
+          const ni = (gy + oy) * cols + (gx + ox);
+          if (grid[ni] === 1 && chamberOwner[ni] < 0) {
+            if (!doorwayCellsByChamber.has(owner)) doorwayCellsByChamber.set(owner, []);
+            doorwayCellsByChamber.get(owner).push({ gx, gy, ox, oy });
+            break;
+          }
+        }
+      }
+    }
+
+    // Cluster doorway cells into thresholds
+    let archSeq = 0;
+    const chamberDoorways = new Map();
+    for (const [owner, cells] of doorwayCellsByChamber) {
+      const ch = built.chambers[owner];
+      const used = new Set();
+      const clusters = [];
+      for (const cell of cells) {
+        const key = cell.gx + "," + cell.gy;
+        if (used.has(key)) continue;
+        const stack = [cell];
+        used.add(key);
+        const cluster = [];
+        while (stack.length) {
+          const cur = stack.pop();
+          cluster.push(cur);
+          for (const other of cells) {
+            const ok = other.gx + "," + other.gy;
+            if (used.has(ok)) continue;
+            if (Math.abs(other.gx - cur.gx) + Math.abs(other.gy - cur.gy) <= 1) {
+              used.add(ok);
+              stack.push(other);
+            }
+          }
+        }
+        clusters.push(cluster);
+      }
+      const list = [];
+      clusters.sort((a, b) => (a[0].gy - b[0].gy) || (a[0].gx - b[0].gx));
+      for (const cluster of clusters) {
+        if (cluster.length < 3) continue;
+        let sx = 0, sy = 0, sgx = 0, sgy = 0, outX = 0, outY = 0;
+        let minGx = Infinity, maxGx = -Infinity, minGy = Infinity, maxGy = -Infinity;
+        for (const c of cluster) {
+          sx += (c.gx + 0.5) * cellSize;
+          sy += (c.gy + 0.5) * cellSize;
+          sgx += c.gx;
+          sgy += c.gy;
+          outX += c.ox;
+          outY += c.oy;
+          minGx = Math.min(minGx, c.gx); maxGx = Math.max(maxGx, c.gx);
+          minGy = Math.min(minGy, c.gy); maxGy = Math.max(maxGy, c.gy);
+        }
+        const n = cluster.length;
+        const horizontalSpan = maxGx - minGx;
+        const verticalSpan = maxGy - minGy;
+        // A doorway whose cells span vertically is a vertical opening (corridor runs horizontally)
+        const orientation = Math.abs(outX) >= Math.abs(outY) ? "vertical" : "horizontal";
+        const widthPx = (Math.max(horizontalSpan, verticalSpan) + 1) * cellSize;
+        const arch = {
+          id: "doorway_arch_" + (++archSeq),
+          x: Math.round(sx / n),
+          y: Math.round(sy / n),
+          gx: Math.round(sgx / n),
+          gy: Math.round(sgy / n),
+          orientation,
+          widthPx,
+          chamberId: ch.id,
+        };
+        cachedDoorwayArches.push(arch);
+        list.push(arch);
+      }
+      chamberDoorways.set(owner, list);
+    }
+
+    // 3. Carpet runners: from each doorway straight toward chamber center (axis aligned), 3 cells wide,
+    //    plus the spine of rectangular / cruciform naves.
+    const paintCarpet = (gx, gy, owner) => {
+      if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return;
+      const idx = gy * cols + gx;
+      if (grid[idx] !== 1) return;
+      if (chamberOwner[idx] !== owner) return;
+      if (floorZones[idx] === FLOOR_ZONE_DAIS) return;
+      floorZones[idx] = FLOOR_ZONE_CARPET;
+    };
+    // dais first so carpet stops at dais edge
+    for (let i = 0; i < built.chambers.length; i++) {
+      const ch = built.chambers[i];
+      if (ch.role === "pocket") continue;
+      const major = ch.role === "boss" || ch.role === "start" || ch.radius >= 330;
+      if (!major) continue;
+      const rDais = ch.role === "boss" ? cellSize * 3.4 : cellSize * 2.6;
+      const ccx = ch.anchorX || ch.x;
+      const ccy = ch.anchorY || ch.y;
+      const reach = Math.ceil(rDais / cellSize) + 1;
+      const cgx = Math.floor(ccx / cellSize);
+      const cgy = Math.floor(ccy / cellSize);
+      for (let gy = cgy - reach; gy <= cgy + reach; gy++) {
+        for (let gx = cgx - reach; gx <= cgx + reach; gx++) {
+          if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) continue;
+          const idx = gy * cols + gx;
+          if (grid[idx] !== 1 || chamberOwner[idx] !== i) continue;
+          const dx = (gx + 0.5) * cellSize - ccx;
+          const dy = (gy + 0.5) * cellSize - ccy;
+          const oct = Math.abs(dx) + Math.abs(dy) <= rDais * 1.25;
+          if (Math.hypot(dx, dy) <= rDais && oct) floorZones[idx] = FLOOR_ZONE_DAIS;
+        }
+      }
+    }
+    for (const [owner, list] of chamberDoorways) {
+      const ch = built.chambers[owner];
+      const ccx = ch.anchorX || ch.x;
+      const ccy = ch.anchorY || ch.y;
+      const cgx = Math.floor(ccx / cellSize);
+      const cgy = Math.floor(ccy / cellSize);
+      for (const d of list) {
+        // Step from doorway toward center: first along the corridor axis, then perpendicular
+        let gx = d.gx;
+        let gy = d.gy;
+        const horizFirst = d.orientation === "vertical";
+        const stepAxis = (axis) => {
+          let guard = 0;
+          while (guard++ < 80) {
+            if (axis === "x") {
+              if (gx === cgx) break;
+              gx += gx < cgx ? 1 : -1;
+            } else {
+              if (gy === cgy) break;
+              gy += gy < cgy ? 1 : -1;
+            }
+            for (let w = -1; w <= 1; w++) {
+              if (axis === "x") paintCarpet(gx, gy + w, owner);
+              else paintCarpet(gx + w, gy, owner);
+            }
+            if (floorZones[gy * cols + gx] === FLOOR_ZONE_DAIS) break;
+          }
+        };
+        for (let w = -1; w <= 1; w++) {
+          if (horizFirst) paintCarpet(gx, gy + w, owner);
+          else paintCarpet(gx + w, gy, owner);
+        }
+        if (horizFirst) { stepAxis("x"); stepAxis("y"); }
+        else { stepAxis("y"); stepAxis("x"); }
+      }
+      if (ch.template === "nave" || ch.template === "cruciform" || ch.template === "alcove_hall") {
+        const b = ch.bounds;
+        if (b) {
+          for (let gx = b.minGx; gx <= b.maxGx; gx++) {
+            for (let w = -1; w <= 1; w++) paintCarpet(gx, cgy + w, owner);
+          }
+          if (ch.template === "cruciform") {
+            for (let gy = b.minGy; gy <= b.maxGy; gy++) {
+              for (let w = -1; w <= 1; w++) paintCarpet(cgx + w, gy, owner);
+            }
+          }
+        }
+      }
+    }
+  })();
+
+  function getFloorZones() {
+    return { zones: floorZones, variants: floorVariants, cols, rows, cellSize };
+  }
+
+  function getDoorwayArches(filterOpts = {}) {
+    const fo = filterOpts && typeof filterOpts === "object" ? filterOpts : {};
+    const vp = fo.viewport && typeof fo.viewport === "object" ? fo.viewport : null;
+    return cachedDoorwayArches
+      .filter((a) => !fo.chamberId || a.chamberId === fo.chamberId)
+      .filter((a) => !vp || (a.x >= vp.x && a.x <= vp.x + vp.w && a.y >= vp.y && a.y <= vp.y + vp.h))
+      .map((a) => Object.assign({}, a));
+  }
+
+  const cachedStainedGlass = [];
+  (function _buildStainedGlass() {
+    const colors = DEFAULT_LIGHT_SHAFT_COLORS;
+    const spacing = cellSize * 6;
+    let seq = 0;
+    for (let i = 0; i < built.chambers.length; i++) {
+      const ch = built.chambers[i];
+      if (ch.style !== "stone" && ch.role !== "boss") continue;
+      const b = ch.bounds;
+      if (!b) continue;
+      let lastX = -Infinity;
+      for (let gx = b.minGx; gx <= b.maxGx; gx++) {
+        // find north wall: wall cell with floor south, scanning from top of bounds upward a little
+        for (let gy = Math.max(1, b.minGy - 1); gy <= Math.min(rows - 2, b.minGy + 3); gy++) {
+          const idx = gy * cols + gx;
+          if (grid[idx] !== 0 || cellTypes[idx] !== CELL_WALL) continue;
+          if (grid[idx + cols] !== 1) continue;
+          if (chamberOwner[idx + cols] !== i) break;
+          const wx = (gx + 0.5) * cellSize;
+          if (wx - lastX < spacing) break;
+          if (built.barricades.some((bb) => dist2D(wx, gy * cellSize, bb.x, bb.y) < cellSize * 2)) break;
+          lastX = wx;
+          const side = (seq % 2 === 0) ? 1 : -1;
+          cachedStainedGlass.push({
+            id: "stained_glass_" + (++seq),
+            x: Math.round(wx),
+            y: Math.round((gy + 1) * cellSize),
+            gx,
+            gy,
+            chamberId: ch.id,
+            color: colors[(seq - 1) % colors.length],
+            angle: +(Math.PI / 2 + side * 0.38).toFixed(3),
+            length: Math.round(cellSize * 5.2),
+            width: Math.round(cellSize * 1.6),
+          });
+          break;
+        }
+      }
+    }
+  })();
+
+  function getArchitecturalAnchors(filterOpts = {}) {
+    const fo = filterOpts && typeof filterOpts === "object" ? filterOpts : {};
+    const vp = fo.viewport && typeof fo.viewport === "object" ? fo.viewport : null;
+    const inVp = (a) => !vp || (a.x >= vp.x && a.x <= vp.x + vp.w && a.y >= vp.y && a.y <= vp.y + vp.h);
+    return {
+      doorwayArches: getDoorwayArches(fo).filter(inVp),
+      stainedGlassWindows: cachedStainedGlass
+        .filter((w) => !fo.chamberId || w.chamberId === fo.chamberId)
+        .filter(inVp)
+        .map((w) => Object.assign({}, w)),
+      chamberTemplates: built.chambers.map((ch) => ({ chamberId: ch.id, template: ch.template, role: ch.role, bounds: Object.assign({}, ch.bounds) })),
+    };
   }
 
   function getWallNormal(x, y) {
@@ -2058,6 +2535,10 @@ export function createSurvivorsMap(config = {}) {
       bossDen: built.bossDen,
       sconces: getWallSconces(),
       decals: getFloorDecals(),
+      floorZones,
+      floorVariants,
+      doorwayArches: getDoorwayArches(),
+      architecturalAnchors: getArchitecturalAnchors(),
       toLevelFormat,
     };
   }
@@ -2073,11 +2554,22 @@ export function createSurvivorsMap(config = {}) {
 
     // v1.2 2.5D visual options (all backward-compatible defaults)
     const wallFacades = optsObj.wallFacades !== false;
+    const wallAutoTile = optsObj.wallAutoTile !== false && opts.roomStyle !== "organic";
     const facadeH = clamp(
-      Number.isFinite(optsObj.wallFacadeHeight) ? Math.round(optsObj.wallFacadeHeight) : Math.round(cellSize * 0.45),
+      Number.isFinite(optsObj.wallFacadeHeight) ? Math.round(optsObj.wallFacadeHeight) : (wallAutoTile ? Math.min(34, cellSize) : Math.round(cellSize * 0.45)),
       4,
       cellSize
     );
+    // v1.3 pre-rendered 2.5D architecture options
+    const abyss = optsObj.abyss !== false;
+    const abyssParallax = Number.isFinite(optsObj.abyssParallax) ? clamp(optsObj.abyssParallax, 0, 1) : 0.35;
+    const abyssTint = typeof optsObj.abyssTint === "string" && optsObj.abyssTint ? optsObj.abyssTint : null;
+    const abyssRimGlow = optsObj.abyssRimGlow !== false;
+    const floorZonesOn = optsObj.floorZones !== false;
+    const lightShafts = optsObj.lightShafts !== false;
+    const lightShaftColors = Array.isArray(optsObj.lightShaftColors) && optsObj.lightShaftColors.length ? optsObj.lightShaftColors : DEFAULT_LIGHT_SHAFT_COLORS;
+    const groundMist = optsObj.groundMist !== false;
+    const mistAlpha = Number.isFinite(optsObj.mistAlpha) ? clamp(optsObj.mistAlpha, 0, 0.6) : 0.12;
     const explicitFacadeTint = typeof optsObj.wallFacadeTint === "string" && optsObj.wallFacadeTint ? optsObj.wallFacadeTint : null;
     const facadeBaseColor = explicitFacadeTint || theme.wallFacade || "#141824";
     const wallTopHighlight = theme.wallTopHighlight || theme.wallRim;
@@ -2108,6 +2600,21 @@ export function createSurvivorsMap(config = {}) {
     const spWallFacade = rawSprites
       ? _resolveSprite(rawSprites.wallFacadeSprite)
       : _resolveSprite(optsObj.wallFacadeSprite);
+    const spAbyss = rawSprites ? _resolveSprite(rawSprites.abyssSprite) : _resolveSprite(optsObj.abyssSprite);
+    const spBorderTrim = rawSprites ? _resolveSprite(rawSprites.borderTrimSprite) : null;
+    const spCarpet = rawSprites ? _resolveSprite(rawSprites.carpetSprite) : null;
+    const spDais = rawSprites ? _resolveSprite(rawSprites.daisSprite) : null;
+    const spWallNorth = rawSprites ? _resolveSprite(rawSprites.wallNorthSprite) : null;
+    const spWallSide = rawSprites ? _resolveSprite(rawSprites.wallSideSprite) : null;
+    const spWallCorner = rawSprites ? _resolveSprite(rawSprites.wallCornerSprite) : null;
+    const floorVariantSprites = [];
+    if (rawSprites && Array.isArray(rawSprites.floorSprites)) {
+      for (const fs of rawSprites.floorSprites) {
+        const r = _resolveSprite(fs);
+        if (r) floorVariantSprites.push(r);
+      }
+    }
+    const roomPlates = rawSprites && rawSprites.roomPlateSprites ? rawSprites.roomPlateSprites : (optsObj.roomPlateSprites || null);
     const spBarricade = rawSprites ? _resolveSprite(rawSprites.barricadeSprite) : null;
     const spPillar = rawSprites ? _resolveSprite(rawSprites.pillarSprite) : null;
     const spPoiDefault = rawSprites ? _resolveSprite(rawSprites.poiSprite) : null;
@@ -2146,6 +2653,77 @@ export function createSurvivorsMap(config = {}) {
     ctx.fillStyle = theme.wallFill;
     ctx.fillRect(camX, camY, viewW, viewH);
 
+    // Layer 1: parallax abyss / lower cathedral vault behind the dungeon walls
+    if (abyss) {
+      const px = camX * abyssParallax;
+      const py = camY * abyssParallax;
+      if (spAbyss) {
+        const tw = Math.max(16, spAbyss.sw || 256);
+        const th = Math.max(16, spAbyss.sh || 256);
+        const ox = ((px % tw) + tw) % tw;
+        const oy = ((py % th) + th) % th;
+        for (let y = camY - oy; y < camY + viewH; y += th) {
+          for (let x = camX - ox; x < camX + viewW; x += tw) {
+            _drawSpriteBox(ctx, spAbyss, x, y, tw + 0.5, th + 0.5);
+          }
+        }
+        if (abyssTint) {
+          ctx.save();
+          ctx.globalAlpha = 0.35;
+          ctx.fillStyle = abyssTint;
+          ctx.fillRect(camX, camY, viewW, viewH);
+          ctx.restore();
+        }
+      } else {
+        if (hasLinearGrad) {
+          const g = ctx.createLinearGradient(camX, camY, camX, camY + viewH);
+          g.addColorStop(0, abyssTint || "#0b0a1a");
+          g.addColorStop(0.55, "#07060f");
+          g.addColorStop(1, "#030308");
+          ctx.fillStyle = g;
+        } else {
+          ctx.fillStyle = abyssTint || "#07060f";
+        }
+        ctx.fillRect(camX, camY, viewW, viewH);
+        // Distant receding vault ribs / arches shifted by parallax
+        const ribGap = cellSize * 6;
+        const startX = camX - (((px % ribGap) + ribGap) % ribGap) - ribGap;
+        const startY = camY - (((py % ribGap) + ribGap) % ribGap) - ribGap;
+        ctx.save();
+        for (let x = startX; x < camX + viewW + ribGap; x += ribGap) {
+          ctx.fillStyle = "rgba(70, 62, 110, 0.16)";
+          ctx.fillRect(x, camY, cellSize * 0.55, viewH);
+          ctx.fillStyle = "rgba(120, 104, 170, 0.08)";
+          ctx.fillRect(x + cellSize * 0.55, camY, 2, viewH);
+        }
+        for (let y = startY; y < camY + viewH + ribGap; y += ribGap) {
+          ctx.fillStyle = "rgba(60, 54, 96, 0.14)";
+          ctx.fillRect(camX, y, viewW, cellSize * 0.42);
+          // arch crowns between ribs
+          if (typeof ctx.arc === "function") {
+            ctx.strokeStyle = "rgba(130, 112, 190, 0.13)";
+            ctx.lineWidth = 3;
+            for (let x = startX; x < camX + viewW + ribGap; x += ribGap) {
+              ctx.beginPath();
+              ctx.arc(x + ribGap * 0.5, y + ribGap * 0.55, ribGap * 0.36, Math.PI, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+        }
+        // glowing chasm mist
+        if (hasRadialGrad) {
+          const mx = camX + viewW * 0.5 - (px - camX * abyssParallax) * 0.2;
+          const my = camY + viewH * 0.62;
+          const rg = ctx.createRadialGradient(mx, my, 10, mx, my, Math.max(viewW, viewH) * 0.7);
+          rg.addColorStop(0, "rgba(88, 60, 150, 0.16)");
+          rg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = rg;
+          ctx.fillRect(camX, camY, viewW, viewH);
+        }
+        ctx.restore();
+      }
+    }
+
     const trimW = Math.max(3, Math.round(cellSize * 0.14));
     const drawCellSize = cellSize * tileScale;
 
@@ -2178,6 +2756,130 @@ export function createSurvivorsMap(config = {}) {
       }
     }
 
+    // Pass 1b (v1.3): multi-zone floors, variants, and room plates
+    if (floorZonesOn) {
+      const variantTint = ["rgba(255,255,255,0.025)", "rgba(0,0,0,0.07)", "rgba(90,80,120,0.06)", "rgba(255,230,200,0.03)"];
+      for (let gy = minGy; gy <= maxGy; gy++) {
+        const rowOff = gy * cols;
+        for (let gx = minGx; gx <= maxGx; gx++) {
+          const idx = rowOff + gx;
+          if (grid[idx] !== 1) continue;
+          const wx = gx * cellSize;
+          const wy = gy * cellSize;
+          const zone = floorZones[idx];
+          if (floorVariantSprites.length > 0 && zone === FLOOR_ZONE_STONE) {
+            _drawSpriteBox(ctx, floorVariantSprites[floorVariants[idx] % floorVariantSprites.length], wx, wy, cellSize + 0.5, cellSize + 0.5);
+          } else if (zone === FLOOR_ZONE_STONE) {
+            ctx.fillStyle = variantTint[floorVariants[idx]];
+            ctx.fillRect(wx, wy, cellSize, cellSize);
+            // subtle flagstone joints, offset per variant to break the checkerboard
+            ctx.fillStyle = "rgba(0,0,0,0.13)";
+            const off = (floorVariants[idx] & 1) ? cellSize * 0.5 : 0;
+            ctx.fillRect(wx, wy + cellSize - 1, cellSize, 1);
+            ctx.fillRect(wx + ((gx & 1) ? off : cellSize - off - 1), wy, 1, cellSize);
+          }
+          if (zone === FLOOR_ZONE_PERIMETER) {
+            if (spBorderTrim && _drawSpriteBox(ctx, spBorderTrim, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
+              // trim sprite
+            } else {
+              ctx.fillStyle = "rgba(18, 20, 30, 0.42)";
+              ctx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
+              ctx.fillStyle = "rgba(190, 180, 210, 0.07)";
+              ctx.fillRect(wx + 2, wy + 2, cellSize - 4, cellSize - 4);
+              ctx.fillStyle = "rgba(0,0,0,0.28)";
+              ctx.fillRect(wx, wy + cellSize - 2, cellSize, 2);
+              ctx.fillRect(wx + cellSize - 2, wy, 2, cellSize);
+            }
+          } else if (zone === FLOOR_ZONE_CARPET) {
+            if (spCarpet && _drawSpriteBox(ctx, spCarpet, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
+              // carpet sprite
+            } else {
+              ctx.fillStyle = "#5a0f1e";
+              ctx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
+              ctx.fillStyle = "#7a1628";
+              ctx.fillRect(wx + 3, wy + 3, cellSize - 6, cellSize - 6);
+              // gold piping on carpet edges where neighbor is not carpet
+              ctx.fillStyle = "#c9a24a";
+              const left = gx === 0 || floorZones[idx - 1] !== FLOOR_ZONE_CARPET || grid[idx - 1] !== 1;
+              const right = gx + 1 >= cols || floorZones[idx + 1] !== FLOOR_ZONE_CARPET || grid[idx + 1] !== 1;
+              const up = gy === 0 || floorZones[idx - cols] !== FLOOR_ZONE_CARPET || grid[idx - cols] !== 1;
+              const down = gy + 1 >= rows || floorZones[idx + cols] !== FLOOR_ZONE_CARPET || grid[idx + cols] !== 1;
+              if (left) ctx.fillRect(wx + 2, wy, 2, cellSize);
+              if (right) ctx.fillRect(wx + cellSize - 4, wy, 2, cellSize);
+              if (up) ctx.fillRect(wx, wy + 2, cellSize, 2);
+              if (down) ctx.fillRect(wx, wy + cellSize - 4, cellSize, 2);
+              // subtle woven diamond
+              ctx.fillStyle = "rgba(230, 190, 110, 0.16)";
+              ctx.fillRect(wx + cellSize * 0.42, wy + cellSize * 0.42, cellSize * 0.16, cellSize * 0.16);
+            }
+          } else if (zone === FLOOR_ZONE_DAIS) {
+            if (spDais && _drawSpriteBox(ctx, spDais, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
+              // dais sprite
+            } else {
+              ctx.fillStyle = "#3b3646";
+              ctx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
+              ctx.fillStyle = "rgba(214, 190, 140, 0.10)";
+              ctx.fillRect(wx + 2, wy + 2, cellSize - 4, cellSize - 4);
+              ctx.fillStyle = "rgba(0,0,0,0.22)";
+              ctx.fillRect(wx, wy + cellSize - 1.5, cellSize, 1.5);
+            }
+          }
+        }
+      }
+      // Dais medallion rings around major chamber centers
+      for (const ch of built.chambers) {
+        if (ch.role === "pocket") continue;
+        const ccx = ch.anchorX || ch.x;
+        const ccy = ch.anchorY || ch.y;
+        const rD = ch.role === "boss" ? cellSize * 3.4 : cellSize * 2.6;
+        if (ccx + rD < camX || ccx - rD > camX + viewW || ccy + rD < camY || ccy - rD > camY + viewH) continue;
+        if (spDais) continue;
+        ctx.save();
+        ctx.strokeStyle = "rgba(212, 178, 104, 0.55)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(ccx, ccy, rD * 0.86, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(20, 16, 28, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ccx, ccy, rD * 0.62, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(212, 178, 104, 0.28)";
+        ctx.lineWidth = 1.5;
+        for (let k = 0; typeof ctx.moveTo === "function" && typeof ctx.lineTo === "function" && k < 8; k++) {
+          const a = (Math.PI * 2 * k) / 8;
+          ctx.beginPath();
+          ctx.moveTo(ccx + Math.cos(a) * rD * 0.64, ccy + Math.sin(a) * rD * 0.64);
+          ctx.lineTo(ccx + Math.cos(a) * rD * 0.84, ccy + Math.sin(a) * rD * 0.84);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // Room plates stamped over chamber bounds
+      if (roomPlates) {
+        for (const ch of built.chambers) {
+          const b = ch.bounds;
+          if (!b) continue;
+          let desc = null;
+          if (Array.isArray(roomPlates)) desc = roomPlates.length ? roomPlates[(chamberIndexById.get(ch.id) || 0) % roomPlates.length] : null;
+          else if (typeof roomPlates === "object") desc = roomPlates[ch.template] || roomPlates[ch.role] || roomPlates.default || null;
+          const sp = _resolveSprite(desc);
+          if (!sp) continue;
+          if (b.x + b.w < camX || b.x > camX + viewW || b.y + b.h < camY || b.y > camY + viewH) continue;
+          ctx.save();
+          if (typeof ctx.rect === "function" && typeof ctx.clip === "function") {
+            ctx.beginPath();
+            // clip plate to walkable chamber cells by clipping to bounds; seams avoided by exact bounds alignment
+            ctx.rect(b.x, b.y, b.w, b.h);
+            ctx.clip();
+          }
+          _drawSpriteBox(ctx, sp, b.x, b.y, b.w, b.h);
+          ctx.restore();
+        }
+      }
+    }
+
     // Pass 2: Deterministic Floor Storytelling Decals (beneath shadows & POIs)
     if (resolvedDecals.length > 0 && decalDensity > 0) {
       const maxDecals = Math.round(cachedDecals.length * decalDensity);
@@ -2185,6 +2887,12 @@ export function createSurvivorsMap(config = {}) {
       for (let i = 0; i < maxDecals; i++) {
         const dec = cachedDecals[i];
         if (dec.x + pad < camX || dec.x - pad > camX + viewW || dec.y + pad < camY || dec.y - pad > camY + viewH) continue;
+        if (floorZonesOn) {
+          const dgx = clamp(Math.floor(dec.x / cellSize), 0, cols - 1);
+          const dgy = clamp(Math.floor(dec.y / cellSize), 0, rows - 1);
+          const dz = floorZones[dgy * cols + dgx];
+          if (dz === FLOOR_ZONE_CARPET || dz === FLOOR_ZONE_DAIS) continue;
+        }
         const dsp = resolvedDecals[dec.spriteIndex % resolvedDecals.length];
         const dw = cellSize * 1.45 * dec.scale;
         const dh = dw;
@@ -2394,6 +3102,187 @@ export function createSurvivorsMap(config = {}) {
       }
     }
 
+    // Pass 4b (v1.3): tall auto-tiled architectural wall dressing + abyss cliff rims
+    if (wallAutoTile || (abyss && abyssRimGlow)) {
+      const isWallCell = (gx, gy) => gx >= 0 && gy >= 0 && gx < cols && gy < rows && grid[gy * cols + gx] === 0 && cellTypes[gy * cols + gx] === CELL_WALL;
+      const isFloorCell = (gx, gy) => gx >= 0 && gy >= 0 && gx < cols && gy < rows && grid[gy * cols + gx] === 1;
+      for (let gy = minGy; gy <= maxGy; gy++) {
+        const wy = gy * cellSize;
+        for (let gx = minGx; gx <= maxGx; gx++) {
+          if (!isWallCell(gx, gy)) continue;
+          const wx = gx * cellSize;
+          const nF = isFloorCell(gx, gy - 1);
+          const sF = isFloorCell(gx, gy + 1);
+          const wF = isFloorCell(gx - 1, gy);
+          const eF = isFloorCell(gx + 1, gy);
+          const mask = (nF ? 1 : 0) | (eF ? 2 : 0) | (sF ? 4 : 0) | (wF ? 8 : 0);
+          if (wallAutoTile && mask !== 0) {
+            // directional sprite selection by 4-bit cardinal mask
+            const corner = (nF || sF) && (eF || wF);
+            const side = (eF || wF) && !(nF || sF);
+            const dirSp = corner ? spWallCorner : side ? spWallSide : nF ? spWallNorth : null;
+            if (dirSp) _drawSpriteBox(ctx, dirSp, wx, wy, cellSize + 0.5, cellSize + 0.5);
+            // wall top stone courses
+            ctx.fillStyle = "rgba(255,255,255,0.045)";
+            ctx.fillRect(wx + 3, wy + cellSize * 0.38, cellSize - 6, 1.5);
+            ctx.fillStyle = "rgba(0,0,0,0.18)";
+            ctx.fillRect(wx + ((gx & 1) ? cellSize * 0.3 : cellSize * 0.68), wy + 4, 1.5, cellSize * 0.3);
+            // crisp top cornice trim on exposed edges
+            ctx.fillStyle = wallTopHighlight;
+            ctx.globalAlpha = 0.85;
+            if (nF) ctx.fillRect(wx, wy, cellSize, 3);
+            if (wF) ctx.fillRect(wx, wy, 3, cellSize);
+            ctx.globalAlpha = 1;
+            // beveled side-wall edges
+            if (eF) {
+              ctx.fillStyle = "rgba(0,0,0,0.38)";
+              ctx.fillRect(wx + cellSize - 4, wy, 4, cellSize);
+              ctx.fillStyle = "rgba(255,255,255,0.10)";
+              ctx.fillRect(wx + cellSize - 6, wy, 2, cellSize);
+            }
+            if (wF) {
+              ctx.fillStyle = "rgba(255,255,255,0.12)";
+              ctx.fillRect(wx + 3, wy, 2, cellSize);
+            }
+            // mitered corner caps
+            if (corner) {
+              ctx.fillStyle = wallTopHighlight;
+              ctx.globalAlpha = 0.7;
+              const cxp = eF ? wx + cellSize - 8 : wx + 2;
+              const cyp = nF ? wy + 2 : wy + cellSize - 8;
+              ctx.fillRect(cxp, cyp, 6, 6);
+              ctx.globalAlpha = 1;
+            }
+            // tall south-facing masonry: extra course lines + cornice lip above the facade
+            if (sF && wallFacades) {
+              const fy = wy + cellSize - facadeH;
+              ctx.fillStyle = "rgba(255,255,255,0.16)";
+              ctx.fillRect(wx, fy - 3, cellSize + 0.5, 3);
+              if (facadeH >= 24) {
+                ctx.fillStyle = "rgba(0,0,0,0.30)";
+                ctx.fillRect(wx, fy + Math.round(facadeH * 0.3), cellSize + 0.5, 1);
+                ctx.fillRect(wx, fy + Math.round(facadeH * 0.72), cellSize + 0.5, 1);
+              }
+              // deep baseboard contact AO just below the wall base on the floor
+              if (gy + 2 < rows) {
+                ctx.fillStyle = "rgba(0,0,0,0.30)";
+                ctx.fillRect(wx, wy + cellSize, cellSize + 0.5, 4);
+              }
+            }
+          }
+          // Abyss rim: beveled cliff-drop edge + glow where wall mass falls away to the lower vault
+          if (abyss && abyssRimGlow) {
+            const sOpen = !sF && !isWallCell(gx, gy + 1) ? false : (!sF && gy + 1 < rows && grid[(gy + 1) * cols + gx] === 0 && cellTypes[(gy + 1) * cols + gx] === CELL_WALL);
+            void sOpen;
+            const belowWall = gy + 1 < rows && grid[(gy + 1) * cols + gx] === 0 && cellTypes[(gy + 1) * cols + gx] === CELL_WALL;
+            const belowOutside = gy + 1 >= rows || (grid[(gy + 1) * cols + gx] === 0 && cellTypes[(gy + 1) * cols + gx] === CELL_WALL);
+            if (nF && belowWall && belowOutside) {
+              const dy = wy + cellSize;
+              if (hasLinearGrad) {
+                const g = ctx.createLinearGradient(wx, dy, wx, dy + cellSize * 0.9);
+                g.addColorStop(0, "rgba(0,0,0,0.55)");
+                g.addColorStop(1, "rgba(0,0,0,0)");
+                ctx.fillStyle = g;
+              } else {
+                ctx.fillStyle = "rgba(0,0,0,0.35)";
+              }
+              ctx.fillRect(wx, dy, cellSize + 0.5, cellSize * 0.9);
+              ctx.fillStyle = "rgba(150, 130, 220, 0.22)";
+              ctx.fillRect(wx, dy, cellSize + 0.5, 2);
+            }
+          }
+        }
+      }
+    }
+
+    // Layer 3a (v1.3): volumetric stained-glass light shafts on chamber floors
+    if (lightShafts) {
+      for (let i = 0; i < cachedStainedGlass.length; i++) {
+        const wdw = cachedStainedGlass[i];
+        if (wdw.x + wdw.length < camX || wdw.x - wdw.length > camX + viewW || wdw.y + wdw.length < camY || wdw.y - wdw.width > camY + viewH) continue;
+        const color = lightShaftColors[i % lightShaftColors.length] || wdw.color;
+        const shimmer = 0.82 + 0.18 * Math.sin(elapsedSec * 1.3 + i * 0.9);
+        const dx = Math.cos(wdw.angle);
+        const dy = Math.sin(wdw.angle);
+        const px = -dy;
+        const py = dx;
+        const hw = wdw.width * 0.5;
+        ctx.save();
+        if (typeof ctx.clip === "function" && typeof ctx.rect === "function") {
+          // keep beams on walkable floor only
+          ctx.beginPath();
+          const g0x = clamp(Math.floor((wdw.x - wdw.length) / cellSize), 0, cols - 1);
+          const g1x = clamp(Math.ceil((wdw.x + wdw.length) / cellSize), 0, cols - 1);
+          const g0y = clamp(Math.floor((wdw.y - cellSize) / cellSize), 0, rows - 1);
+          const g1y = clamp(Math.ceil((wdw.y + wdw.length) / cellSize), 0, rows - 1);
+          for (let gy = g0y; gy <= g1y; gy++) {
+            for (let gx = g0x; gx <= g1x; gx++) {
+              if (grid[gy * cols + gx] === 1) ctx.rect(gx * cellSize, gy * cellSize, cellSize, cellSize);
+            }
+          }
+          ctx.clip();
+        }
+        const prevComp = ctx.globalCompositeOperation;
+        if (prevComp !== undefined) ctx.globalCompositeOperation = "lighter";
+        if (typeof ctx.moveTo === "function" && typeof ctx.lineTo === "function" && typeof ctx.closePath === "function") {
+          ctx.beginPath();
+          ctx.moveTo(wdw.x - px * hw * 0.6, wdw.y - py * hw * 0.6);
+          ctx.lineTo(wdw.x + px * hw * 0.6, wdw.y + py * hw * 0.6);
+          ctx.lineTo(wdw.x + dx * wdw.length + px * hw * 1.5, wdw.y + dy * wdw.length + py * hw * 1.5);
+          ctx.lineTo(wdw.x + dx * wdw.length - px * hw * 1.5, wdw.y + dy * wdw.length - py * hw * 1.5);
+          ctx.closePath();
+          if (hasLinearGrad) {
+            const g = ctx.createLinearGradient(wdw.x, wdw.y, wdw.x + dx * wdw.length, wdw.y + dy * wdw.length);
+            g.addColorStop(0, color);
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = g;
+          } else {
+            ctx.fillStyle = color;
+          }
+          ctx.globalAlpha = 0.26 * shimmer;
+          ctx.fill();
+        } else {
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.16 * shimmer;
+          ctx.fillRect(wdw.x - hw, wdw.y, wdw.width, wdw.length * 0.8);
+        }
+        if (prevComp !== undefined) ctx.globalCompositeOperation = prevComp;
+        ctx.restore();
+        // stained-glass window pane on the north wall face
+        ctx.save();
+        ctx.fillStyle = "#0b0a12";
+        ctx.fillRect(wdw.x - hw * 0.7 - 2, wdw.y - cellSize * 0.62, hw * 1.4 + 4, cellSize * 0.6 + 2);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(wdw.x - hw * 0.7, wdw.y - cellSize * 0.58, hw * 1.4, cellSize * 0.52);
+        ctx.fillStyle = "rgba(255,255,255,0.35)";
+        ctx.fillRect(wdw.x - 1, wdw.y - cellSize * 0.58, 2, cellSize * 0.52);
+        ctx.restore();
+      }
+    }
+
+    // Layer 3b (v1.3): subtle drifting ground mist bands
+    if (groundMist && mistAlpha > 0) {
+      const bandH = cellSize * 2.2;
+      const drift = (elapsedSec * 14) % (cellSize * 8);
+      ctx.save();
+      for (let k = -1; k < Math.ceil(viewH / (bandH * 2.4)) + 1; k++) {
+        const y = camY + k * bandH * 2.4 + ((Math.floor(camY / (bandH * 2.4)) % 2) * bandH);
+        const xOff = Math.sin(k * 1.7 + elapsedSec * 0.2) * cellSize * 1.5 + drift;
+        if (hasLinearGrad) {
+          const g = ctx.createLinearGradient(0, y, 0, y + bandH);
+          g.addColorStop(0, "rgba(190, 200, 230, 0)");
+          g.addColorStop(0.5, "rgba(190, 200, 230, " + mistAlpha.toFixed(3) + ")");
+          g.addColorStop(1, "rgba(190, 200, 230, 0)");
+          ctx.fillStyle = g;
+        } else {
+          ctx.fillStyle = "rgba(190, 200, 230, " + (mistAlpha * 0.6).toFixed(3) + ")";
+        }
+        ctx.fillRect(camX - cellSize * 2 + xOff * 0.1, y, viewW + cellSize * 4, bandH);
+      }
+      ctx.restore();
+    }
+
     // Pass 5: Wall Sconces on North Wall Facades
     if (drawSconces) {
       for (let i = 0; i < cachedSconces.length; i++) {
@@ -2580,8 +3469,132 @@ export function createSurvivorsMap(config = {}) {
       }
     }
 
+    // v1.3 Layer 4: gothic doorway archway lintels above entities
+    let doorwayArchesDrawn = 0;
+    if (optsObj.doorwayArches !== false) {
+      const spArch = rawSprites ? _resolveSprite(rawSprites.archLintelSprite) : null;
+      for (const a of cachedDoorwayArches) {
+        const half = a.widthPx * 0.5 + cellSize * 0.5;
+        if (a.x + half < camX || a.x - half > camX + viewW || a.y + half < camY || a.y - half > camY + viewH) continue;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, overhangAlpha);
+        if (a.orientation === "vertical") {
+          const w = cellSize * 0.9;
+          const h = a.widthPx + cellSize;
+          if (!(spArch && _drawSpriteBox(ctx, spArch, a.x - w * 0.5, a.y - h * 0.5, w, h))) {
+            ctx.fillStyle = "rgba(0,0,0,0.35)";
+            ctx.fillRect(a.x - w * 0.5 + 4, a.y - h * 0.5 + 6, w, h);
+            ctx.fillStyle = theme.wallRim;
+            ctx.fillRect(a.x - w * 0.5, a.y - h * 0.5, w, h);
+            ctx.fillStyle = wallTopHighlight;
+            ctx.fillRect(a.x - w * 0.5, a.y - h * 0.5, 3, h);
+            ctx.fillStyle = "#2a2433";
+            ctx.fillRect(a.x - w * 0.7, a.y - h * 0.5 - 4, w * 1.4, cellSize * 0.55);
+            ctx.fillRect(a.x - w * 0.7, a.y + h * 0.5 - cellSize * 0.55 + 4, w * 1.4, cellSize * 0.55);
+            ctx.fillStyle = "#b9a06a";
+            ctx.fillRect(a.x - 5, a.y - 7, 10, 14);
+          }
+        } else {
+          const w = a.widthPx + cellSize;
+          const h = cellSize * 0.9;
+          if (!(spArch && _drawSpriteBox(ctx, spArch, a.x - w * 0.5, a.y - h * 0.5, w, h))) {
+            ctx.fillStyle = "rgba(0,0,0,0.35)";
+            ctx.fillRect(a.x - w * 0.5 + 4, a.y - h * 0.5 + 6, w, h);
+            ctx.fillStyle = theme.wallRim;
+            ctx.fillRect(a.x - w * 0.5, a.y - h * 0.5, w, h);
+            ctx.fillStyle = wallTopHighlight;
+            ctx.fillRect(a.x - w * 0.5, a.y - h * 0.5, w, 3);
+            ctx.fillStyle = "rgba(0,0,0,0.28)";
+            for (let k = 1; k < Math.max(2, Math.round(w / cellSize)); k++) ctx.fillRect(a.x - w * 0.5 + k * cellSize, a.y - h * 0.5, 2, h);
+            ctx.fillStyle = "#2a2433";
+            ctx.fillRect(a.x - w * 0.5 - 4, a.y - h * 0.7, cellSize * 0.55, h * 1.4);
+            ctx.fillRect(a.x + w * 0.5 - cellSize * 0.55 + 4, a.y - h * 0.7, cellSize * 0.55, h * 1.4);
+            ctx.fillStyle = "#b9a06a";
+            ctx.fillRect(a.x - 7, a.y - 5, 14, 10);
+          }
+        }
+        ctx.restore();
+        doorwayArchesDrawn++;
+      }
+    }
+
+    // v1.3 Layer 4: foreground parallax ceiling vault ribs + hanging chandeliers
+    let ceilingRibsDrawn = 0;
+    let chandeliersDrawn = 0;
+    if (optsObj.ceilingRibs !== false) {
+      const fp = Number.isFinite(optsObj.foregroundParallax) ? clamp(optsObj.foregroundParallax, 1, 1.5) : 1.14;
+      const spChandelier = rawSprites ? _resolveSprite(rawSprites.chandelierSprite) : null;
+      const ribAlpha = Number.isFinite(optsObj.ceilingRibAlpha) ? clamp(optsObj.ceilingRibAlpha, 0, 0.6) : 0.22;
+      // Parallax: foreground moves slightly faster than the camera
+      const fx = camX + (camX + viewW * 0.5) * (fp - 1);
+      const fy = camY + (camY + viewH * 0.5) * (fp - 1);
+      const gap = cellSize * 9;
+      ctx.save();
+      ctx.globalAlpha = ribAlpha;
+      const sx0 = Math.floor(fx / gap) * gap;
+      const sy0 = Math.floor(fy / gap) * gap;
+      for (let x = sx0; x < fx + viewW + gap; x += gap) {
+        const dx = x - (fx - camX);
+        ctx.fillStyle = "#05040a";
+        ctx.fillRect(dx, camY, cellSize * 0.42, viewH);
+        ctx.fillStyle = "rgba(160, 140, 210, 0.35)";
+        ctx.fillRect(dx + cellSize * 0.42, camY, 2, viewH);
+        ceilingRibsDrawn++;
+      }
+      for (let y = sy0; y < fy + viewH + gap; y += gap) {
+        const dy = y - (fy - camY);
+        ctx.fillStyle = "#05040a";
+        ctx.fillRect(camX, dy, viewW, cellSize * 0.34);
+        ceilingRibsDrawn++;
+        if (typeof ctx.arc === "function" && typeof ctx.stroke === "function") {
+          ctx.strokeStyle = "#05040a";
+          ctx.lineWidth = cellSize * 0.3;
+          for (let x = sx0; x < fx + viewW + gap; x += gap) {
+            const dx = x - (fx - camX);
+            ctx.beginPath();
+            ctx.arc(dx + gap * 0.5, dy + gap * 0.5, gap * 0.46, Math.PI * 1.08, Math.PI * 1.92);
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+      // chandeliers at rib intersections over chamber anchors
+      const anchors = cachedSconces.filter((s) => s.kind === "chamber_anchor");
+      for (let i = 0; i < anchors.length; i++) {
+        const an = anchors[i];
+        const dx = an.x + (an.x - camX) * (fp - 1) * 0.5;
+        const dy = an.y - cellSize * 1.2 + (an.y - camY) * (fp - 1) * 0.5;
+        if (dx + 80 < camX || dx - 80 > camX + viewW || dy + 80 < camY || dy - 80 > camY + viewH) continue;
+        ctx.save();
+        if (spChandelier && _drawSpriteBox(ctx, spChandelier, dx - cellSize, dy - cellSize, cellSize * 2, cellSize * 2)) {
+          // sprite chandelier
+        } else {
+          ctx.globalAlpha = 0.42;
+          ctx.fillStyle = "#07060c";
+          ctx.fillRect(dx - 2, dy - cellSize * 2.2, 4, cellSize * 1.6);
+          ctx.fillRect(dx - cellSize * 0.9, dy - cellSize * 0.5, cellSize * 1.8, 5);
+          ctx.fillRect(dx - cellSize * 0.55, dy - cellSize * 0.1, cellSize * 1.1, 4);
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = "#f6c56b";
+          for (let k = -2; k <= 2; k++) ctx.fillRect(dx + k * cellSize * 0.4 - 2, dy - cellSize * 0.72, 4, 6);
+          if (hasRadialGradSafe(ctx)) {
+            const rg = ctx.createRadialGradient(dx, dy, 2, dx, dy, cellSize * 1.8);
+            rg.addColorStop(0, "rgba(246, 197, 107, 0.35)");
+            rg.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.globalAlpha = 0.6;
+            ctx.fillStyle = rg;
+            ctx.beginPath();
+            ctx.arc(dx, dy, cellSize * 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+        chandeliersDrawn++;
+      }
+    }
+
     ctx.restore();
-    return { ok: true, pillarsDrawn, lintelsDrawn };
+    return { ok: true, pillarsDrawn, lintelsDrawn, doorwayArchesDrawn, ceilingRibsDrawn, chandeliersDrawn };
   }
 
   function drawMinimap(ctx, mmOpts = {}) {
@@ -3715,7 +4728,7 @@ export function createSurvivorsMap(config = {}) {
   // Initial reveal around start
   revealFog(built.start.x, built.start.y, 420, 0);
 
-  return {
+  const mapApi = {
     NAME,
     VERSION,
     STATUS,
@@ -3760,6 +4773,9 @@ export function createSurvivorsMap(config = {}) {
     drawDebugOverlay,
     getWallSconces,
     getFloorDecals,
+    getFloorZones,
+    getDoorwayArches,
+    getArchitecturalAnchors,
     getRenderData,
     toLevelFormat,
     // Anti-Snag & Diagnostics (v1.1)
@@ -3773,7 +4789,51 @@ export function createSurvivorsMap(config = {}) {
     getStats,
     // Internal read-only refs for headless verifier
     _internal: { grid, cellTypes, sdfGrid, spines: built.spines },
+    _attemptBuilt: true,
   };
+
+  // v1.3: deterministic layout selection for architectural rooms. Try successive topology attempts
+  // until the swarm flow-convergence probe (same probe as verifySurvivorsMap) passes, so rare
+  // pillar/wall pinches never ship. Organic layouts keep the original first-valid-attempt behavior.
+  if (opts.roomStyle !== "organic" && forcedAttempt === null && presetDef.carveStyle !== "organic") {
+    const probeOk = (m) => {
+      const targetCh = m.chambers.find((ch) => ch.id === "c_mid_c") || m.bossDen;
+      const tx = targetCh.anchorX || targetCh.x;
+      const ty = targetCh.anchorY || targetCh.y;
+      m.updateFlowField(tx, ty, { force: true });
+      const enemies = [];
+      for (let i = 0; i < 24; i++) {
+        const ang = (Math.PI * 2 * i) / 24;
+        const rad = 520 + (i % 3) * 180;
+        const sp = m.resolveSpawnPoint(tx + Math.cos(ang) * rad, ty + Math.sin(ang) * rad, {
+          playerX: tx, playerY: ty, minClearance: 24, minPlayerDist: 320, searchRadius: 650,
+        });
+        if (sp.ok) enemies.push({ x: sp.x, y: sp.y, startDist: dist2D(sp.x, sp.y, tx, ty) });
+      }
+      const dt = 1 / 60;
+      for (let tick = 0; tick < 180; tick++) {
+        for (const e of enemies) {
+          const fv = m.getFlowVector(e.x, e.y);
+          const res = m.resolveCircleCollision(e.x + fv.x * 140 * dt, e.y + fv.y * 140 * dt, 20);
+          e.x = res.x;
+          e.y = res.y;
+        }
+      }
+      let s0 = 0, s1 = 0;
+      for (const e of enemies) {
+        s0 += e.startDist;
+        s1 += dist2D(e.x, e.y, tx, ty);
+      }
+      return enemies.length >= 16 && s1 < s0 * 0.75;
+    };
+    if (!probeOk(mapApi)) {
+      for (let next = built.attemptIndex + 1; next < 24; next++) {
+        const candidate = createSurvivorsMap(Object.assign({}, c, { _attemptIndex: next }));
+        if (candidate._attemptBuilt && probeOk(candidate)) return candidate;
+      }
+    }
+  }
+  return mapApi;
 }
 
 // ---- Headless Map Verifier ----
@@ -4021,6 +5081,13 @@ export const SurvivorsMap = Object.freeze({
   DEFAULT_PRESET_LABELS,
   DEFAULT_IGNORE_STATES,
   DEFAULT_STATIONARY_ROLES,
+  FLOOR_ZONE_STONE,
+  FLOOR_ZONE_PERIMETER,
+  FLOOR_ZONE_CARPET,
+  FLOOR_ZONE_DAIS,
+  ROOM_TEMPLATES,
+  ROOM_STYLES,
+  DEFAULT_LIGHT_SHAFT_COLORS,
   CELL_WALL,
   CELL_FLOOR_CAVERN,
   CELL_FLOOR_STONE,
