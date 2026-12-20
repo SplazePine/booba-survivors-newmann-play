@@ -111,6 +111,10 @@ const ART = {
   wisp: "./assets/enemy-wisp.png",
   crawler: "./assets/enemy-crawler.png",
   gourd: "./assets/enemy-gourd.png",
+  thrall: "./assets/covenant-thrall.png",
+  warden: "./assets/covenant-warden.png",
+  hexer: "./assets/covenant-hexer.png",
+  vowhunter: "./assets/covenant-vowhunter.png",
   matriarch: "./assets/boss-matriarch.png",
   overlord: "./assets/boss-overlord.png",
   slash: "./assets/slash-arc.png",
@@ -220,11 +224,15 @@ const HERO_IFRAMES = 0.7;
 const BOSS_IFRAMES = 1.0;
 
 const ENEMY_TYPES = {
-  imp:      { hp: 3,  speed: 100, dmg: 2, xp: 1, w: 56, h: 64, r: 19, mass: "imp",      hop: { rate: 13, height: 7 } },
-  shambler: { hp: 7,  speed: 46,  dmg: 2, xp: 1, w: 54, h: 82, r: 22, mass: "shambler", hop: { rate: 6, height: 3 } },
-  wisp:     { hp: 5,  speed: 72,  dmg: 2, xp: 1, w: 32, h: 76, r: 19, mass: "wisp",     hop: { rate: 3, height: 6 } },
-  crawler:  { hp: 9,  speed: 62,  dmg: 3, xp: 3, w: 36, h: 82, r: 21, mass: "crawler",  hop: { rate: 9, height: 5 } },
-  gourd:    { hp: 8,  speed: 84,  dmg: 3, xp: 3, w: 48, h: 78, r: 21, mass: "gourd",    hop: { rate: 11, height: 8 } },
+  thrall:    { name: "Blood Thrall",   hp: 3,  speed: 100, dmg: 2, xp: 1, w: 66, h: 61,  r: 18, mass: "imp",      hop: { rate: 13, height: 7 } },
+  warden:    { name: "Sanctum Warden", hp: 7,  speed: 46,  dmg: 2, xp: 1, w: 96, h: 101, r: 26, mass: "shambler", hop: { rate: 6,  height: 3 } },
+  hexer:     { name: "Choir Hexer",    hp: 5,  speed: 72,  dmg: 2, xp: 1, w: 46, h: 88,  r: 19, mass: "wisp",     hop: { rate: 3,  height: 6 } },
+  vowhunter: { name: "Vow-Hunter",     hp: 9,  speed: 62,  dmg: 3, xp: 3, w: 76, h: 79,  r: 20, mass: "crawler",  hop: { rate: 9,  height: 5 } },
+  imp:       { name: "Blood Thrall",   hp: 3,  speed: 100, dmg: 2, xp: 1, w: 66, h: 61,  r: 18, mass: "imp",      hop: { rate: 13, height: 7 } },
+  shambler:  { name: "Sanctum Warden", hp: 7,  speed: 46,  dmg: 2, xp: 1, w: 96, h: 101, r: 26, mass: "shambler", hop: { rate: 6,  height: 3 } },
+  wisp:      { name: "Choir Hexer",    hp: 5,  speed: 72,  dmg: 2, xp: 1, w: 46, h: 88,  r: 19, mass: "wisp",     hop: { rate: 3,  height: 6 } },
+  crawler:   { name: "Vow-Hunter",     hp: 9,  speed: 62,  dmg: 3, xp: 3, w: 76, h: 79,  r: 20, mass: "crawler",  hop: { rate: 9,  height: 5 } },
+  gourd:     { name: "Sanctum Warden", hp: 8,  speed: 84,  dmg: 3, xp: 3, w: 96, h: 101, r: 26, mass: "gourd",    hop: { rate: 11, height: 8 } },
 };
 
 // Progression System v1.1 drives HP, XP, the 6 outward rings (spawn interval, max active, unlocked kinds, enemy HP
@@ -266,10 +274,9 @@ let roles = null;
 let grid = null;
 let swarm = null;
 let choreo = null;
-const ROLE_TO_SPRITE = { fodder: "imp", bruiser: "shambler", ranged: "wisp", dasher: "crawler", miniboss: "matriarch" };
-function spriteForRole(roleId, ringIdx) {
-  if (roleId === "bruiser" && ringIdx >= 4 && E.rng() < 0.4) return "gourd";
-  return ROLE_TO_SPRITE[roleId] || "imp";
+const ROLE_TO_SPRITE = { fodder: "thrall", bruiser: "warden", ranged: "hexer", dasher: "vowhunter", miniboss: "overlord" };
+function spriteForRole(roleId) {
+  return ROLE_TO_SPRITE[roleId] || "thrall";
 }
 function makeSurvivorsDirectors() {
   roles = createRoleController({ rng: E.rng });
@@ -286,11 +293,11 @@ function makeSurvivorsDirectors() {
 
 // Elite beats (rings 3-5) spawn a mini-boss; the Boss Gate beat (9:30 design time) spawns the final boss.
 const ELITE_SPECS = [
-  { id: "matriarch", name: "CRIMSON MATRIARCH", hp: 70, speed: 68, xp: 5, sprite: "matriarch", w: 72, h: 136, r: 34, isFinal: false },
-  { id: "juggernaut", name: "OBSIDIAN JUGGERNAUT", hp: 110, speed: 58, xp: 5, sprite: "overlord", w: 104, h: 138, r: 38, isFinal: false },
-  { id: "banshee", name: "VOID BANSHEE", hp: 150, speed: 78, xp: 10, sprite: "matriarch", w: 78, h: 146, r: 36, isFinal: false },
+  { id: "inquisitor", name: "ARCH-INQUISITOR", hp: 70, speed: 66, xp: 5, sprite: "overlord", w: 104, h: 140, r: 36, isFinal: false },
+  { id: "highwarden", name: "SANCTUM HIGH WARDEN", hp: 110, speed: 58, xp: 5, sprite: "overlord", w: 110, h: 148, r: 38, isFinal: false },
+  { id: "inquisitorprime", name: "INQUISITOR PRIME", hp: 150, speed: 74, xp: 10, sprite: "overlord", w: 116, h: 156, r: 40, isFinal: false },
 ];
-const FINAL_BOSS = { id: "overlord", name: "ABYSSAL OVERLORD", hp: 420, speed: 64, xp: 0, sprite: "overlord", w: 122, h: 162, r: 44, isFinal: true };
+const FINAL_BOSS = { id: "matriarch", name: "THE CRIMSON MATRIARCH", hp: 420, speed: 68, xp: 0, sprite: "matriarch", w: 92, h: 176, r: 40, isFinal: true };
 
 const UPGRADES = [
   { id: "cleave", name: "CRIMSON CLEAVE", max: 5, kind: "weapon", icon: "slash",
@@ -393,7 +400,7 @@ function makeRoleEnemy(roleId, x, y, opts) {
   const P = prog.pacingNow();
   const ringIdx = P.ringIndex;
   const type = o.sprite || spriteForRole(roleId, ringIdx);
-  const T = ENEMY_TYPES[type] || ENEMY_TYPES.imp;
+  const T = ENEMY_TYPES[type] || ENEMY_TYPES.thrall;
   const roleDef = roles.registry.get(roleId);
   const stats = scaleRoleForPacing(roleDef, P);
   const id = o.id ? String(o.id) : ("e" + (nextEntityId++));
@@ -401,7 +408,7 @@ function makeRoleEnemy(roleId, x, y, opts) {
   const xpVal = roleId === "fodder" ? 0 : prog.xp.gemFor(Math.max(P.xpValue, T.xp));
   const e = {
     id: actor.id,
-    kind: "enemy", role: roleId, actor, type, sprite: type, isBoss: false, isFinal: false, name: roleDef.name,
+    kind: "enemy", role: roleId, actor, type, sprite: type, isBoss: false, isFinal: false, name: T.name || roleDef.name,
     choreoPattern: o.pattern || null, fixedHeading: !!o.fixedHeading,
     x: actor.x, y: actor.y, vx: 0, vy: 0, kx: 0, ky: 0,
     hp: actor.hp, maxHp: actor.maxHp, flash: 0, bobOffset: 0,
@@ -706,7 +713,7 @@ function onBossDefeated(boss) {
     clearPointer();
     pointer.clicked = null;
     if (E.audio) E.audio.play("victory", { vol: 0.9 });
-    toasts.push("VICTORY · ABYSSAL OVERLORD SLAIN!");
+    toasts.push("VICTORY · THE CRIMSON MATRIARCH SLAIN!");
     return;
   }
   // Elite slain: heal 5 HP (+ heal upgrades), drop a 5 XP gem, pop regular enemies into gems, vacuum all gems!
@@ -1803,7 +1810,7 @@ function drawEndOverlay() {
   drawRect(ctx, px, py, pw, ph, "#18060e", 0.96);
   drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: win ? "#ffe08a" : CRIMSON, width: 3 });
   label(win ? "VICTORY" : "DEFEATED", VIEW_W / 2, py + 48, 30, win ? "#ffe394" : "#ff4d62");
-  label(win ? "THE ABYSSAL OVERLORD HAS FALLEN" : "THE CRIMSON BLADE FELL IN BATTLE", VIEW_W / 2, py + 76, 13, "#e6d2b8");
+  label(win ? "THE CRIMSON MATRIARCH HAS FALLEN" : "THE CRIMSON BLADE FELL IN BATTLE", VIEW_W / 2, py + 76, 13, "#e6d2b8");
   label("LEVEL " + state.level + "  ·  RING " + prog.pacingNow().ringIndex + "  ·  TIME " + fmtTime(Math.floor(state.t)), VIEW_W / 2, py + 124, 15, "#f7ebd0");
   label("KILLS " + state.kills + "  ·  DAMAGE " + Math.round(state.damageDealt), VIEW_W / 2, py + 154, 15, GOLD);
   const ready = state.uiGuard <= 0;
