@@ -377,15 +377,15 @@ function applyStageLights() {
     if (l.kind === "brazier") {
       l.light = { x: l.x, y: l.y - 78, phase: (clo || con) ? 0 : E.rng() * 6.28 };
       if (clo) lighting.add(l.light, { color: "#5fd8ff", radius: 240, intensity: 1.2, bloom: 0.32 });
-      else if (con) lighting.add(l.light, { color: "#4dff88", radius: 240, intensity: 1.2, bloom: 0.32 });
+      else if (con) lighting.add(l.light, { color: "#68ffaa", radius: 320, intensity: 1.45, bloom: 0.38 });
       else lighting.add(l.light, { color: "#ff7a3a", radius: 230, intensity: 1.25, bloom: 0.3 });
     }
   }
   if (clo) lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
-  else if (con) lighting.add(state.hero, { color: "#4dff88", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
+  else if (con) lighting.add(state.hero, { color: "#7affb5", radius: 245, intensity: 1.15, bloom: 0.30, offset: [0, -42] });
   else lighting.add(state.hero, { color: "#ff5a6a", radius: 170, intensity: 0.75, bloom: 0.22, offset: [0, -42] });
   if (clo) lighting.ambient("#06122e", 0.52);
-  else if (con) lighting.ambient("#061c10", 0.50);
+  else if (con) lighting.ambient("#124028", 0.30);
   else lighting.ambient("#1a0610", 0.5);
 }
 
@@ -1466,7 +1466,7 @@ function spawnBoss(spec) {
     kind: "enemy", role: "miniboss", actor, type: spec.id, sprite: spec.sprite, isBoss: true, isFinal: !!spec.isFinal, name: spec.name,
     choreoPattern: null, fixedHeading: false,
     x: bx, y: by, vx: 0, vy: 0, kx: 0, ky: 0, hp: actor.hp, maxHp: actor.maxHp, flash: 0, bobOffset: 0,
-    r: spec.r, w: spec.w, h: spec.h, dmg: bdmg, iframeSec: actor.contactIframeSec, xp: spec.xp, speed: spec.speed, facing: 1, dead: false, hurtT: 99, sigilCd: new Map(), phase: 0,
+    r: spec.r, w: spec.w, h: spec.h, dmg: bdmg, iframeSec: actor.contactIframeSec, xp: spec.xp, speed: spec.speed, facing: 1, dead: false, hurtT: 99, sigilCd: new Map(), phase: 0, phase2: false, p2VolleyT: 1.5,
     behaviors: [hopBob({ rate: 5, height: 5 }), flashDecay({ rate: 7 })],
   };
   boxSprite(b, spec.w * 0.72, spec.h * 0.82, true);
@@ -1480,6 +1480,16 @@ function spawnBoss(spec) {
   fx.shake(0.5);
   fx.burst("goldburst", { x: bx, y: by - spec.h * 0.4 });
   if (E.audio) E.audio.play("boss", { vol: 0.85 });
+  if (spec.isFinal) {
+    const sub = isVespera() ? "SOVEREIGN OF THE FROSTSPIRE CONCLAVE" : (isDrya() ? "CROWNED ABOMINATION OF THE BLIGHTED ORDER" : "HIGH SOVEREIGN OF THE SCARLET NAVE");
+    const acc = isVespera() ? "#7fe2ff" : (isDrya() ? "#9dff57" : "#ff5a72");
+    const bg = isVespera() ? "rgba(6,18,40,0.92)" : (isDrya() ? "rgba(8,28,16,0.92)" : "rgba(28,6,14,0.92)");
+    state.bossBanner = { title: spec.name, subtitle: sub, accent: acc, bg, t: 2.2, maxT: 2.2, phase: 1 };
+    fx.shake(0.6, 0.35);
+    fx.burst("bossnova", { x: bx, y: by - spec.h * 0.45 });
+    fx.shockwave(bx, by - spec.h * 0.35, { startRadius: 18, endRadius: 260, lifeSec: 0.55, lineWidth: 5, colorOverLife: ["#ffffff", acc, "#200810"], blend: "lighter" });
+    juiceLight(bx, by - spec.h * 0.4, { color: acc, radius: 360, intensity: 1.5, life: 0.55 });
+  }
   toasts.push((spec.isFinal ? "FINAL BOSS: " : "ELITE: ") + spec.name);
   ev("boss-spawn", { name: spec.name, hp, ring: P.ringIndex });
 }
@@ -1525,6 +1535,11 @@ const PAUSE_BTNS = {
 };
 const PAUSE_ORDER = ["pause-resume", "pause-fs", "pause-restart", "pause-title"];
 const TITLE_ORDER = ["enter-nave", "mode-toggle", "title-fs", "waifu-0", "waifu-1", "waifu-2"];
+const OVER_BTNS = {
+  again: { x: 376, y: 400, w: 204, h: 40 },
+  title: { x: 594, y: 400, w: 204, h: 40 },
+};
+const OVER_ORDER = ["over-again", "over-title"];
 
 let toggleFsHook = () => {};
 const ui = createUI3({
@@ -1553,8 +1568,11 @@ ui.button("pause-resume",  { ...PAUSE_BTNS.resume,  state: "pause" });
 ui.button("pause-fs",      { ...PAUSE_BTNS.fs,      state: "pause" });
 ui.button("pause-restart", { ...PAUSE_BTNS.restart, state: "pause" });
 ui.button("pause-title",   { ...PAUSE_BTNS.title,   state: "pause" });
+ui.button("over-again", { ...OVER_BTNS.again, state: "over" });
+ui.button("over-title", { ...OVER_BTNS.title, state: "over" });
 ui.items("title", TITLE_ORDER.length);
 ui.items("pause", PAUSE_ORDER.length);
+ui.items("over", OVER_ORDER.length);
 
 function handleUiAction(btnId) {
   if (!state) return;
@@ -1590,12 +1608,16 @@ function handleUiAction(btnId) {
     else if (btnId === "pause-fs") { toggleFsHook(); }
     else if (btnId === "pause-restart") { startRun(); }
     else if (btnId === "pause-title") { openTitle(); }
+  } else if (state.mode === "victory" || state.mode === "defeat") {
+    if (btnId === "over-again") { startRun(); }
+    else if (btnId === "over-title") { openTitle(); }
   }
 }
 ui.on("tap", ({ button }) => handleUiAction(button));
 ui.on("confirm", ({ state: st, index }) => {
   if (st === "title") handleUiAction(TITLE_ORDER[index] || "enter-nave");
   else if (st === "pause") handleUiAction(PAUSE_ORDER[index] || "pause-resume");
+  else if (st === "over") handleUiAction(OVER_ORDER[index] || "over-again");
 });
 
 function syncScene(mode) {
@@ -1616,6 +1638,7 @@ function syncScene(mode) {
   } else if (mode === "victory" || mode === "defeat") {
     if (m === "play" || m === "pause") scenes.gameOver();
     ui.go("over", "mode");
+    ui.focus(0);
   }
   scenes.step(0);
 }
@@ -1656,6 +1679,7 @@ function setupCombat() {
   state.ringSeen = [];
   state.eliteSeen = 0;
   state.bossSeen = false;
+  state.bossBanner = null;
   state.beatsHandled = new Set();
   state.enemyProjectiles = [];
   state.deadChoreoIds = [];
@@ -1690,8 +1714,8 @@ function setupCombat() {
     lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
     rebuildIceRing();
   } else if (state.runWaifu === "drya") {
-    // lush emerald hero lighting for Drya
-    lighting.add(state.hero, { color: "#4dff88", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
+    // lush emerald hero lighting for Drya (brightened Conservatory pass)
+    lighting.add(state.hero, { color: "#7affb5", radius: 245, intensity: 1.15, bloom: 0.30, offset: [0, -42] });
     rebuildSporeRing();
   }
   state.cleaveAim = 0;
@@ -1732,7 +1756,7 @@ function applyUpgrade(u) {
   if (u.kind === "fallback" || u.targetId === "elixir") {
     const healed = prog.heal(5);
     const amt = healed ? healed.healed : 0;
-    state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+" + amt + " HP", t: 0, color: "#7dff8b" });
+    if (amt > 0) state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+" + amt + " HP", t: 0, color: "#7dff8b" });
     if (E.audio) E.audio.play("heal", { vol: 0.8 });
   }
   syncHeroFromProg();
@@ -1778,14 +1802,14 @@ function onBossDefeated(boss) {
     clearPointer();
     pointer.clicked = null;
     if (E.audio) E.audio.play("victory", { vol: 0.9 });
-    toasts.push(isDrya() ? "VICTORY · THE ROT-MOTHER SLAIN!" : "VICTORY · THE CRIMSON MATRIARCH SLAIN!");
+    toasts.push(isVespera() ? "VICTORY · THE MIRROR QUEEN SLAIN!" : (isDrya() ? "VICTORY · THE ROT-MOTHER SLAIN!" : "VICTORY · THE CRIMSON MATRIARCH SLAIN!"));
     return;
   }
   // Elite slain: heal 5 HP (+ heal upgrades), drop a 5 XP gem, pop regular enemies into gems, vacuum all gems!
   const h = state.hero;
   const hr = prog.heal(5 + Math.max(0, Math.round(progStats().healAmount || 0)));
   syncHeroFromProg();
-  state.popups.push({ x: h.x, y: h.y - HERO_H - 8, text: "+" + hr.healed + " HP", t: 0, color: "#7dff8b" });
+  if (hr && hr.healed > 0) state.popups.push({ x: h.x, y: h.y - HERO_H - 8, text: "+" + hr.healed + " HP", t: 0, color: "#7dff8b" });
   if (E.audio) E.audio.play("heal", { vol: 0.85 });
   dropGem(boss.x, boss.y - 12, boss.xp || 5);
   for (const e of state.enemies) {
@@ -2136,6 +2160,53 @@ function stepCombat(dt) {
     }
   }
 
+  // Ring 6 Boss entrance banner timer + 50% HP Phase-2 Escalation (deterministic)
+  if (state.bossBanner) {
+    state.bossBanner.t -= dt;
+    if (state.bossBanner.t <= 0) state.bossBanner = null;
+  }
+  if (state.boss && state.boss.isFinal && !state.boss.dead) {
+    const b = state.boss;
+    if (!b.phase2 && b.hp <= b.maxHp * 0.5) {
+      b.phase2 = true;
+      b.speed = Math.round(b.speed * 1.22);
+      b.p2VolleyT = 0.7;
+      const p2Sub = isVespera() ? "SHATTERED MIRROR TEMPEST" : (isDrya() ? "PLAGUE-ROOT SPORE DELUGE" : "CRIMSON CATACLYSM UNLEASHED");
+      const p2Acc = isVespera() ? "#7fe2ff" : (isDrya() ? "#d8ff4d" : "#ff4d6d");
+      const p2Bg = isVespera() ? "rgba(6,18,40,0.92)" : (isDrya() ? "rgba(10,30,14,0.92)" : "rgba(32,6,14,0.92)");
+      state.bossBanner = { title: b.name + " · PHASE II", subtitle: p2Sub, accent: p2Acc, bg: p2Bg, t: 2.0, maxT: 2.0, phase: 2 };
+      fx.shake(0.55, 0.35);
+      fx.burst("bossnova", { x: b.x, y: b.y - b.h * 0.45 });
+      fx.shockwave(b.x, b.y - b.h * 0.35, { startRadius: 16, endRadius: 280, lifeSec: 0.5, lineWidth: 5, colorOverLife: ["#ffffff", p2Acc, "#200810"], blend: "lighter" });
+      fx.shockwave(b.x, b.y - b.h * 0.35, { startRadius: 8, endRadius: 180, lifeSec: 0.36, lineWidth: 3.5, colorOverLife: ["#fff4c2", p2Acc, "#100408"], blend: "lighter" });
+      juiceLight(b.x, b.y - b.h * 0.4, { color: p2Acc, radius: 380, intensity: 1.6, life: 0.55 });
+      toasts.push(b.name + " · PHASE II!");
+      ev("boss-phase2", { name: b.name, hp: b.hp, maxHp: b.maxHp });
+    }
+    if (b.phase2) {
+      b.p2VolleyT -= dt;
+      if (b.p2VolleyT <= 0) {
+        b.p2VolleyT = 2.6;
+        const aim = Math.atan2((h.y - 30) - (b.y - b.h * 0.45), h.x - b.x);
+        const count = isVespera() ? 6 : (isDrya() ? 7 : 5);
+        const spread = isVespera() ? (Math.PI * 2) : (isDrya() ? 1.55 : 1.05);
+        const spd = isVespera() ? 215 : (isDrya() ? 205 : 225);
+        const p2Acc = isVespera() ? "#7fe2ff" : (isDrya() ? "#d8ff4d" : "#ff4d6d");
+        for (let k = 0; k < count; k++) {
+          const ang = isVespera()
+            ? (aim + (k / count) * Math.PI * 2)
+            : (aim - spread * 0.5 + (count > 1 ? (k / (count - 1)) * spread : 0));
+          state.enemyProjectiles.push({
+            x: b.x, y: b.y - b.h * 0.45,
+            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            r: 8, dmg: b.dmg, iframeSec: b.iframeSec, ttl: 2.8,
+          });
+        }
+        fx.shockwave(b.x, b.y - b.h * 0.45, { startRadius: 12, endRadius: 110, lifeSec: 0.32, lineWidth: 3.5, colorOverLife: ["#ffffff", p2Acc, "#180610"], blend: "lighter" });
+      }
+    }
+  }
+
   // Sync visual entities from RoleActors (unless steered by choreography this frame) + hopBob / flashDecay
   stepBehaviors(state.enemies, dt, { player: { x: h.x, y: h.y } });
   for (const e of state.enemies) {
@@ -2369,7 +2440,7 @@ function stepCombat(dt) {
         const hr = prog.healPickup();
         syncHeroFromProg();
         ev("heal", { amount: hr.healed, hp: h.hp });
-        state.popups.push({ x: h.x, y: h.y - HERO_H - 4, text: "+" + hr.healed + " HP", t: 0, color: "#7dff8b" });
+        if (hr && hr.healed > 0) state.popups.push({ x: h.x, y: h.y - HERO_H - 4, text: "+" + hr.healed + " HP", t: 0, color: "#7dff8b" });
         if (E.audio) E.audio.play("heal", { vol: 0.8 });
       },
     });
@@ -2407,6 +2478,12 @@ function drawPickups() {
 function drawEnemy(e) {
   const bob = e.bobOffset;
   drawDecal(ctx, IMG.shadow, e.x, e.y + 1, e.w * 0.9, e.w * 0.32, 0.75);
+  if (isConservatory() || isDrya()) {
+    const rx = Math.max(18, e.w * (e.isBoss ? 0.48 : 0.42));
+    const ry = Math.max(7, e.w * (e.isBoss ? 0.18 : 0.15));
+    drawEllipseStroke(ctx, e.x, e.y + 1, rx, ry, { color: e.isBoss ? "#ffe066" : "#a6ff5e", width: e.isBoss ? 2.6 : 1.8, alpha: e.isBoss ? 0.82 : 0.56 });
+    drawEllipseStroke(ctx, e.x, e.y + 1, rx * 0.76, ry * 0.76, { color: e.isBoss ? "#b4ff4d" : "#ecffaa", width: 1.1, alpha: e.isBoss ? 0.55 : 0.34 });
+  }
   const sq = E.impact ? (E.impact.state(e) && E.impact.state(e).squash) : null;
   const sx = sq ? sq.sx : 1, sy = sq ? sq.sy : 1;
   withTransform(ctx, e.x, e.y, 0, e.facing * sx, sy, () => {
@@ -2583,9 +2660,12 @@ function stepUi(dt) {
     pointer.clicked = null;
     if (pick >= 0 && state.cards[pick]) applyUpgrade(state.cards[pick]);
   } else if (state.mode === "victory" || state.mode === "defeat") {
-    const again = input.pressed("confirm") || input.pressed("restart") || (pointer.clicked && pointer.clicked.mode === state.mode);
+    if (input.pressed("pause")) { openTitle(); pointer.clicked = null; return; }
+    if (input.pressed("restart")) { startRun(); pointer.clicked = null; return; }
+    if (input.pressed("right") || input.pressed("down")) ui.input("down");
+    else if (input.pressed("left") || input.pressed("up")) ui.input("up");
+    else if (input.pressed("confirm")) ui.input("confirm");
     pointer.clicked = null;
-    if (again) startRun();
   }
 }
 
@@ -2766,13 +2846,34 @@ function fmtTime(t) {
 }
 
 function h0hp() { return Math.ceil(state.hero.hp); }
+function shortLoadoutLabel(id, name, isEvolved) {
+  const MAP = {
+    cleave: "CLEAVE", sigil: "SIGIL", bolt: "BOLT",
+    sanguine_nova: "NOVA", covenant_halo: "HALO", crimson_barrage: "BARRAGE",
+    ice_lance: "LANCE", ice_ring: "SHARDS", ice_nova: "NOVA",
+    boreal_cataclysm: "CATACLYSM", empress_crown: "CROWN", eternal_winter: "WINTER",
+    thorn_whip: "WHIP", seed_pods: "SEEDS", spore_ring: "SPORES",
+    briar_cataclysm: "BRIAR", worldroot_barrage: "W-ROOT", queens_canopy: "CANOPY",
+    heart: isVespera() ? "FROST" : (isDrya() ? "SAP" : "HEART"),
+    haste: isVespera() ? "GALE" : (isDrya() ? "VINES" : "HASTE"),
+    magnet: isVespera() ? "PULL" : (isDrya() ? "GROWTH" : "MAGNET"),
+  };
+  if (isEvolved && MAP[id]) return MAP[id];
+  if (MAP[id]) return MAP[id];
+  return String(name || id).toUpperCase().slice(0, 7);
+}
+
 function drawHud() {
-  drawRect(ctx, 0, 0, VIEW_W, 34, "rgba(12,4,8,0.84)");
-  drawBar(ctx, 0, 0, VIEW_W, 12, state.xp / state.xpNext, { bg: "#2a1420", fill: "#3fd0ff", inset: 0, insetY: 1 });
-  drawRect(ctx, 0, 10, VIEW_W, 2, "#3a1a26");
+  const xpBg = isVespera() ? "#0c1e34" : (isDrya() ? "#0b2416" : "#2a0c14");
+  const xpFill = isVespera() ? "#5ce1ff" : (isDrya() ? "#4dff88" : "#ff3b5c");
+  const xpEdge = isVespera() ? "#9fe8ff" : (isDrya() ? "#b8ff70" : "#e8c36a");
+  const hudAccent = isVespera() ? "#6fd8ff" : (isDrya() ? "#6eff96" : GOLD);
+  drawRect(ctx, 0, 0, VIEW_W, 34, isVespera() ? "rgba(6,12,24,0.86)" : (isDrya() ? "rgba(6,18,11,0.86)" : "rgba(12,4,8,0.86)"));
+  drawBar(ctx, 0, 0, VIEW_W, 12, state.xp / state.xpNext, { bg: xpBg, fill: xpFill, inset: 0, insetY: 1 });
+  drawRect(ctx, 0, 11, VIEW_W, 1.5, xpEdge, 0.7);
   drawRect(ctx, 0, 33, VIEW_W, 1.5, GOLD_DIM);
-  drawRect(ctx, 10, 12, 62, 20, "#240a14", 0.9);
-  drawRect(ctx, 10, 12, 62, 1.5, GOLD);
+  drawRect(ctx, 10, 13, 62, 19, isVespera() ? "#0a1e38" : (isDrya() ? "#0b2917" : "#240a14"), 0.92);
+  drawRect(ctx, 10, 13, 62, 1.5, hudAccent);
   labelLeft("LV " + state.level, 18, 27, 14, "#f4e6c6");
   const PN = prog.pacingNow();
   const ringName = String(PN.ringName || PN.ring).toUpperCase();
@@ -2784,20 +2885,64 @@ function drawHud() {
   // Boss HP bar under HUD
   if (state.boss && !state.boss.dead) {
     const bw = 440, bx = (VIEW_W - bw) / 2, by = 42;
+    const bossFill = state.boss.phase2
+      ? (isVespera() ? "#8ae8ff" : (isDrya() ? "#d8ff4d" : "#ff6b35"))
+      : (isVespera() ? "#3ea6ff" : (isDrya() ? "#4dff88" : "#e61c3d"));
     drawRect(ctx, bx - 4, by - 4, bw + 8, 34, "rgba(14,4,8,0.88)");
-    drawRect(ctx, bx - 4, by - 4, bw + 8, 2, GOLD);
+    drawRect(ctx, bx - 4, by - 4, bw + 8, 2, state.boss.phase2 ? "#ffe27a" : GOLD);
     drawRect(ctx, bx - 4, by + 28, bw + 8, 2, GOLD_DIM);
-    drawBar(ctx, bx, by + 12, bw, 13, state.boss.hp / state.boss.maxHp, { bg: "#260812", fill: "#e61c3d" });
-    label(state.boss.name + "  " + Math.max(0, Math.ceil(state.boss.hp)) + "/" + state.boss.maxHp, VIEW_W / 2, by + 10, 12, "#ffe5a8");
+    drawBar(ctx, bx, by + 12, bw, 13, state.boss.hp / state.boss.maxHp, { bg: "#1c0812", fill: bossFill });
+    const p2Tag = state.boss.phase2 ? "  [PHASE II]" : "";
+    label(state.boss.name + p2Tag + "  " + Math.max(0, Math.ceil(state.boss.hp)) + "/" + state.boss.maxHp, VIEW_W / 2, by + 10, 12, "#ffe5a8");
   }
 
-  // Toast banner from ui-system v3.1
+  // Dramatic Boss Entrance / Phase-2 Banner
+  if (state.bossBanner && state.bossBanner.t > 0) {
+    const bb = state.bossBanner;
+    const fadeIn = Math.min(1, (bb.maxT - bb.t) / 0.22);
+    const fadeOut = Math.min(1, bb.t / 0.35);
+    const a = Math.max(0, Math.min(1, Math.min(fadeIn, fadeOut)));
+    const bw = 540, bh = 58, bx = (VIEW_W - bw) / 2, by = 96;
+    drawRect(ctx, bx, by, bw, bh, bb.bg, 0.94 * a);
+    drawStrokeRect(ctx, bx + 1.5, by + 1.5, bw - 3, bh - 3, { color: bb.accent, width: 2.5, alpha: a });
+    drawRect(ctx, bx + 24, by + 35, bw - 48, 1, bb.accent, 0.55 * a);
+    label(bb.title, VIEW_W / 2, by + 26, 20, "#fff4d2");
+    label(bb.subtitle, VIEW_W / 2, by + 50, 10.5, bb.accent);
+  }
+
+  // Toast banner from ui-system v3.1 (pushed below bossBanner if both active)
   const ts = toasts.state();
-  if (ts && ts.current) {
+  if (ts && ts.current && !(state.bossBanner && state.bossBanner.t > 0)) {
     const ty = state.boss ? 92 : 52;
     drawRect(ctx, VIEW_W / 2 - 200, ty - 14, 400, 26, "rgba(18,5,11,0.86)");
     drawRect(ctx, VIEW_W / 2 - 200, ty - 14, 400, 1.5, GOLD);
     label(ts.current, VIEW_W / 2, ty + 4, 13, "#ffe8b0");
+  }
+
+  // Compact Active-Loadout HUD bar (bottom-left, clear of bottom-right Fullscreen button)
+  if (wp && state.mode === "play") {
+    const bs = wp.getBuildSummary();
+    const items = [];
+    for (const w of bs.weapons) items.push({ kind: "w", id: w.isEvolved ? (w.evolvedRecipeId || w.id) : w.id, name: w.name, lv: w.level, max: w.maxLevel, evo: !!w.isEvolved });
+    for (const p of bs.passives) items.push({ kind: "p", id: p.id, name: p.name, lv: p.level, max: p.maxLevel, evo: false });
+    if (items.length > 0) {
+      let lx = 10;
+      const ly = VIEW_H - 34;
+      const pillH = 24;
+      for (const it of items) {
+        const tag = shortLoadoutLabel(it.id, it.name, it.evo);
+        const lvTxt = it.evo ? "EVO" : ("LV" + it.lv);
+        const pillW = Math.max(76, Math.min(108, tag.length * 7 + lvTxt.length * 7 + 22));
+        if (lx + pillW > VIEW_W - 190) break; // stay well clear of bottom-right FULLSCREEN button
+        const bg = it.evo ? "rgba(56,34,6,0.90)" : (it.kind === "w" ? (isVespera() ? "rgba(8,22,42,0.88)" : (isDrya() ? "rgba(8,28,16,0.88)" : "rgba(28,8,16,0.88)")) : "rgba(16,14,20,0.82)");
+        const bd = it.evo ? "#ffe27a" : (it.kind === "w" ? hudAccent : "#8c8290");
+        drawRect(ctx, lx, ly, pillW, pillH, bg);
+        drawStrokeRect(ctx, lx + 0.75, ly + 0.75, pillW - 1.5, pillH - 1.5, { color: bd, width: it.evo ? 1.8 : 1.2 });
+        labelLeft(tag, lx + 6, ly + 16, 10, it.evo ? "#fff2b0" : "#f2e6d2");
+        labelRight(lvTxt, lx + pillW - 6, ly + 16, 10, it.evo ? "#ffd859" : (it.kind === "w" ? hudAccent : "#c8beca"));
+        lx += pillW + 5;
+      }
+    }
   }
 
   if (pointer.touch && state.mode === "play") {
@@ -2807,6 +2952,50 @@ function drawHud() {
     const r = Math.min(n.len, 36);
     drawArcStroke(ctx, pointer.tx0 + n.x * r, pointer.ty0 + n.y * r, 12, 0, Math.PI * 2, { color: "rgba(255,95,105,0.7)", width: 3 });
   }
+}
+
+function formatCardDeltaLines(u) {
+  let raw = String(u.deltaSummary || u.description || "").trim();
+  if (!raw) return ["Rank Up"];
+  if (/^Unlock\s+/i.test(raw)) {
+    const cleanUnlock = raw.replace(/^Unlock\s+/i, "Unlock ").replace(/\s*\(Lv\s*1\)/i, " · Lv 1");
+    if (cleanUnlock.length <= 32) return [cleanUnlock];
+    return ["Unlock New Weapon · Lv 1"];
+  }
+  const mapToken = (tok) => tok.trim()
+    .replace(/\bmaxHp\b/g, "Max HP")
+    .replace(/\bmoveSpeed\b/g, "Move Speed")
+    .replace(/\bpickupRadius\b/g, "Pickup Range")
+    .replace(/\bhealAmount\b/g, "Heal")
+    .replace(/\bcritChance\b/g, "Crit")
+    .replace(/\bcooldown\b/gi, "CD")
+    .replace(/\bdamage\b/gi, "DMG")
+    .replace(/\breach\b/gi, "Reach")
+    .replace(/\barea\b/gi, "Area")
+    .replace(/\bcount\b/gi, "Count")
+    .replace(/\bpierce\b/gi, "Pierce")
+    .replace(/\bspeed\b/gi, "Speed")
+    .replace(/\bknockback\b/gi, "KB")
+    .replace(/\bduration\b/gi, "Dur")
+    .replace(/\bmight\b/gi, "Might")
+    .replace(/\bhaste\b/gi, "Haste")
+    .replace(/\barmor\b/gi, "Armor");
+  const parts = raw.split(/\s*,\s*/).filter(Boolean).map(mapToken);
+  const single = parts.join(" · ");
+  if (single.length <= 32) return [single];
+  // Pack greedily onto up to 2 crisp lines (<= 32 chars each); drop trailing low-priority stats if >2 lines
+  let l1 = parts[0], idx = 1;
+  while (idx < parts.length && (l1 + " · " + parts[idx]).length <= 32) {
+    l1 += " · " + parts[idx];
+    idx++;
+  }
+  if (idx >= parts.length) return [l1];
+  let l2 = parts[idx++];
+  while (idx < parts.length && (l2 + " · " + parts[idx]).length <= 32) {
+    l2 += " · " + parts[idx];
+    idx++;
+  }
+  return [l1, l2];
 }
 
 function drawLevelUpOverlay() {
@@ -2853,12 +3042,17 @@ function drawLevelUpOverlay() {
     const badge = isEvo ? "EVOLVED WEAPON" : (u.kind === "fallback" ? "INSTANT HEAL" : (u.isNew ? (u.kind === "weapon" ? "NEW WEAPON" : "NEW PASSIVE") : "LV " + u.currentLevel + " -> " + u.nextLevel));
     label(badge, r.x + r.w / 2, r.y + 228, 11, isEvo ? "#ffd166" : "#ff7d8d");
     drawRect(ctx, r.x + 14, r.y + 240, r.w - 28, 1, isEvo ? "rgba(255,220,110,0.65)" : "rgba(201,162,74,0.45)");
-    const delta = u.deltaSummary || u.description || "";
-    label(delta.length > 34 ? delta.slice(0, 33) + "…" : delta, r.x + r.w / 2, r.y + 264, 10.5, "#f0dfc8");
+    const lines = formatCardDeltaLines(u);
+    if (lines.length === 1) {
+      label(lines[0], r.x + r.w / 2, r.y + 263, 10.5, "#f0dfc8");
+    } else {
+      label(lines[0], r.x + r.w / 2, r.y + 256, 10, "#f0dfc8");
+      label(lines[1], r.x + r.w / 2, r.y + 271, 10, "#f0dfc8");
+    }
     const syn = u.synergyHint && u.synergyHint.badge ? u.synergyHint.badge : "";
     if (syn) {
       const ready = !!u.synergyHint.evolutionReady || isEvo;
-      label(syn, r.x + r.w / 2, r.y + 288, 10, ready ? "#ffe27a" : "#ff9fb2");
+      label(syn, r.x + r.w / 2, r.y + 294, 10, ready ? "#ffe27a" : "#ff9fb2");
     }
   }
 }
@@ -3043,16 +3237,87 @@ function drawPauseOverlay() {
 
 function drawEndOverlay() {
   const win = state.mode === "victory";
-  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, win ? "rgba(18,8,6,0.78)" : "rgba(16,2,6,0.82)");
-  const pw = 460, ph = 250, px = (VIEW_W - pw) / 2, py = 110;
-  drawRect(ctx, px, py, pw, ph, "#18060e", 0.96);
-  drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: win ? "#ffe08a" : CRIMSON, width: 3 });
-  label(win ? "VICTORY" : "DEFEATED", VIEW_W / 2, py + 48, 30, win ? "#ffe394" : "#ff4d62");
-  label(win ? (isDrya() ? "THE ROT-MOTHER HAS FALLEN" : "THE CRIMSON MATRIARCH HAS FALLEN") : (isDrya() ? "THE BRIAR QUEEN FELL IN BATTLE" : "THE CRIMSON BLADE FELL IN BATTLE"), VIEW_W / 2, py + 76, 13, "#e6d2b8");
-  label("LEVEL " + state.level + "  ·  RING " + prog.pacingNow().ringIndex + "  ·  TIME " + fmtTime(Math.floor(state.t)), VIEW_W / 2, py + 124, 15, "#f7ebd0");
-  label("KILLS " + state.kills + "  ·  DAMAGE " + Math.round(state.damageDealt), VIEW_W / 2, py + 154, 15, GOLD);
+  const vRun = isVespera(), dRun = isDrya();
+  const accent = vRun ? "#7fe2ff" : (dRun ? "#6eff96" : "#ff6b82");
+  const panelBg = vRun ? "#071122" : (dRun ? "#07190e" : "#18060e");
+  const rimCol = win ? "#ffe08a" : (vRun ? "#5ab8ff" : (dRun ? "#4dff88" : CRIMSON));
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, vRun ? "rgba(4,10,22,0.82)" : (dRun ? "rgba(4,16,9,0.82)" : "rgba(14,3,8,0.84)"));
+
+  const pw = 684, ph = 392, px = (VIEW_W - pw) / 2, py = 74;
+  drawRect(ctx, px, py, pw, ph, panelBg, 0.97);
+  drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: rimCol, width: 3 });
+
+  // Left: Waifu animated portrait framed in her chapter palette
+  const fx0 = px + 20, fy0 = py + 20, fw = 198, fh = 264;
+  drawRect(ctx, fx0, fy0, fw, fh, vRun ? "#040a16" : (dRun ? "#05120a" : "#100308"), 0.98);
+  const pArt = vRun ? IMG.waifuVespera : (dRun ? IMG.waifuDrya : IMG.waifuCrimson);
+  if (pArt) {
+    drawSpriteFrame(ctx, pArt, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, fx0 + fw / 2, fy0 + fh / 2, { w: fw - 8, h: fh - 8 });
+  }
+  drawStrokeRect(ctx, fx0, fy0, fw, fh, { color: accent, width: 2 });
+  const wName = vRun ? "VESPERA" : (dRun ? "DRYA" : "CRIMSON");
+  const wTitle = vRun ? "THE FROZEN EMPRESS" : (dRun ? "THE BRIAR QUEEN" : "THE HERETIC BLADE");
+  label(wName, fx0 + fw / 2, fy0 + fh + 26, 17, "#fff2cf");
+  label(wTitle, fx0 + fw / 2, fy0 + fh + 44, 10, accent);
+
+  // Right: Victory/Defeat header, run stats, final loadout, and interactive buttons
+  const rx = px + 238, rw = pw - 258;
+  labelLeft(win ? "VICTORY" : "DEFEATED", rx, py + 52, 30, win ? "#ffe394" : "#ff5a70");
+  const sub = win
+    ? (vRun ? "THE MIRROR QUEEN HAS FALLEN" : (dRun ? "THE ROT-MOTHER HAS FALLEN" : "THE CRIMSON MATRIARCH HAS FALLEN"))
+    : (vRun ? "THE FROZEN EMPRESS FELL IN BATTLE" : (dRun ? "THE BRIAR QUEEN FELL IN BATTLE" : "THE HERETIC BLADE FELL IN BATTLE"));
+  labelLeft(sub, rx, py + 74, 11.5, "#e6d2b8");
+  drawRect(ctx, rx, py + 84, rw, 1, "rgba(232,195,106,0.45)");
+
+  // Stats grid
+  const PN = prog.pacingNow();
+  const sRow1 = py + 108, sRow2 = py + 132;
+  labelLeft("TIME  " + fmtTime(Math.floor(state.t)), rx, sRow1, 13.5, "#f7ebd0");
+  labelLeft("KILLS  " + state.kills, rx + 195, sRow1, 13.5, GOLD);
+  labelLeft("LEVEL  " + state.level + "  ·  RING " + PN.ringIndex, rx, sRow2, 13.5, "#f7ebd0");
+  labelLeft("DAMAGE  " + Math.round(state.damageDealt), rx + 195, sRow2, 13.5, accent);
+  drawRect(ctx, rx, py + 146, rw, 1, "rgba(232,195,106,0.28)");
+
+  // Final Loadout (weapons + passives, highlighting EVOLVED in gold)
+  labelLeft("FINAL LOADOUT", rx, py + 166, 11, "#d8c5a8");
+  if (wp) {
+    const bs = wp.getBuildSummary();
+    const list = [];
+    for (const w of bs.weapons) list.push({ name: w.name, lv: w.level, evo: !!w.isEvolved, kind: "w" });
+    for (const p of bs.passives) list.push({ name: p.name, lv: p.level, evo: false, kind: "p" });
+    const colW = Math.floor((rw - 10) / 2);
+    for (let i = 0; i < Math.min(list.length, 6); i++) {
+      const it = list[i];
+      const col = i % 2, row = Math.floor(i / 2);
+      const bx = rx + col * (colW + 10), by = py + 178 + row * 36;
+      const bg = it.evo ? "rgba(62,38,6,0.92)" : (it.kind === "w" ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.03)");
+      const bd = it.evo ? "#ffe27a" : (it.kind === "w" ? accent : "#7e7684");
+      drawRect(ctx, bx, by, colW, 28, bg);
+      drawStrokeRect(ctx, bx + 0.75, by + 0.75, colW - 1.5, 26.5, { color: bd, width: it.evo ? 1.8 : 1.1 });
+      const nm = String(it.name || "").toUpperCase();
+      labelLeft(nm.length > 16 ? nm.slice(0, 15) + "…" : nm, bx + 8, by + 18, 10, it.evo ? "#fff2b0" : "#f2e6d2");
+      labelRight(it.evo ? "EVOLVED" : ("LV " + it.lv), bx + colW - 8, by + 18, 10, it.evo ? "#ffd859" : (it.kind === "w" ? accent : "#c6bcc8"));
+    }
+  }
+
+  // Interactive buttons: PLAY AGAIN + SWITCH WAIFU
   const ready = state.uiGuard <= 0;
-  label(ready ? "PRESS SPACE / ENTER OR CLICK TO PLAY AGAIN" : "...", VIEW_W / 2, py + 214, 13, ready ? "#ffe8b0" : "#886670");
+  const foc = ui.focus();
+  const btns = [
+    { r: OVER_BTNS.again, text: "PLAY AGAIN", primary: true, idx: 0 },
+    { r: OVER_BTNS.title, text: "SWITCH WAIFU", primary: false, idx: 1 },
+  ];
+  for (const b of btns) {
+    const hv = ready && (ptrIn(b.r) || foc === b.idx);
+    const fill = b.primary
+      ? (hv ? (vRun ? "#1a5699" : (dRun ? "#186b35" : "#8c1530")) : (vRun ? "#0f386b" : (dRun ? "#104c25" : "#5a0e20")))
+      : (hv ? "#2c1a24" : "#180d14");
+    const bd = hv ? "#fff0b8" : (b.primary ? rimCol : GOLD_DIM);
+    drawRect(ctx, b.r.x, b.r.y, b.r.w, b.r.h, fill, ready ? 0.96 : 0.5);
+    drawStrokeRect(ctx, b.r.x + 1.5, b.r.y + 1.5, b.r.w - 3, b.r.h - 3, { color: bd, width: hv ? 2.5 : 1.6 });
+    label(b.text, b.r.x + b.r.w / 2, b.r.y + 25, 13.5, ready ? (hv ? "#fff8de" : "#f5e8cf") : "#887680");
+  }
+  label(ready ? "ENTER: PLAY AGAIN  ·  ESC: SWITCH WAIFU" : "...", rx + rw / 2, py + ph - 12, 9.5, "#bda88e");
 }
 
 function render() {
