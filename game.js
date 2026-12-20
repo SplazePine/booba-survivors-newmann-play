@@ -6,7 +6,7 @@ import {
   breatheScale, drawPopups,
   stepBehaviors, hopBob, chase, orbit, flashDecay, despawnAfter,
   hitJuice, stepHitJuice, hitTarget, waveSpawner, magneticPickup,
-  createSceneManager, createScene, createSave,
+  createSceneManager, createScene, createSave, createUI3,
   modules,
   createProgression,
   createRoleController, scaleRoleForPacing, createSpatialGrid, drawTelegraphs,
@@ -27,11 +27,11 @@ const EDGE_TOP = 124;
 
 const params = new URLSearchParams(location.search);
 const SEED = Number(params.get("seed") || 42);
-const FAST = params.get("fast") === "1";
-const ROUND_DUR = FAST ? 4 : 50;
-const BOSS_HP_SCALE = FAST ? 0.35 : 1;
-// Progression System v1.1: ?fast=1 runs pacing time 10x, so the 10-minute, 6-ring arc (boss at 9:30) plays in ~60 s.
-const PROG_TIME_SCALE = FAST ? 10 : 1;
+let fastMode = params.get("fast") === "1";
+const AUTOSTART = params.get("autostart") === "1";
+function bossHpScale() { return fastMode ? 0.35 : 1; }
+// Progression System v1.1: ?fast=1 (or Title Mode toggle) runs pacing time 10x, so the 10-minute 6-ring arc plays in ~60 s.
+function progTimeScale() { return fastMode ? 10 : 1; }
 
 const E = createEngine({
   canvas: "c", seed: SEED, viewW: VIEW_W, viewH: VIEW_H,
@@ -45,6 +45,7 @@ const E = createEngine({
     "action pick2 Digit2",
     "action pick3 Digit3",
     "action confirm Space Enter",
+    "action pause Escape",
     "action restart KeyR",
   ].join("\n"),
   effects: {
@@ -127,6 +128,7 @@ const ART = {
   cardHeart: "./assets/card-heart-strip.png",
   cardMagnet: "./assets/card-magnet-strip.png",
   cardElixir: "./assets/card-elixir-strip.png",
+  waifuCrimson: "./assets/waifu-crimson-select.png",
 };
 let IMG = {};
 let audioUnlocked = false;
@@ -152,6 +154,9 @@ function syncPointer() {
   if (p.justDown) {
     pointer.downMode = state ? state.mode : null;
     ptrWasTouch = false;
+    if (ui && state && (state.mode === "title" || state.mode === "pause")) ui.pointer("down", 1, p.x, p.y);
+  } else if (p.down && ui && state && (state.mode === "title" || state.mode === "pause")) {
+    ui.pointer("move", 1, p.x, p.y);
   }
   if (j.on) {
     if (!pointer.touch) { pointer.touch = true; pointer.tx0 = j.ox * k.kx; pointer.ty0 = j.oy * k.ky; }
@@ -159,6 +164,7 @@ function syncPointer() {
     ptrWasTouch = true;
   }
   if (p.justUp) {
+    if (ui && state && (state.mode === "title" || state.mode === "pause") && !ptrWasTouch) ui.pointer("up", 1, p.x, p.y);
     if (state && pointer.downMode === state.mode && state.mode !== "play" && !ptrWasTouch) pointer.clicked = { x: p.x, y: p.y, mode: state.mode };
     pointer.downMode = null;
     clearPointer();
@@ -226,7 +232,7 @@ const ENEMY_TYPES = {
 const PROG_CONFIG = {
   health: { maxHp: 20, iframeSec: HERO_IFRAMES },
   healAmount: 3,
-  pacing: { timeScale: PROG_TIME_SCALE },
+  pacing: { timeScale: 1 },
   upgrades: {
     upgrades: [
       // discrete weapon tiers stay whole numbers (diminishing: false); cleave + sigil start owned at LV 1 (ledger stacks 0)
@@ -242,7 +248,7 @@ const PROG_CONFIG = {
   },
 };
 let prog = null;
-function makeProgression() { prog = createProgression(PROG_CONFIG); }
+function makeProgression() { prog = createProgression({ ...PROG_CONFIG, pacing: { timeScale: progTimeScale() } }); }
 function progStats() { return prog ? prog.stats() : {}; }
 function syncHeroFromProg() {
   const h = state.hero;
@@ -269,8 +275,8 @@ function makeSurvivorsDirectors() {
   roles = createRoleController({ rng: E.rng });
   grid = createSpatialGrid({ cell: 64 });
   swarm = createSwarmDirector({ rng: E.rng });
-  const sched = FAST ? DEFAULT_BEAT_SCHEDULE.map((b) => ({ ...b, atSec: b.atSec / PROG_TIME_SCALE })) : DEFAULT_BEAT_SCHEDULE;
-  const cdOpts = FAST ? { globalCooldownSec: 3, patternCooldowns: { "pack-burst": 4, encirclement: 6, stampede: 5 } } : {};
+  const sched = fastMode ? DEFAULT_BEAT_SCHEDULE.map((b) => ({ ...b, atSec: b.atSec / progTimeScale() })) : DEFAULT_BEAT_SCHEDULE;
+  const cdOpts = fastMode ? { globalCooldownSec: 3, patternCooldowns: { "pack-burst": 4, encirclement: 6, stampede: 5 } } : {};
   choreo = createChoreographyDirector(Object.assign({
     rng: E.rng,
     viewport: { x: viewX(), y: viewY(), width: VIEW_W, height: VIEW_H },
@@ -417,7 +423,7 @@ function spawnBoss(spec) {
   const bx = clamp(h.x + Math.cos(a) * 340, BORDER + 60, WORLD_W - BORDER - 60);
   const by = clamp(h.y + Math.sin(a) * 240, EDGE_TOP + 40, WORLD_H - BORDER - 60);
   const P = prog.pacingNow();
-  const hp = Math.max(10, Math.round(spec.hp * P.enemyHpScale * BOSS_HP_SCALE));
+  const hp = Math.max(10, Math.round(spec.hp * P.enemyHpScale * bossHpScale()));
   const bdmg = P.enemyDamage + (spec.isFinal ? 2 : 1);
   const id = "b" + (nextEntityId++);
   const actor = roles.spawn("miniboss", { id, x: bx, y: by, stats: { hp, contactDamage: bdmg, speed: spec.speed } });
@@ -460,23 +466,107 @@ function dropHeal(x, y) {
   state.heals.push({ x, y, vx: 0, vy: 0, heal: 3, bob: E.rng() * 6.28 });
 }
 
-// ---------- Scene Manager v1 owns the mode flow (play / levelup=pause / victory|defeat=over); ready for Title + Esc screens ----------
+// ---------- Scene Manager v1 + UI System v3 (createUI3) own Title, Waifu Select, Pause & Over flows ----------
 const scenes = createSceneManager({
-  transition: 0, lock: 0,
+  transition: 0.22, lock: 0,
   onLevel: () => { if (typeof world.step === "function") world.step(); },
 });
 // Scene System v1: the run's entity-component world record (hero + run entities mirrored for inspection).
 const world = createScene("tick 1/60\nseed 42\norder input");
+
+const WAIFU_STRIP_FW = 240, WAIFU_STRIP_FH = 320;
+const TITLE_BTNS = {
+  enter: { x: 360, y: 298, w: 520, h: 48 },
+  mode:  { x: 360, y: 356, w: 252, h: 36 },
+  fs:    { x: 628, y: 356, w: 252, h: 36 },
+  w0:    { x: 52,  y: 436, w: 274, h: 86 },
+  w1:    { x: 343, y: 436, w: 274, h: 86 },
+  w2:    { x: 634, y: 436, w: 274, h: 86 },
+};
+const PAUSE_BTNS = {
+  resume:  { x: 320, y: 162, w: 320, h: 42 },
+  fs:      { x: 320, y: 214, w: 320, h: 42 },
+  restart: { x: 320, y: 266, w: 320, h: 42 },
+  title:   { x: 320, y: 318, w: 320, h: 42 },
+};
+const PAUSE_ORDER = ["pause-resume", "pause-fs", "pause-restart", "pause-title"];
+const TITLE_ORDER = ["enter-nave", "mode-toggle", "title-fs"];
+
+let toggleFsHook = () => {};
+const ui = createUI3({
+  width: VIEW_W, height: VIEW_H, minTarget: 32, slop: 4,
+  states: {
+    title:   { modal: true, gates: true, interruptible: false },
+    levelup: { modal: true, gates: true, interruptible: false },
+    over:    { modal: true, gates: true, interruptible: false },
+  },
+  transitions: {
+    hud:     ["title", "pause", "levelup", "over"],
+    title:   ["hud"],
+    pause:   ["hud", "title"],
+    levelup: ["hud", "over", "title"],
+    over:    ["hud", "title"],
+  },
+});
+// Register Title & Waifu Select + Esc Pause buttons with UI System v3 (hit-testing, slop, hysteresis, focus)
+ui.button("enter-nave",  { ...TITLE_BTNS.enter, state: "title" });
+ui.button("mode-toggle", { ...TITLE_BTNS.mode,  state: "title" });
+ui.button("title-fs",    { ...TITLE_BTNS.fs,    state: "title" });
+ui.button("waifu-0",     { ...TITLE_BTNS.w0,    state: "title" });
+ui.button("waifu-1",     { ...TITLE_BTNS.w1,    state: "title" });
+ui.button("waifu-2",     { ...TITLE_BTNS.w2,    state: "title" });
+ui.button("pause-resume",  { ...PAUSE_BTNS.resume,  state: "pause" });
+ui.button("pause-fs",      { ...PAUSE_BTNS.fs,      state: "pause" });
+ui.button("pause-restart", { ...PAUSE_BTNS.restart, state: "pause" });
+ui.button("pause-title",   { ...PAUSE_BTNS.title,   state: "pause" });
+ui.items("title", TITLE_ORDER.length);
+ui.items("pause", PAUSE_ORDER.length);
+
+function handleUiAction(btnId) {
+  if (!state) return;
+  if (state.mode === "title") {
+    if (btnId === "enter-nave") { startRun(); }
+    else if (btnId === "mode-toggle") {
+      fastMode = !fastMode;
+      state.titleTeaser = fastMode ? "Fast Mode (10x): full 6-ring Scarlet Nave run in ~60 seconds." : "Normal Mode: full 10-minute gothic survival run.";
+    } else if (btnId === "title-fs") { toggleFsHook(); }
+    else if (btnId === "waifu-0") {
+      state.selectedWaifu = 0;
+      state.titleTeaser = "";
+    } else if (btnId === "waifu-1" || btnId === "waifu-2") {
+      state.titleTeaser = "More Waifus, realms, and animated cards coming soon.";
+    }
+  } else if (state.mode === "pause") {
+    if (btnId === "pause-resume") { setMode("play"); }
+    else if (btnId === "pause-fs") { toggleFsHook(); }
+    else if (btnId === "pause-restart") { startRun(); }
+    else if (btnId === "pause-title") { openTitle(); }
+  }
+}
+ui.on("tap", ({ button }) => handleUiAction(button));
+ui.on("confirm", ({ state: st, index }) => {
+  if (st === "title") handleUiAction(TITLE_ORDER[index] || "enter-nave");
+  else if (st === "pause") handleUiAction(PAUSE_ORDER[index] || "pause-resume");
+});
+
 function syncScene(mode) {
   const m = scenes.mode();
-  if (mode === "play") {
-    if (m === "title") scenes.play("arena");
+  if (mode === "title") {
+    if (m !== "title") scenes.title();
+    ui.go("title", "mode");
+    ui.focus(0);
+  } else if (mode === "play") {
+    if (m === "title") scenes.play("scarlet-nave");
     else if (m === "pause") scenes.resume();
     else if (m === "over") scenes.restart();
-  } else if (mode === "levelup") {
+    ui.go("hud", "mode");
+  } else if (mode === "pause" || mode === "levelup") {
     if (m === "play") scenes.pause();
+    ui.go(mode === "pause" ? "pause" : "levelup", "mode");
+    if (mode === "pause") ui.focus(0);
   } else if (mode === "victory" || mode === "defeat") {
     if (m === "play" || m === "pause") scenes.gameOver();
+    ui.go("over", "mode");
   }
   scenes.step(0);
 }
@@ -504,7 +594,7 @@ function setupCombat() {
   boxSprite(h, 40, 60, true);
   E.hits.add(h, { group: "hero" });
   if (E.impact) E.impact.add(h, { mass: "hero", dynamic: false });
-  setMode("play");
+  setMode(initialBootMode);
   state.uiGuard = 0;
   makeProgression();
   state.round = 0;
@@ -763,7 +853,7 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
     if (e.role === "fodder") {
       state.fodderKills += 1;
       const fg = swarm.fodderKilled();
-      if (fg.dropXp > 0) { state.fodderXpDrops += 1; dropGem(e.x, e.y - 10, fg.dropXp * (FAST ? 3 : 1)); }
+      if (fg.dropXp > 0) { state.fodderXpDrops += 1; dropGem(e.x, e.y - 10, fg.dropXp * (fastMode ? 3 : 1)); }
       if (E.rng() < swarm.fodderHealChance(P.healDropChance)) dropHeal(e.x + 10, e.y - 6);
     } else {
       if (e.xp > 0) dropGem(e.x, e.y - 10, e.xp);
@@ -876,7 +966,7 @@ function stepCombat(dt) {
   swarm.setRing(P.ringIndex);
   const dn = swarm.densityNow();
   const bossActive = !!(state.boss && state.boss.isFinal);
-  let spawnDt = dt * (WAVE_BASE_INTERVAL / dn.spawnIntervalSec) * (FAST ? 1.65 : 1);
+  let spawnDt = dt * (WAVE_BASE_INTERVAL / dn.spawnIntervalSec) * (fastMode ? 1.65 : 1);
   if (state.boss) spawnDt *= 0.4;
   const liveRegular = state.enemies.filter((e) => !e.isBoss && !e.dead);
   const spawns = state.waves.step(spawnDt, { player: h, active: liveRegular.length + Math.max(0, ENEMY_CAP - dn.maxActive) });
@@ -1265,6 +1355,9 @@ function drawSlashes() {
 }
 
 let state;
+let initialBootMode = AUTOSTART ? "play" : "title";
+function startRun() { initialBootMode = "play"; reset(); }
+function openTitle() { initialBootMode = "title"; reset(); }
 function reset() {
   fx.clear();
   lighting.clear();
@@ -1276,6 +1369,7 @@ function reset() {
     lookX: 0, lookY: 0,
     round: 0, level: 1, xp: 0, xpNext: 8, kills: 0,
     emberAcc: 0, dustAcc: 0,
+    selectedWaifu: 0, titleTeaser: "",
   };
   state.lights = [];
   for (const l of state.landmarks) {
@@ -1314,9 +1408,41 @@ function viewY() { return cam.y - VIEW_H / 2; }
 
 function stepUi(dt) {
   toasts.tick(dt);
+  scenes.step(dt);
+  ui.update(dt);
   if (E.audio) E.audio.step(dt);
+
+  // Keep the gothic cathedral backdrop alive on Title & Waifu Select (flickering braziers + rising additive embers)
+  if (state.mode === "title") {
+    state.t += dt;
+    state.tick += 1;
+    state.emberAcc += dt * 7;
+    while (state.emberAcc >= 1) {
+      state.emberAcc -= 1;
+      const b = state.lights[Math.floor(E.rng() * state.lights.length)];
+      if (b && Math.abs(b.x - cam.x) < VIEW_W && Math.abs(b.y - cam.y) < VIEW_H) {
+        fx.burst("ember", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
+      }
+    }
+    cam.follow(WORLD_W / 2, WORLD_H / 2 - 20, dt);
+    fx.step(dt);
+    lighting.update(dt);
+  }
+
   if (state.uiGuard > 0) { state.uiGuard = Math.max(0, state.uiGuard - dt); pointer.clicked = null; return; }
-  if (state.mode === "levelup") {
+
+  if (state.mode === "title") {
+    if (input.pressed("down") || input.pressed("right")) ui.input("down");
+    else if (input.pressed("up") || input.pressed("left")) ui.input("up");
+    else if (input.pressed("confirm")) ui.input("confirm");
+    pointer.clicked = null;
+  } else if (state.mode === "pause") {
+    if (input.pressed("pause")) { setMode("play"); pointer.clicked = null; return; }
+    if (input.pressed("down") || input.pressed("right")) ui.input("down");
+    else if (input.pressed("up") || input.pressed("left")) ui.input("up");
+    else if (input.pressed("confirm")) ui.input("confirm");
+    pointer.clicked = null;
+  } else if (state.mode === "levelup") {
     let pick = -1;
     if (input.pressed("pick1")) pick = 0;
     else if (input.pressed("pick2")) pick = 1;
@@ -1333,18 +1459,21 @@ function stepUi(dt) {
   } else if (state.mode === "victory" || state.mode === "defeat") {
     const again = input.pressed("confirm") || input.pressed("restart") || (pointer.clicked && pointer.clicked.mode === state.mode);
     pointer.clicked = null;
-    if (again) reset();
+    if (again) startRun();
   }
 }
 
 function step(dt) {
   if (state.mode !== "play") { stepUi(dt); return; }
+  if (input.pressed("pause")) { setMode("pause"); clearPointer(); pointer.clicked = null; return; }
+  scenes.step(dt);
+  ui.update(dt);
   toasts.tick(dt);
   const h = state.hero;
   if (stepHitJuice(E, dt) > 0) { if (E.audio) E.audio.step(dt); return; }
   state.t += dt;
   state.tick += 1;
-  if (input.pressed("restart")) { reset(); return; }
+  if (input.pressed("restart")) { startRun(); return; }
 
   const spdMax = heroSpeed();
   const m = readMove();
@@ -1545,6 +1674,128 @@ function drawLevelUpOverlay() {
   }
 }
 
+function ptrIn(r) {
+  return pointer.inside && pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h;
+}
+
+function drawTitleOverlay() {
+  // Subtle dark cathedral scrim so live embers & flickering braziers shine through behind the UI
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(10,3,7,0.68)");
+  // Top title header
+  label("BOOBA SURVIVORS", VIEW_W / 2, 40, 30, "#ffe4a0");
+  label("CHAPTER I  ·  THE SCARLET NAVE", VIEW_W / 2, 61, 12, "#ff8ca0");
+  drawRect(ctx, 220, 68, VIEW_W - 440, 1.5, GOLD_DIM);
+
+  // Left: Crimson animated bouncy showcase portrait in an ornate crimson-gold gothic frame
+  const px = 52, py = 78, pw = 256, ph = 344;
+  drawRect(ctx, px, py, pw, ph, "#14050b", 0.96);
+  drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: GOLD, width: 3 });
+  const art = IMG.waifuCrimson;
+  if (art) {
+    drawSpriteFrame(ctx, art, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, px + pw / 2, py + ph / 2, { w: 240, h: 320 });
+  }
+  drawStrokeRect(ctx, px + 8, py + 12, 240, 320, { color: "#b81d38", width: 2 });
+
+  // Right: Crimson Lore & Launch Panel (grounded in LORE.md)
+  const lx = 332, ly = 78, lw = 576, lh = 344;
+  drawRect(ctx, lx, ly, lw, lh, "#16060d", 0.94);
+  drawStrokeRect(ctx, lx + 1.5, ly + 1.5, lw - 3, lh - 3, { color: GOLD_DIM, width: 2 });
+  drawRect(ctx, lx + 16, ly + 14, 122, 20, "#3a0b1a");
+  drawStrokeRect(ctx, lx + 16, ly + 14, 122, 20, { color: GOLD, width: 1 });
+  label("WAIFU I · SELECTED", lx + 77, ly + 28, 10, "#ffe4a0");
+  labelLeft("CRIMSON", lx + 28, ly + 60, 26, "#ffe6a8");
+  labelLeft("THE HERETIC BLADE  ·  REBEL FIRST EXECUTIONER", lx + 28, ly + 80, 12, "#ff7d92");
+  drawRect(ctx, lx + 28, ly + 91, lw - 56, 1, "rgba(201,162,74,0.45)");
+  labelLeft("\"She broke her vows in blood.", lx + 28, ly + 112, 13, "#f4e6d2");
+  labelLeft("Now the whole Sanctum wants her heart back.\"", lx + 28, ly + 130, 13, "#f4e6d2");
+  drawRect(ctx, lx + 28, ly + 144, lw - 56, 1, "rgba(201,162,74,0.28)");
+  labelLeft("WEAPON:  Heartblade (Crimson Cleave)", lx + 28, ly + 166, 12, "#f0dfc8");
+  labelLeft("STAGE I:   The Scarlet Nave  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#f0dfc8");
+  labelLeft("RIVAL:     The Crimson Matriarch (Scarlet Covenant)", lx + 28, ly + 204, 12, "#ff9aa8");
+
+  // Primary CTA button: ENTER THE NAVE (focus index 0)
+  const foc = ui.focus();
+  const bEnter = TITLE_BTNS.enter;
+  const hEnter = ptrIn(bEnter) || foc === 0;
+  drawRect(ctx, bEnter.x, bEnter.y, bEnter.w, bEnter.h, hEnter ? "#6e1026" : "#4a0a1b", 0.98);
+  drawStrokeRect(ctx, bEnter.x + 1.5, bEnter.y + 1.5, bEnter.w - 3, bEnter.h - 3, { color: hEnter ? "#fff0b8" : GOLD, width: 3 });
+  label("ENTER THE NAVE", bEnter.x + bEnter.w / 2, bEnter.y + 27, 17, "#fff4d6");
+  label("PRESS ENTER / SPACE OR CLICK", bEnter.x + bEnter.w / 2, bEnter.y + 41, 9, "#e6c79c");
+
+  // Secondary buttons: MODE toggle & FULLSCREEN (focus indices 1, 2)
+  const bMode = TITLE_BTNS.mode;
+  const hMode = ptrIn(bMode) || foc === 1;
+  drawRect(ctx, bMode.x, bMode.y, bMode.w, bMode.h, hMode ? "#2f0e1c" : "#1e0812", 0.96);
+  drawStrokeRect(ctx, bMode.x + 1, bMode.y + 1, bMode.w - 2, bMode.h - 2, { color: hMode ? "#fff0b8" : GOLD_DIM, width: 2 });
+  label(fastMode ? "MODE: FAST (10x)" : "MODE: NORMAL", bMode.x + bMode.w / 2, bMode.y + 24, 13, fastMode ? "#ffd878" : "#f0dfc8");
+
+  const bFs = TITLE_BTNS.fs;
+  const hFs = ptrIn(bFs) || foc === 2;
+  drawRect(ctx, bFs.x, bFs.y, bFs.w, bFs.h, hFs ? "#2f0e1c" : "#1e0812", 0.96);
+  drawStrokeRect(ctx, bFs.x + 1, bFs.y + 1, bFs.w - 2, bFs.h - 2, { color: hFs ? "#fff0b8" : GOLD_DIM, width: 2 });
+  label("FULLSCREEN  (F)", bFs.x + bFs.w / 2, bFs.y + 24, 13, "#f0dfc8");
+
+  if (state.titleTeaser) {
+    label(state.titleTeaser, lx + lw / 2, ly + lh - 12, 11, "#ffd88a");
+  }
+
+  // Bottom 3-slot Waifu Roster Strip
+  const slots = [
+    { r: TITLE_BTNS.w0, title: "I · CRIMSON", sub: "The Heretic Blade  ·  PLAYABLE", unlocked: true },
+    { r: TITLE_BTNS.w1, title: "II · LOCKED WAIFU", sub: "Chapter II  ·  Coming Soon", unlocked: false },
+    { r: TITLE_BTNS.w2, title: "III · LOCKED WAIFU", sub: "Chapter III  ·  Coming Soon", unlocked: false },
+  ];
+  for (const sl of slots) {
+    const hv = ptrIn(sl.r);
+    const bg = sl.unlocked ? (hv ? "#2c0d1a" : "#210813") : (hv ? "#1b0b12" : "#12060b");
+    const bd = sl.unlocked ? GOLD : (hv ? "#8c5c6a" : "#4a2a36");
+    drawRect(ctx, sl.r.x, sl.r.y, sl.r.w, sl.r.h, bg, 0.95);
+    drawStrokeRect(ctx, sl.r.x + 1.5, sl.r.y + 1.5, sl.r.w - 3, sl.r.h - 3, { color: bd, width: sl.unlocked ? 2.5 : 1.5 });
+    if (sl.unlocked && art) {
+      drawSpriteFrame(ctx, art, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, sl.r.x + 38, sl.r.y + 43, { w: 54, h: 72 });
+      drawStrokeRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, { color: GOLD, width: 1.5 });
+      labelLeft(sl.title, sl.r.x + 78, sl.r.y + 34, 14, "#ffe4a0");
+      labelLeft(sl.sub, sl.r.x + 78, sl.r.y + 56, 11, "#ff9aa8");
+    } else {
+      drawRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, "#0b0408");
+      drawStrokeRect(ctx, sl.r.x + 11, sl.r.y + 7, 54, 72, { color: "#4a2a36", width: 1.5 });
+      label("?", sl.r.x + 38, sl.r.y + 51, 24, "#6e4656");
+      labelLeft(sl.title, sl.r.x + 78, sl.r.y + 34, 13, "#9c7a88");
+      labelLeft(sl.sub, sl.r.x + 78, sl.r.y + 56, 11, "#6f5360");
+    }
+  }
+}
+
+function drawPauseOverlay() {
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(8,2,6,0.78)");
+  const px = 270, py = 94, pw = 420, ph = 352;
+  drawRect(ctx, px, py, pw, ph, "#18060e", 0.97);
+  drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: GOLD, width: 3 });
+  label("PAUSED", VIEW_W / 2, py + 38, 26, "#ffe4a0");
+  label("CRIMSON  ·  THE SCARLET NAVE", VIEW_W / 2, py + 58, 11, "#ff9aa8");
+  drawRect(ctx, px + 28, py + 68, pw - 56, 1, "rgba(201,162,74,0.45)");
+
+  const foc = ui.focus();
+  const items = [
+    { r: PAUSE_BTNS.resume,  text: "RESUME  (ESC)", primary: true },
+    { r: PAUSE_BTNS.fs,      text: "FULLSCREEN  (F)", primary: false },
+    { r: PAUSE_BTNS.restart, text: "RESTART RUN", primary: false },
+    { r: PAUSE_BTNS.title,   text: "WAIFU SELECT", primary: false },
+  ];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const hv = ptrIn(it.r) || foc === i;
+    const bg = it.primary ? (hv ? "#6e1026" : "#4a0a1b") : (hv ? "#300e1d" : "#200913");
+    drawRect(ctx, it.r.x, it.r.y, it.r.w, it.r.h, bg, 0.98);
+    drawStrokeRect(ctx, it.r.x + 1.5, it.r.y + 1.5, it.r.w - 3, it.r.h - 3, { color: hv ? "#fff0b8" : (it.primary ? GOLD : GOLD_DIM), width: hv ? 2.5 : 1.5 });
+    label(it.text, it.r.x + it.r.w / 2, it.r.y + 26, 14, hv ? "#fff4d6" : "#f0dfc8");
+  }
+
+  drawRect(ctx, px + 28, py + 282, pw - 56, 1, "rgba(201,162,74,0.3)");
+  label("WASD / ARROWS: MOVE  ·  AUTO-ATTACK  ·  1-3: CARD", VIEW_W / 2, py + 306, 10, "#cbb69e");
+  label("F: FULLSCREEN  ·  ESC: PAUSE", VIEW_W / 2, py + 324, 10, "#cbb69e");
+}
+
 function drawEndOverlay() {
   const win = state.mode === "victory";
   drawRect(ctx, 0, 0, VIEW_W, VIEW_H, win ? "rgba(18,8,6,0.78)" : "rgba(16,2,6,0.82)");
@@ -1594,9 +1845,15 @@ function render() {
   });
   // Effects System v2 screen pass: radial low-HP edge vignette + hit pulse (above lighting, below HUD)
   fx.drawScreen(ctx, VIEW_W, VIEW_H);
-  drawHud();
-  if (state.mode === "levelup") drawLevelUpOverlay();
-  else if (state.mode === "victory" || state.mode === "defeat") drawEndOverlay();
+  if (state.mode === "title") {
+    drawTitleOverlay();
+  } else {
+    drawHud();
+    if (state.mode === "pause") drawPauseOverlay();
+    else if (state.mode === "levelup") drawLevelUpOverlay();
+    else if (state.mode === "victory" || state.mode === "defeat") drawEndOverlay();
+  }
+  scenes.draw(ctx, { width: VIEW_W, height: VIEW_H });
   // Bot Sight overlay LAST so it stays on top of level-up / victory / defeat modals
   if (DBG && camOn()) {
     updateBotSight();
@@ -1777,7 +2034,7 @@ if (typeof window !== "undefined") {
         const st = loop.stats || {};
         const sight = DBG.snapshot();
         return {
-          camOn: camOn(), fps: st.fps || 0, frameMs: st.lastFrameMs || 0, seed: SEED, fast: FAST,
+          camOn: camOn(), fps: st.fps || 0, frameMs: st.lastFrameMs || 0, seed: SEED, fast: fastMode,
           game: window.__booba.snapshot(), hash: window.__booba.hash(),
           camera: { x: cam.x, y: cam.y, lookX: state.lookX, lookY: state.lookY, view: { x: viewX(), y: viewY(), w: VIEW_W, h: VIEW_H } },
           radii: { cleave: cleaveStats().reach, sigil: sigilStats().radius, magnet: magnetRadius(), vacuum: state.vacuumT > 0 },
@@ -1830,6 +2087,7 @@ if (typeof window !== "undefined" && canvas) {
   function updateFsButton() {
     if (fsBtn) fsBtn.textContent = fsElement() ? "[x] EXIT FULLSCREEN (F)" : "[ ] FULLSCREEN (F)";
   }
+  toggleFsHook = toggleFullscreen;
   function toggleFullscreen() {
     try {
       if (fsElement()) {
