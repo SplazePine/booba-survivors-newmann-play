@@ -1,5 +1,5 @@
 /**
- * Newmann Game Engine front door (engine-frontdoor v1.5, PROPOSED 2026-12-19; v1.4 kept unchanged).
+ * Newmann Game Engine front door (engine-frontdoor v1.6, PROPOSED 2026-12-19; v1.5 kept unchanged).
  * ONE import line for a game:  import { createEngine } from "./newmann.js" (inside vendor/);
  * Re-exports the 12 core modules (splazeloop, math-library, input-system v1.1, event-system, hit-check, weight-impact,
  * effects-system, lighting-system, sprite-system v2.7, sidescroll-camera, audio-system, ui-system v3.1) plus
@@ -30,7 +30,7 @@ import * as enemyRoles from "./enemy-roles.js";
 import * as swarmDensity from "./swarm-density.js";
 import * as waveChoreography from "./wave-choreography.js";
 
-export const FRONTDOOR_VERSION = "1.5.0-proposed";
+export const FRONTDOOR_VERSION = "1.6.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -51,8 +51,14 @@ export { createEvents } from "./event-system.js";
 export { createHits, boxOf } from "./hit-check.js";
 // weight-impact
 export { createImpact, hitEnergy, knockAsk } from "./weight-impact.js";
-// effects-system
-export { createEffects } from "./effects-system.js";
+// effects-system v2 (backward-compatible with v0.1 + additive glow, 8 shapes, color-over-life, curves, trails, radial vignette, priority eviction, world/screen layering, shockwave/slash/afterimage/floatText, Bot Sight telemetry)
+export { effectsSystem };
+export {
+  createEffects, createTrail, interpolateColor,
+  BLEND_MODES, EFFECT_SHAPES, CURVES,
+  DEFAULT_MAX_PARTICLES, HARD_MAX_PARTICLES,
+  DEFAULT_MAX_POPUPS, DEFAULT_MAX_TRAIL_POINTS, DEFAULT_MAX_AFTERIMAGES,
+} from "./effects-system.js";
 // lighting-system
 export { createLighting, createOrbitFireflies, createWorldLook, ambientLevel, blinkLevel, fireflyFade, dayLook, hash01 } from "./lighting-system.js";
 // sprite-system v2.7 (all v2.6 exports + nameTag align/baseline + drawStrokeRect + drawEllipseStroke)

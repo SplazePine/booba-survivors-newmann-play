@@ -1,4 +1,4 @@
-// Booba Survivors - Sections 1-3 + Section 4 (incremental) on Newmann Engine Front Door v1.5 (Progression v1.1 + Enemy Roles v1 + Swarm Density v1 + Wave Choreography v1) + Bot Sight (PROPOSED, not DONE; only Splaze sets DONE).
+// Booba Survivors - Sections 1-3 + Section 4 (incremental) on Newmann Engine Front Door v1.6 (Effects System v2 + Progression v1.1 + Enemy Roles v1 + Swarm Density v1 + Wave Choreography v1) + Bot Sight (PROPOSED, not DONE; only Splaze sets DONE).
 // ONE import line brings in the whole engine through the front door ./vendor/newmann.js.
 import {
   createEngine, clamp, lerp, dist, norm,
@@ -48,26 +48,26 @@ const E = createEngine({
     "action restart KeyR",
   ].join("\n"),
   effects: {
+    maxParticles: 1024,
     presets: {
-      ember: { count: 1, speed: [14, 34], angle: [-Math.PI * 0.72, -Math.PI * 0.28], life: [1.6, 3.0], size: [1.4, 2.8], grow: 0.4,
-        gravity: -14, drag: 0.4, alpha: 0.9, shape: "circle", color: ["#ffb347", "#ff7a2a", "#ff4a3a", "#ffd27a"] },
-      dust: { count: 1, speed: [4, 12], angle: [0, Math.PI * 2], life: [3.0, 5.0], size: [1.0, 1.8], grow: 1,
-        gravity: -3, drag: 0.2, alpha: 0.35, shape: "circle", color: ["#c9b8c8", "#a898b0", "#e0c8b8"] },
-      blood: { count: 7, speed: [60, 190], angle: [0, Math.PI * 2], life: [0.25, 0.5], size: [2, 4], grow: 0.5,
-        gravity: 260, drag: 2.2, alpha: 0.95, shape: "circle", color: ["#c8102e", "#8e0b22", "#ff3b4e"] },
-      deathburst: { count: 16, speed: [80, 260], angle: [0, Math.PI * 2], life: [0.35, 0.7], size: [3, 6], grow: 0.3,
-        gravity: 200, drag: 2.5, alpha: 1, shape: "circle", color: ["#e0142f", "#ff5a3c", "#ffd27a", "#6e0718"] },
-      slashspark: { count: 6, speed: [120, 280], angle: [0, Math.PI * 2], life: [0.15, 0.32], size: [1.5, 3], grow: 0.6,
-        gravity: 0, drag: 3, alpha: 1, shape: "line", trail: 0.04, color: ["#ffe2a0", "#ffb347", "#fff4d6"] },
-      goldburst: { count: 24, speed: [90, 300], angle: [0, Math.PI * 2], life: [0.4, 0.85], size: [3, 6.5], grow: 0.3,
-        gravity: 120, drag: 2.0, alpha: 1, shape: "circle", color: ["#ffd27a", "#ff8e3c", "#ff3b5c", "#fff4d6"] },
-      // Combat juice pass (Front Door v1.5 on-engine presets; Effects System v2 will upgrade these later)
-      cleaveflare: { count: 14, speed: [160, 380], angle: [0, Math.PI * 2], life: [0.18, 0.4], size: [2, 4], grow: 0.5,
-        gravity: 40, drag: 2.6, alpha: 1, shape: "line", trail: 0.05, color: ["#fff4d6", "#ffd27a", "#ff5a3c", "#ff2a4a"] },
-      boltimpact: { count: 12, speed: [140, 340], angle: [0, Math.PI * 2], life: [0.2, 0.42], size: [2, 4.5], grow: 0.4,
-        gravity: 60, drag: 2.8, alpha: 1, shape: "line", trail: 0.05, color: ["#ffd0e4", "#ff4d7a", "#ff2a4a", "#ffe2a0"] },
-      bossnova: { count: 48, speed: [120, 460], angle: [0, Math.PI * 2], life: [0.5, 1.1], size: [3.5, 8], grow: 0.3,
-        gravity: 60, drag: 1.6, alpha: 1, shape: "circle", color: ["#fff4d6", "#ffd27a", "#ff8e3c", "#ff3b5c", "#e0142f"] },
+      ember: { count: 1, speed: [14, 34], angle: [-Math.PI * 0.72, -Math.PI * 0.28], life: [1.4, 2.6], size: [1.5, 3], grow: 0.4,
+        gravity: -14, drag: 0.4, alpha: 0.85, shape: "circle", blend: "lighter", colorOverLife: ["#fff4d6", "#ff9a3c", "#d82818"] },
+      dust: { count: 1, speed: [4, 12], angle: [0, Math.PI * 2], life: [2.8, 4.5], size: [1.0, 1.8], grow: 1,
+        gravity: -3, drag: 0.2, alpha: 0.3, shape: "circle", color: ["#c9b8c8", "#a898b0", "#e0c8b8"] },
+      blood: { count: 6, speed: [60, 190], angle: [0, Math.PI * 2], life: [0.22, 0.45], size: [2, 4], grow: 0.5,
+        gravity: 260, drag: 2.2, alpha: 0.9, shape: "circle", color: ["#c8102e", "#8e0b22", "#ff3b4e"] },
+      deathburst: { count: 12, speed: [80, 260], angle: [0, Math.PI * 2], life: [0.3, 0.6], size: [3, 6], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 160, drag: 2.5, alpha: 0.95, shape: "diamond", blend: "lighter", colorOverLife: ["#fff4d6", "#ff5a3c", "#c8102e"] },
+      slashspark: { count: 7, speed: [140, 320], angle: [0, Math.PI * 2], life: [0.14, 0.3], size: [2, 4], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 0, drag: 3.0, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff4a3a"] },
+      goldburst: { count: 20, speed: [90, 300], angle: [0, Math.PI * 2], life: [0.38, 0.78], size: [3, 6.5], sizeCurve: "popExpand", alphaCurve: "fadeTail",
+        gravity: 100, drag: 2.0, alpha: 1, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff6a2a"] },
+      cleaveflare: { count: 14, speed: [160, 380], angle: [0, Math.PI * 2], life: [0.18, 0.38], size: [2.5, 5], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 30, drag: 2.6, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff3a5a"] },
+      boltimpact: { count: 10, speed: [140, 340], angle: [0, Math.PI * 2], life: [0.18, 0.38], size: [2.5, 5], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 40, drag: 2.8, alpha: 1, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#ff6a9a", "#c8102e"] },
+      bossnova: { count: 38, speed: [120, 440], angle: [0, Math.PI * 2], life: [0.45, 0.95], size: [3.5, 8], sizeCurve: "popExpand", alphaCurve: "fadeTail",
+        gravity: 50, drag: 1.7, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff5a3c", "#c8102e"] },
     },
   },
   impact: { masses: { hero: 3, imp: 1, shambler: 2.2, wisp: 0.8, crawler: 1.6, gourd: 1.8, boss: 6, slash: 2, sigil: 1.2, bolt: 1.1 } },
@@ -366,13 +366,13 @@ function heroSpeed() { return HERO_SPEED_BASE * (1 + (progStats().moveSpeed || 0
 function magnetRadius() { return 110 * (1 + (progStats().pickupRange || 0)); }
 
 function rebuildSigils() {
-  for (const sg of state.sigils) { E.hits.remove(sg); lighting.remove(sg); }
+  for (const sg of state.sigils) { E.hits.remove(sg); lighting.remove(sg); if (sg._tid) fx.clearTrail(sg._tid); }
   state.sigils = [];
   const S = sigilStats();
   const h = state.hero;
   for (let i = 0; i < S.count; i++) {
     const a = (i / S.count) * Math.PI * 2;
-    const sg = { kind: "sigil", x: h.x + Math.cos(a) * S.radius, y: h.y - 34 + Math.sin(a) * S.radius * 0.8, spin: 0,
+    const sg = { kind: "sigil", _tid: "sigil-" + i, x: h.x + Math.cos(a) * S.radius, y: h.y - 34 + Math.sin(a) * S.radius * 0.8, spin: 0,
       behaviors: [orbit({ radius: S.radius, angularSpeed: S.spin, angle: a })] };
     boxSprite(sg, S.r * 2, S.r * 2, false);
     E.hits.add(sg, { group: "sigil" });
@@ -526,10 +526,12 @@ function setupCombat() {
   state.fodderXpDrops = 0;
   state.rolesSpawned = {};
   state.juiceLights = [];
-  state.shocks = [];
   state.decals = [];
   state.cleaveKills = 0;
   state.cleaveKillT = 0;
+  state.lowHpVignetteOn = false;
+  state.boltTrailSeq = 1;
+  fx.clearVignette();
   makeSurvivorsDirectors();
   state.enemies = [];
   state.popups = [];
@@ -600,11 +602,11 @@ function onBossDefeated(boss) {
   state.boss = null;
   ev("boss-defeat", { name: boss.name, final: !!boss.isFinal });
   if (boss.isFinal) ev("victory", { kills: state.kills });
-  fx.burst("goldburst", { x: boss.x, y: boss.y - boss.h * 0.5 });
-  fx.burst("bossnova", { x: boss.x, y: boss.y - boss.h * 0.5 });
-  fx.shake(boss.isFinal ? 1.0 : 0.8);
-  juiceShock(boss.x, boss.y - boss.h * 0.3, { r0: 20, r1: boss.isFinal ? 340 : 220, life: boss.isFinal ? 0.9 : 0.6, color: "#ffb347", inner: "#fff4d6", width: 7 });
-  juiceShock(boss.x, boss.y - boss.h * 0.3, { r0: 8, r1: boss.isFinal ? 240 : 150, life: boss.isFinal ? 0.7 : 0.5, color: "#ff3b5c", width: 5 });
+  fx.burst("goldburst", boss.x, boss.y - boss.h * 0.5, { blend: "lighter" });
+  fx.burst("bossnova", boss.x, boss.y - boss.h * 0.5, { blend: "lighter" });
+  fx.shake(boss.isFinal ? 0.75 : 0.55, boss.isFinal ? 0.55 : 0.4);
+  fx.shockwave(boss.x, boss.y - boss.h * 0.3, { startRadius: 20, endRadius: boss.isFinal ? 340 : 220, lifeSec: boss.isFinal ? 0.85 : 0.55, lineWidth: 7, colorOverLife: ["#ffffff", "#ffb347", "#ff3b5c"], blend: "lighter" });
+  fx.shockwave(boss.x, boss.y - boss.h * 0.3, { startRadius: 8, endRadius: boss.isFinal ? 240 : 150, lifeSec: boss.isFinal ? 0.65 : 0.45, lineWidth: 5, colorOverLife: ["#ffe2a0", "#ff3b5c", "#a00820"], blend: "lighter" });
   juiceLight(boss.x, boss.y - boss.h * 0.4, { color: boss.isFinal ? "#ffc14d" : "#ff5a3a", radius: boss.isFinal ? 460 : 340, intensity: 2.2, bloom: 0.5, life: boss.isFinal ? 1.1 : 0.7 });
   juiceDecal(boss.x, boss.y, { rx: 70, ry: 28, scorch: true, life: 12 });
   if (boss.isFinal) {
@@ -629,11 +631,12 @@ function onBossDefeated(boss) {
     e.dead = true;
     state.kills += 1;
     roles.remove(e.id);
+    if (e.role === "dasher") fx.clearTrail("dash-" + e.id);
     state.deadChoreoIds.push(e.id);
     E.hits.remove(e);
     if (E.impact) E.impact.remove(e);
     lighting.remove(e);
-    fx.burst("deathburst", { x: e.x, y: e.y - e.h * 0.5 });
+    fx.burst("deathburst", e.x, e.y - e.h * 0.5);
     if (e.role === "fodder") {
       state.fodderKills += 1;
       const fg = swarm.fodderKilled();
@@ -652,10 +655,8 @@ function decayKnock(o, dt) {
   o.kx = px.vx; o.ky = px.vy;
 }
 
-// ======================= Combat juice pass (Section 4 polish, on-engine Front Door v1.5 helpers only) =======================
-// Transient combat lights (Lighting System), expanding shockwave rings + fading ground marks (Sprite System v2.7 strokes),
-// layered Cleave arc, punchier hit-feel, and a low-HP pulsing warning frame. Purely visual: no gameplay values change.
-const JUICE_LIGHT_CAP = 24, SHOCK_CAP = 28, DECAL_CAP = 40;
+// ======================= Combat juice helpers (Front Door v1.6: Lighting + Effects System v2) =======================
+const JUICE_LIGHT_CAP = 24, DECAL_CAP = 40;
 function juiceLight(x, y, o) {
   if (!state.juiceLights) state.juiceLights = [];
   const q = o || {};
@@ -665,17 +666,11 @@ function juiceLight(x, y, o) {
   lighting.add(L, { color: L.color, radius: L.radius, intensity: L.intensity, bloom: L.bloom });
   return L;
 }
-function juiceShock(x, y, o) {
-  if (!state.shocks) state.shocks = [];
-  const q = o || {};
-  if (state.shocks.length >= SHOCK_CAP) state.shocks.shift();
-  state.shocks.push({ x, y, t: 0, life: q.life || 0.38, r0: q.r0 || 8, r1: q.r1 || 70, color: q.color || "#ff5a6a", inner: q.inner || "#ffe2a0", width: q.width || 4, flat: q.flat === undefined ? 0.62 : q.flat });
-}
 function juiceDecal(x, y, o) {
   if (!state.decals) state.decals = [];
   const q = o || {};
   if (state.decals.length >= DECAL_CAP) state.decals.shift();
-  const k = ((state.tick || 0) * 0.6180339887 + state.decals.length * 0.37) % 1; // deterministic angle, no RNG consumed
+  const k = ((state.tick || 0) * 0.6180339887 + state.decals.length * 0.37) % 1;
   state.decals.push({ x, y, t: 0, life: q.life || 7, rx: q.rx || 16, ry: q.ry || 7, color: q.color || "#5a0714", scorch: !!q.scorch, a: k * Math.PI * 2 });
 }
 function stepJuice(dt) {
@@ -687,11 +682,20 @@ function stepJuice(dt) {
     const k = 1 - L.t / L.life;
     lighting.add(L, { color: L.color, radius: L.radius * (0.75 + 0.25 * k), intensity: Math.max(0.001, L.intensity * k * k), bloom: L.bloom });
   }
-  for (const arr of [state.shocks || [], state.decals || []]) {
-    for (let i = arr.length - 1; i >= 0; i--) { arr[i].t += dt; if (arr[i].t >= arr[i].life) arr.splice(i, 1); }
-  }
+  const ds = state.decals || [];
+  for (let i = ds.length - 1; i >= 0; i--) { ds[i].t += dt; if (ds[i].t >= ds[i].life) ds.splice(i, 1); }
   state.cleaveKillT = (state.cleaveKillT || 0) + dt;
   if (state.cleaveKillT > 0.3) state.cleaveKills = 0;
+  // Effects System v2 radial low-HP edge vignette (keeps center screen crystal clear)
+  const h = state.hero;
+  const wantLow = Boolean(h && h.hp > 0 && h.hp <= h.maxHp * 0.25 && state.mode === "play");
+  if (wantLow && !state.lowHpVignetteOn) {
+    fx.setVignette("#a8081e", 0.38, { minAlpha: 0.14, pulseHz: 1.2, innerRadius: 0.56, outerRadius: 1.0 });
+    state.lowHpVignetteOn = true;
+  } else if (!wantLow && state.lowHpVignetteOn) {
+    fx.clearVignette();
+    state.lowHpVignetteOn = false;
+  }
 }
 function drawJuiceGround() {
   for (const d of state.decals || []) {
@@ -700,27 +704,6 @@ function drawJuiceGround() {
     drawEllipseStroke(ctx, d.x, d.y, d.rx, d.ry, { color: d.color, width: d.ry * 1.1, alpha: a });
     drawEllipseStroke(ctx, d.x + Math.cos(d.a) * d.rx * 0.9, d.y + Math.sin(d.a) * d.ry * 0.9, d.rx * 0.35, d.ry * 0.35, { color: d.color, width: d.ry * 0.5, alpha: a * 0.8 });
     if (d.scorch) drawEllipseStroke(ctx, d.x, d.y, d.rx * 1.25, d.ry * 1.25, { color: "#ff6a2a", width: 1.5, alpha: a * 0.5 });
-  }
-}
-function drawJuiceShocks() {
-  for (const w of state.shocks || []) {
-    const p = clamp(w.t / w.life, 0, 1);
-    const e = 1 - (1 - p) * (1 - p);
-    const r = w.r0 + (w.r1 - w.r0) * e;
-    const a = (1 - p) * 0.9;
-    drawEllipseStroke(ctx, w.x, w.y, r, r * w.flat, { color: w.color, width: Math.max(1, w.width * (1 - p * 0.7)), alpha: a });
-    drawEllipseStroke(ctx, w.x, w.y, r * 0.78, r * 0.78 * w.flat, { color: w.inner, width: Math.max(1, w.width * 0.5 * (1 - p)), alpha: a * 0.8 });
-  }
-}
-function drawLowHpWarning() {
-  const h = state.hero;
-  if (!h || h.hp <= 0 || h.hp > h.maxHp * 0.25) return;
-  if (state.mode !== "play" && state.mode !== "levelup") return;
-  const pulse = 0.5 + 0.5 * Math.sin(state.t * 6.2);
-  drawScreenFlash(ctx, VIEW_W, VIEW_H, 0.06 + 0.07 * pulse, { color: "150,6,24", alpha: 1 });
-  for (let i = 0; i < 4; i++) {
-    const inset = 3 + i * 9;
-    drawStrokeRect(ctx, inset, inset, VIEW_W - inset * 2, VIEW_H - inset * 2, { color: i === 0 ? "#ff2a44" : "#c8102e", width: i === 0 ? 5 : 9, alpha: (0.55 - i * 0.12) * (0.55 + 0.45 * pulse) });
   }
 }
 
@@ -744,8 +727,8 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
     x: e.x, y: cy, from: { x: fromX, y: fromY },
     intensity: killed ? (e.isBoss ? 1.5 : 1.25) : 0.8,
     hitstop: killed ? (e.isBoss ? 0.15 : (e.role === "fodder" ? 0.015 : 0.06)) : 0.015,
-    shake: killed ? (e.isBoss ? 0.75 : (e.role === "fodder" ? 0.08 : 0.32)) : (e.role === "fodder" ? 0.05 : 0.09),
-    flash: 0.12,
+    shake: killed ? (e.isBoss ? 0.55 : (e.role === "fodder" ? 0.05 : 0.22)) : (e.role === "fodder" ? 0.03 : 0.06),
+    flash: false,
     particles: killed ? (e.isBoss ? "goldburst" : "deathburst") : (o.particles || "blood"),
     knockback: kbBase,
     target: e,
@@ -759,7 +742,10 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
   e.flash = 1;
   if (killed) {
     juiceDecal(e.x, e.y + 2, e.role === "fodder" ? { rx: 11, ry: 5, life: 6 } : { rx: 20, ry: 8, life: 8 });
-    if (e.role !== "fodder" && !e.isBoss) juiceShock(e.x, e.y - e.h * 0.4, { r0: 6, r1: e.role === "bruiser" ? 64 : 46, life: 0.32, color: "#ff4d6a", width: 3 });
+    if (e.role === "dasher") fx.clearTrail("dash-" + e.id);
+    if (e.role !== "fodder" && !e.isBoss) {
+      fx.shockwave(e.x, e.y - e.h * 0.4, { startRadius: 6, endRadius: e.role === "bruiser" ? 64 : 48, lifeSec: 0.3, lineWidth: 3.2, colorOverLife: ["#ffe2a0", "#ff4d6a", "#901020"], blend: "lighter" });
+    }
   }
   // RoleActor owns knockback (with knockbackResist); clear hitJuice's vx/vy write
   e.vx = 0; e.vy = 0;
@@ -800,9 +786,11 @@ function hurtHeroDirect(dmg, iframeSec, by, fromX, fromY, isHeavy) {
   const hvx = h.vx, hvy = h.vy;
   hitTarget(E, h, {
     x: h.x, y: h.y - 30, from: { x: fromX, y: fromY },
-    intensity: isHeavy ? 1.2 : 1, hitstop: 0, shake: isHeavy ? 0.6 : 0.45, flash: false,
+    intensity: isHeavy ? 1.2 : 1, hitstop: 0, shake: 0, flash: false,
     particles: false, knockback: shove, targetFlash: 0.14, sound: "hurt", volume: 0.9,
   });
+  fx.shake(isHeavy ? 0.45 : 0.28, 0.24, { dirX: n.x, dirY: n.y });
+  fx.pulseVignette("#d8102e", isHeavy ? 0.4 : 0.3, 0.26, { innerRadius: 0.5, outerRadius: 1.0 });
   h.kx = h.vx - hvx; h.ky = h.vy - hvy;
   h.vx = hvx; h.vy = hvy;
   h._knockDecay = 8;
@@ -954,6 +942,7 @@ function stepCombat(dt) {
       if (en && !en.dead) {
         en.dead = true;
         roles.remove(en.id);
+        if (en.role === "dasher") fx.clearTrail("dash-" + en.id);
         E.hits.remove(en);
         if (E.impact) E.impact.remove(en);
         lighting.remove(en);
@@ -969,10 +958,10 @@ function stepCombat(dt) {
       if (re.role === "bruiser" || re.role === "miniboss") {
         const cx = re.shape.x, cy = re.shape.y;
         const rr = re.shape.kind === "lane" ? Math.max(40, re.shape.width || 40) : (re.shape.radius || 90);
-        juiceShock(cx, cy, { r0: rr * 0.35, r1: rr * 1.15, life: re.role === "miniboss" ? 0.5 : 0.4, color: re.role === "miniboss" ? "#ffb347" : "#ff5a3a", inner: "#ffe2a0", width: 5 });
+        fx.shockwave(cx, cy, { startRadius: rr * 0.3, endRadius: rr * 1.15, lifeSec: re.role === "miniboss" ? 0.48 : 0.38, lineWidth: 5, colorOverLife: ["#ffe2a0", re.role === "miniboss" ? "#ffb347" : "#ff5a3a", "#901020"], blend: "lighter" });
         juiceLight(cx, cy, { color: "#ff6a2a", radius: rr * 2.2, intensity: 1.3, life: 0.32 });
         juiceDecal(cx, cy, { rx: rr * 0.7, ry: rr * 0.3, scorch: true, life: 9 });
-        if (re.role === "miniboss") fx.shake(0.3);
+        if (re.role === "miniboss") fx.shake(0.28, 0.22);
       }
     }
     if (re.type === "attack-commit" && re.shape && hitShapeHero(re.shape, h)) {
@@ -992,6 +981,14 @@ function stepCombat(dt) {
       e.x = clamp(e.actor.x, BORDER + 10, WORLD_W - BORDER - 10);
       e.y = clamp(e.actor.y, BORDER + 10, WORLD_H - BORDER - 10);
       if (e.x !== e.actor.x || e.y !== e.actor.y) e.actor.setPosition(e.x, e.y);
+    }
+    if (e.role === "dasher" && e.actor) {
+      if (e.actor.state === "COMMIT") {
+        fx.trailPoint("dash-" + e.id, e.x, e.y - e.h * 0.4, { width: 10, endWidth: 1, lifeSec: 0.24, colorOverLife: ["#ffe2a0", "#ff6a2a", "#901020"], blend: "lighter", maxPoints: 14 });
+        if (state.tick % 3 === 0) fx.afterimage(e.x, e.y - e.h * 0.45, { color: "#ff5a3a", alpha: 0.35, radius: 13, lifeSec: 0.2 });
+      } else if (e.actor.state === "RECOVERY") {
+        fx.clearTrail("dash-" + e.id);
+      }
     }
     if (e.hurtT > 0 && !e.isBoss) e.hurtT -= dt;
     if (h.x !== e.x) e.facing = h.x < e.x ? -1 : 1;
@@ -1033,7 +1030,10 @@ function stepCombat(dt) {
     sg.spin += dt * 3;
   }
   stepBehaviors(state.sigils, dt, null);
-  for (const sg of state.sigils) sg.y = h.y - 34 + (sg.y - (h.y - 34)) * 0.8;
+  for (const sg of state.sigils) {
+    sg.y = h.y - 34 + (sg.y - (h.y - 34)) * 0.8;
+    if (sg._tid) fx.trailPoint(sg._tid, sg.x, sg.y, { width: 8, endWidth: 1, lifeSec: 0.2, colorOverLife: ["#ffd0e4", "#ff2a55", "#7a0820"], blend: "lighter", maxPoints: 12 });
+  }
 
   // Weapon 1: Crimson Cleave
   const CL = cleaveStats();
@@ -1051,6 +1051,8 @@ function stepCombat(dt) {
     boxSprite(slash, CL.reach * 1.6, CL.reach * 1.6, false);
     state.slashes.push(slash);
     E.hits.add(slash, { group: "slash" });
+    fx.slash(h.x, h.y - 40, { angle: aim, sweep: CL.half * 2, radius: CL.reach * 0.96, thickness: 16, lifeSec: CL.life, colorOverLife: ["#fff4d6", "#ff3a5a", "#a00820"], blend: "lighter" });
+    fx.burst("slashspark", hx, hy, { count: 7, angle: aim, spread: CL.half * 1.2, blend: "lighter" });
     juiceLight(hx, hy, { color: "#ffb347", radius: CL.reach * 1.7, intensity: 1.15, bloom: 0.35, life: 0.26 });
     if (E.audio) E.audio.play("slash", { vol: 0.7 });
   }
@@ -1074,7 +1076,7 @@ function stepCombat(dt) {
           const baseAim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x);
           const spread = BS.count > 1 ? (i - (BS.count - 1) / 2) * 0.14 : 0;
           const ang = baseAim + spread;
-          const b = { kind: "bolt", x: h.x + Math.cos(ang) * 24, y: h.y - 40 + Math.sin(ang) * 24, vx: Math.cos(ang) * BS.speed, vy: Math.sin(ang) * BS.speed, angle: ang, dmg: BS.dmg, knock: BS.knock, dead: false, behaviors: [despawnAfter({ ttl: BS.life })] };
+          const b = { kind: "bolt", _tid: "bolt-" + (state.boltTrailSeq++), x: h.x + Math.cos(ang) * 24, y: h.y - 40 + Math.sin(ang) * 24, vx: Math.cos(ang) * BS.speed, vy: Math.sin(ang) * BS.speed, angle: ang, dmg: BS.dmg, knock: BS.knock, dead: false, behaviors: [despawnAfter({ ttl: BS.life })] };
           boxSprite(b, 26, 16, false);
           E.hits.add(b, { group: "bolt" });
           lighting.add(b, { color: "#ff3a5a", radius: 70, intensity: 0.8, bloom: 0.3 });
@@ -1087,7 +1089,10 @@ function stepCombat(dt) {
     }
   }
   stepBehaviors(state.bolts, dt, null);
-  for (const b of state.bolts) { b.x += b.vx * dt; b.y += b.vy * dt; }
+  for (const b of state.bolts) {
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    if (!b.dead && b._tid) fx.trailPoint(b._tid, b.x, b.y, { width: 7, endWidth: 1, lifeSec: 0.18, colorOverLife: ["#ffffff", "#ff5a8a", "#c8102e"], blend: "lighter", maxPoints: 12 });
+  }
 
   // hit-check overlaps
   const slashHits = [], sigilHits = [], boltHits = [], contactHits = [];
@@ -1125,10 +1130,10 @@ function stepCombat(dt) {
       state.cleaveKills = (state.cleaveKills || 0) + 1;
       state.cleaveKillT = 0;
       if (state.cleaveKills >= 3 && state.cleaveKills % 3 === 0) {
-        fx.burst("cleaveflare", { x: e.x, y: e.y - e.h * 0.5 });
-        juiceShock(h.x, h.y - 40, { r0: sl.reach * 0.5, r1: sl.reach * 1.25, life: 0.3, color: "#ffd27a", inner: "#fff4d6", width: 3.5, flat: 0.9 });
+        fx.burst("cleaveflare", e.x, e.y - e.h * 0.5, { angle: sl.aim, spread: 1.2, blend: "lighter" });
+        fx.shockwave(h.x, h.y - 40, { startRadius: sl.reach * 0.45, endRadius: sl.reach * 1.22, lifeSec: 0.28, lineWidth: 4, colorOverLife: ["#ffffff", "#ffd27a", "#ff3a5a"], blend: "lighter" });
         juiceLight(e.x, e.y - e.h * 0.5, { color: "#ffd27a", radius: 200, intensity: 1.4, life: 0.3 });
-        fx.shake(0.22);
+        fx.shake(0.2, 0.18, { dirX: Math.cos(sl.aim), dirY: Math.sin(sl.aim) });
       }
     }
   }
@@ -1142,16 +1147,17 @@ function stepCombat(dt) {
     if (b.dead || e.dead) continue;
     b.dead = true;
     lighting.remove(b);
+    if (b._tid) fx.clearTrail(b._tid);
     damageEnemy(e, b.dmg, b.x - b.vx * 0.05, b.y - b.vy * 0.05, { knock: b.knock, particles: "slashspark", sound: "hit" });
-    fx.burst("boltimpact", { x: b.x, y: b.y });
-    juiceShock(b.x, b.y, { r0: 6, r1: 52, life: 0.3, color: "#ff4d7a", inner: "#ffd0e4", width: 3.5, flat: 0.85 });
+    fx.burst("boltimpact", b.x, b.y, { angle: b.angle + Math.PI, spread: 1.1, blend: "lighter" });
+    fx.shockwave(b.x, b.y, { startRadius: 6, endRadius: 52, lifeSec: 0.28, lineWidth: 3.5, colorOverLife: ["#ffffff", "#ff4d7a", "#c8102e"], blend: "lighter" });
     juiceLight(b.x, b.y, { color: "#ff4d6a", radius: 150, intensity: 1.35, life: 0.26 });
   }
   for (const e of contactHits) hurtHero(e);
 
   // retire finished slashes, bolts, and dead enemies
   for (let i = state.slashes.length - 1; i >= 0; i--) if (state.slashes[i].dead || state.slashes[i].t >= state.slashes[i].life) { E.hits.remove(state.slashes[i]); state.slashes.splice(i, 1); }
-  for (let i = state.bolts.length - 1; i >= 0; i--) if (state.bolts[i].dead) { E.hits.remove(state.bolts[i]); lighting.remove(state.bolts[i]); state.bolts.splice(i, 1); }
+  for (let i = state.bolts.length - 1; i >= 0; i--) if (state.bolts[i].dead) { E.hits.remove(state.bolts[i]); lighting.remove(state.bolts[i]); if (state.bolts[i]._tid) fx.clearTrail(state.bolts[i]._tid); state.bolts.splice(i, 1); }
   stepJuice(dt);
   for (let i = state.enemies.length - 1; i >= 0; i--) if (state.enemies[i].dead) state.enemies.splice(i, 1);
 
@@ -1556,7 +1562,7 @@ function drawEndOverlay() {
 function render() {
   cardRenderCount++;
   clearFrame(ctx, VIEW_W, VIEW_H, "#0c0608");
-  const shake = fx.offset();
+  const shake = fx.getShakeOffset ? fx.getShakeOffset() : fx.offset();
   const vx = viewX(), vy = viewY();
   withTransform(ctx, -vx + shake.x, -vy + shake.y, 0, 1, 1, () => {
     drawTiledFloor(ctx, IMG.floor, vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
@@ -1574,24 +1580,33 @@ function render() {
     for (const s of sortByY(solids, (q) => q.y)) { if (s.hero) drawHero(); else if (s.e) drawEnemy(s.e); else drawLandmark(s.l); }
     drawSigils(false);
     drawBolts();
-    for (const pr of state.enemyProjectiles) {
-      drawEllipseStroke(ctx, pr.x, pr.y, pr.r + 3, pr.r + 3, { color: "#ff4080", width: 2.5, alpha: 0.9 });
-      drawRect(ctx, pr.x - pr.r * 0.6, pr.y - pr.r * 0.6, pr.r * 1.2, pr.r * 1.2, "#ffd0e4", 0.95);
-    }
     drawSlashes();
-    drawJuiceShocks();
-    fx.draw(ctx, { width: VIEW_W, height: VIEW_H });
+    // Effects System v2 world pass: trails, afterimages, additive sparks, shockwaves, slash smears
+    fx.drawWorld(ctx);
+    // Enemy projectiles rendered ABOVE world VFX so shots are never buried by additive particles
+    for (const pr of state.enemyProjectiles) {
+      drawEllipseStroke(ctx, pr.x, pr.y, pr.r + 3, pr.r + 3, { color: "#ff4080", width: 2.5, alpha: 0.95 });
+      drawRect(ctx, pr.x - pr.r * 0.6, pr.y - pr.r * 0.6, pr.r * 1.2, pr.r * 1.2, "#ffd0e4", 0.98);
+    }
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
     lighting.draw();
     if (camOn()) drawObserverWorld();
   });
-  if (state.heroHitFlash > 0) drawScreenFlash(ctx, VIEW_W, VIEW_H, state.heroHitFlash, { alpha: 0.4 });
-  drawLowHpWarning();
+  // Effects System v2 screen pass: radial low-HP edge vignette + hit pulse (above lighting, below HUD)
+  fx.drawScreen(ctx, VIEW_W, VIEW_H);
   drawHud();
   if (state.mode === "levelup") drawLevelUpOverlay();
   else if (state.mode === "victory" || state.mode === "defeat") drawEndOverlay();
   // Bot Sight overlay LAST so it stays on top of level-up / victory / defeat modals
-  if (DBG && camOn()) { updateBotSight(); DBG.drawOverlay(ctx, VIEW_W, VIEW_H, { viewX: viewX(), viewY: viewY(), edgeArrows: true }); }
+  if (DBG && camOn()) {
+    updateBotSight();
+    DBG.drawOverlay(ctx, VIEW_W, VIEW_H, { viewX: viewX(), viewY: viewY(), edgeArrows: true });
+    const vs = fx.getStats();
+    const vline = "VFX part " + vs.activeParticles + "/" + vs.peakParticles + " (ev:" + vs.evictions + ") | rib " + vs.activeRibbons + "/" + vs.peakRibbons + " add:" + vs.activeAdditive + " | ovl " + vs.maxScreenOverlayAlpha.toFixed(2) + "/" + vs.peakScreenOverlayAlpha.toFixed(2) + " | shk " + vs.shakeMagnitude.toFixed(2) + " (" + Math.round(vs.shakeDutyCycle * 100) + "%)";
+    drawRect(ctx, 8, 118, 536, 22, "rgba(8,14,12,0.88)");
+    drawStrokeRect(ctx, 8, 118, 536, 22, { color: "#4de8a8", width: 1 });
+    labelLeft(vline, 16, 133, 11, "#9effd6");
+  }
 }
 
 
@@ -1661,6 +1676,11 @@ function updateBotSight() {
   DBG.metric("threat", (swarm ? swarm.currentThreat(state.enemies).toFixed(1) : "0") + "/" + dn.threatBudget);
   const ap = choreo ? choreo.activePatterns().map((p) => p.pattern) : [];
   DBG.metric("choreo", ap.length ? ap.join("+") : "idle");
+  const vs = fx.getStats();
+  DBG.metric("vfx.part", vs.activeParticles + "/" + vs.peakParticles + " ev:" + vs.evictions);
+  DBG.metric("vfx.rib", vs.activeRibbons + "/" + vs.peakRibbons + " add:" + vs.activeAdditive);
+  DBG.metric("vfx.ovl", vs.maxScreenOverlayAlpha.toFixed(2) + "/" + vs.peakScreenOverlayAlpha.toFixed(2));
+  DBG.metric("vfx.shk", vs.shakeMagnitude.toFixed(2) + " " + Math.round(vs.shakeDutyCycle * 100) + "%");
   DBG.metric("gems", state.gems.length);
 
   DBG.metric("seed", SEED);
@@ -1734,6 +1754,7 @@ if (typeof window !== "undefined") {
         activeChoreo: choreo ? choreo.activePatterns().map((p) => p.pattern) : [],
         activeTelegraphs: (roles ? roles.getActiveTelegraphs().length : 0) + (choreo ? choreo.getActiveTelegraphs().length : 0),
         enemyProjectiles: (state.enemyProjectiles || []).length,
+        vfxStats: fx.getStats(),
         progression: prog ? prog.serialize() : null,
         cards: state.cards.map((c) => c.id),
         upgrades: { ...state.upgrades },
