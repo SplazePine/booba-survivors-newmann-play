@@ -13,7 +13,7 @@ import {
   createRoleController, scaleRoleForPacing, createSpatialGrid, drawTelegraphs,
   createSwarmDirector,
   createChoreographyDirector, DEFAULT_BEAT_SCHEDULE, waveChoreography,
-  createSurvivorsMap, verifySurvivorsMap, CELL_BARRICADE,
+  createSurvivorsMap, verifySurvivorsMap, CELL_BARRICADE, DEFAULT_IGNORE_STATES, DEFAULT_STATIONARY_ROLES,
   loadAssets, hashHex,
 } from "./vendor/newmann.js";
 
@@ -147,8 +147,13 @@ const { ctx, input, camera: cam, fx, loop, lighting, canvas, toasts } = E;
 const ART = {
   floor: "./assets/floor-tile.png",
   wallScarlet: "./assets/wall-scarlet.png",
+  wallFacadeScarlet: "./assets/wall-facade-scarlet.png",
   barricadeScarlet: "./assets/barricade-scarlet.png",
   pillarScarlet: "./assets/pillar-scarlet.png",
+  poiReliquaryScarlet: "./assets/poi-reliquary-scarlet.png",
+  poiSimpScarlet: "./assets/poi-simp-scarlet.png",
+  decalMosaicScarlet: "./assets/decal-mosaic-scarlet.png",
+  decalRubbleScarlet: "./assets/decal-rubble-scarlet.png",
   hero: "./assets/hero.png",
   shadow: "./assets/shadow.png",
   brazier: "./assets/brazier.png",
@@ -434,10 +439,30 @@ function applyStageLights() {
     }
   }
   if (dng) {
+    state.dungeonSconces = [];
     for (const poi of state.dungeonMap.pois) {
       if (poi.collected) continue;
       poi._light = { x: poi.x, y: poi.y - 16 };
-      lighting.add(poi._light, { color: poi.lightColor || "#facc15", radius: 175, intensity: 0.95, bloom: 0.28 });
+      lighting.add(poi._light, { color: poi.lightColor || "#facc15", radius: 195, intensity: 1.05, bloom: 0.30 });
+    }
+    const anchors = typeof state.dungeonMap.getWallSconces === "function" ? state.dungeonMap.getWallSconces() : [];
+    for (let i = 0; i < anchors.length; i++) {
+      const a = anchors[i];
+      const isChamber = a.kind === "chamber_anchor";
+      const sc = {
+        x: a.x,
+        y: a.y,
+        phase: Number.isFinite(a.flickerPhase) ? a.flickerPhase : i * 1.37,
+        baseIntensity: isChamber ? 1.05 : 0.88,
+        baseRadius: a.lightRadius || (isChamber ? 240 : 185),
+      };
+      sc._handle = lighting.add(sc, {
+        color: a.color || (isChamber ? "#ff8844" : "#ff6438"),
+        radius: sc.baseRadius,
+        intensity: sc.baseIntensity,
+        bloom: isChamber ? 0.30 : 0.26,
+      });
+      state.dungeonSconces.push(sc);
     }
   }
   if (clo) lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
@@ -893,12 +918,14 @@ function makeWaves() {
   });
 }
 
+function simpDmgMul() { return (state && state.activeSimp && state.activeSimp.type.id === "fury") ? 1.3 : 1; }
+function simpAtkSpdMul() { return (state && state.activeSimp && state.activeSimp.type.id === "haste") ? 1.2 : 1; }
 function cleaveStats() {
   const st = wp.getWeaponStats("cleave");
   const fxCfg = wp.toEffectsConfig("cleave");
   return {
-    every: st.cooldown,
-    dmg: Math.max(1, Math.round(st.damage)),
+    every: st.cooldown / simpAtkSpdMul(),
+    dmg: Math.max(1, Math.round(st.damage * simpDmgMul())),
     reach: st.reach,
     half: st.halfArc || 1.2,
     life: 0.2,
@@ -913,7 +940,7 @@ function sigilStats() {
   return {
     count: Math.max(1, Math.round(st.count)),
     radius: st.reach || 74,
-    spin: st.speed || 2.7,
+    spin: (st.speed || 2.7) * simpAtkSpdMul(),
     dmg: Math.max(1, Math.round(st.damage)),
     r: Math.round(17 * Math.min(1.38, fxCfg.sizeScale)),
     cooldown: st.cooldown,
@@ -926,7 +953,7 @@ function boltStats() {
   const st = wp.getWeaponStats("bolt");
   const fxCfg = wp.toEffectsConfig("bolt");
   return {
-    every: st.cooldown,
+    every: st.cooldown / simpAtkSpdMul(),
     count: Math.max(1, Math.round(st.count)),
     dmg: Math.max(1, Math.round(st.damage)),
     speed: st.speed || 460,
@@ -1463,8 +1490,8 @@ function drawSeedPods() {
   }
 }
 
-function heroSpeed() { return HERO_SPEED_BASE * (1 + (state.upgrades.haste || 0) * 0.08); }
-function magnetRadius() { return 110 * (1 + (state.upgrades.magnet || 0) * 0.15); }
+function heroSpeed() { return HERO_SPEED_BASE * (1 + (state.upgrades.haste || 0) * 0.08) * (state && state.activeSimp && state.activeSimp.type.id === "haste" ? 1.25 : 1); }
+function magnetRadius() { return 110 * (1 + (state.upgrades.magnet || 0) * 0.15) * (state && state.activeSimp && state.activeSimp.type.id === "magnet" ? 1.8 : 1); }
 
 function rebuildSigils() {
   for (const sg of state.sigils) { E.hits.remove(sg); lighting.remove(sg); if (sg._tid) fx.clearTrail(sg._tid); }
@@ -1615,16 +1642,18 @@ let toggleFsHook = () => {};
 const ui = createUI3({
   width: VIEW_W, height: VIEW_H, minTarget: 32, slop: 4,
   states: {
-    title:   { modal: true, gates: true, interruptible: false },
-    levelup: { modal: true, gates: true, interruptible: false },
-    over:    { modal: true, gates: true, interruptible: false },
+    title:      { modal: true, gates: true, interruptible: false },
+    levelup:    { modal: true, gates: true, interruptible: false },
+    simpchoice: { modal: true, gates: true, interruptible: false },
+    over:       { modal: true, gates: true, interruptible: false },
   },
   transitions: {
-    hud:     ["title", "pause", "levelup", "over"],
-    title:   ["hud"],
-    pause:   ["hud", "title"],
-    levelup: ["hud", "over", "title"],
-    over:    ["hud", "title"],
+    hud:        ["title", "pause", "levelup", "simpchoice", "over"],
+    title:      ["hud"],
+    pause:      ["hud", "title"],
+    levelup:    ["hud", "over", "title"],
+    simpchoice: ["hud", "over", "title"],
+    over:       ["hud", "title"],
   },
 });
 // Register Title & Waifu Select + Esc Pause buttons with UI System v3 (hit-testing, slop, hysteresis, focus)
@@ -1701,9 +1730,9 @@ function syncScene(mode) {
     else if (m === "pause") scenes.resume();
     else if (m === "over") scenes.restart();
     ui.go("hud", "mode");
-  } else if (mode === "pause" || mode === "levelup") {
+  } else if (mode === "pause" || mode === "levelup" || mode === "simpchoice") {
     if (m === "play") scenes.pause();
-    ui.go(mode === "pause" ? "pause" : "levelup", "mode");
+    ui.go(mode === "pause" ? "pause" : (mode === "simpchoice" ? "simpchoice" : "levelup"), "mode");
     if (mode === "pause") ui.focus(0);
   } else if (mode === "victory" || mode === "defeat") {
     if (m === "play" || m === "pause") scenes.gameOver();
@@ -2032,7 +2061,8 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
 function hurtHeroDirect(dmg, iframeSec, by, fromX, fromY, isHeavy) {
   const h = state.hero;
   if (h.hp <= 0 || state.mode !== "play") return;
-  const dr = prog.takeDamage(Math.max(1, Math.round(dmg)), { iframeSec: iframeSec === undefined ? HERO_IFRAMES : iframeSec });
+  const shieldMul = (state.activeSimp && state.activeSimp.type.id === "shield") ? 0.75 : 1;
+  const dr = prog.takeDamage(Math.max(1, Math.round(dmg * shieldMul)), { iframeSec: iframeSec === undefined ? HERO_IFRAMES : iframeSec });
   if (!dr.applied) return;
   h.hp = prog.health.hp;
   h.inv = prog.health.snapshot().iframeLeft;
@@ -2090,7 +2120,8 @@ function hitShapeHero(shape, h) {
 }
 
 function gainXp(amount) {
-  prog.collectGem(Math.max(0, Math.round(amount)));
+  const xpMul = (state && state.activeSimp && state.activeSimp.type.id === "magnet") ? 1.25 : 1;
+  prog.collectGem(Math.max(0, Math.round(amount * xpMul)));
   state.gemsCollected += 1;
   syncHeroFromProg();
 }
@@ -2098,15 +2129,21 @@ function gainXp(amount) {
 function damageDungeonBarricade(bar, dmg, hitX, hitY) {
   if (!bar || bar.broken || !isCrimsonDungeon()) return false;
   bar.hp = Math.max(0, bar.hp - dmg);
-  fx.burst("slashspark", hitX || bar.x, hitY || bar.y, { count: 7, colorOverLife: ["#fff4d6", "#ffb84d", "#b86b24"], blend: "lighter" });
+  const hx = hitX || bar.x, hy = hitY || bar.y;
+  fx.burst("slashspark", hx, hy, { count: 9, colorOverLife: ["#fff4d6", "#d97736", "#5c2c16"], blend: "lighter" });
+  fx.burst("spark", hx, hy, { count: 5, colorOverLife: ["#ffd27a", "#b84040", "#3a1414"] });
+  fx.shake(0.10, 0.08);
   if (bar.hp <= 0) {
     const res = state.dungeonMap.breakBarricade(bar.id);
     if (res && res.ok) {
       state.barricadesBroken = (state.barricadesBroken || 0) + 1;
       fx.burst("goldburst", { x: bar.x, y: bar.y });
-      fx.shockwave(bar.x, bar.y, { startRadius: 16, endRadius: 150, lifeSec: 0.36, lineWidth: 5, colorOverLife: ["#ffffff", "#ffd27a", "#b86b24"], blend: "lighter" });
-      fx.shake(0.32, 0.22);
-      juiceLight(bar.x, bar.y, { color: "#ffb84d", radius: 220, intensity: 1.4, life: 0.35 });
+      fx.burst("slashspark", bar.x, bar.y, { count: 18, colorOverLife: ["#ffe6b3", "#a85c28", "#4a2511"], blend: "lighter" });
+      fx.burst("spark", bar.x, bar.y, { count: 14, colorOverLife: ["#ff90a0", "#c81e3a", "#3a0812"], blend: "lighter" });
+      fx.shockwave(bar.x, bar.y, { startRadius: 14, endRadius: 165, lifeSec: 0.38, lineWidth: 5.5, colorOverLife: ["#ffffff", "#ffd27a", "#b86b24"], blend: "lighter" });
+      fx.shockwave(bar.x, bar.y, { startRadius: 8, endRadius: 112, lifeSec: 0.28, lineWidth: 3.5, colorOverLife: ["#ff8096", "#e02448", "#4a0818"], blend: "lighter" });
+      fx.shake(0.38, 0.26);
+      juiceLight(bar.x, bar.y, { color: "#ff9848", radius: 260, intensity: 1.55, life: 0.42 });
       state.popups.push({ x: bar.x, y: bar.y - 24, text: "SHORTCUT OPENED!", t: 0, color: "#ffd87a" });
       toasts.push("SHORTCUT BARRICADE SHATTERED!");
       if (E.audio) E.audio.play("kill", { vol: 0.7 });
@@ -2114,6 +2151,142 @@ function damageDungeonBarricade(bar, dmg, hitX, hitY) {
     return true;
   }
   return false;
+}
+
+const SIMP_TYPES = {
+  fury:   { id: "fury",   name: "FURY SIMP",   color: "#ff5a6e", buffLabel: "+30% WEAPON DAMAGE (15s)",             shortLabel: "FURY +30% DMG" },
+  haste:  { id: "haste",  name: "HASTE SIMP",  color: "#5ce1ff", buffLabel: "+25% MOVE SPD · +20% ATK SPD (15s)",  shortLabel: "HASTE +25% SPD" },
+  magnet: { id: "magnet", name: "MAGNET SIMP", color: "#ffd866", buffLabel: "+80% PICKUP RAD · +25% XP GAIN (15s)", shortLabel: "MAGNET +80% PULL" },
+  shield: { id: "shield", name: "SHIELD SIMP", color: "#b084ff", buffLabel: "-25% DMG TAKEN · PULSE KB (15s)",      shortLabel: "SHIELD -25% DMG" },
+};
+const SIMP_ORDER = ["fury", "haste", "magnet", "shield"];
+
+function simpTypeForPoi(poi) {
+  if (poi && poi.id === "poi_shrine_north") return SIMP_TYPES.haste;
+  if (poi && poi.id === "poi_shrine_south") return SIMP_TYPES.fury;
+  const idx = (state.simpsFreed || 0) % SIMP_ORDER.length;
+  return SIMP_TYPES[SIMP_ORDER[idx]];
+}
+
+function simpCardRect(i) {
+  const w = 310, h = 290, gap = 36;
+  const total = w * 2 + gap;
+  const x0 = Math.round((VIEW_W - total) / 2);
+  return { x: x0 + i * (w + gap), y: 158, w, h };
+}
+
+function openSimpChoice(poi) {
+  const st = simpTypeForPoi(poi);
+  const healAmt = Math.max(10, Math.round(state.hero.maxHp * 0.35));
+  state.pendingSimp = { poi, type: st, healAmt };
+  state.simpsFreed = (state.simpsFreed || 0) + 1;
+  setMode("simpchoice");
+  clearPointer();
+  pointer.clicked = null;
+}
+
+function resolveSimpChoice(choiceIdx) {
+  if (!state.pendingSimp) { setMode("play"); return; }
+  const { poi, type: st, healAmt } = state.pendingSimp;
+  const h = state.hero;
+  state.pendingSimp = null;
+  if (choiceIdx === 0) {
+    const before = prog.health.hp;
+    prog.heal(healAmt);
+    syncHeroFromProg();
+    const gained = Math.max(1, Math.round(prog.health.hp - before) || healAmt);
+    fx.burst("slashspark", h.x, h.y - 24, { count: 18, colorOverLife: ["#ffd0dc", "#ff2855", "#6a081e"], blend: "lighter" });
+    fx.shockwave(h.x, h.y - 20, { startRadius: 12, endRadius: 145, lifeSec: 0.38, lineWidth: 4.5, colorOverLife: ["#ffe0e8", "#ff2a5a", "#5a0618"], blend: "lighter" });
+    juiceLight(h.x, h.y - 24, { color: "#ff3860", radius: 240, intensity: 1.45, life: 0.42 });
+    state.popups.push({ x: h.x, y: h.y - HERO_H - 8, text: "CONSUMED SIMP! +" + gained + " HP", t: 0, color: "#ff7088" });
+    toasts.push("CONSUMED SIMP! +" + gained + " HP");
+    if (E.audio) E.audio.play("heal", { vol: 0.85 });
+  } else {
+    state.activeSimp = {
+      type: st,
+      x: poi ? poi.x : (h.x - 42 * (h.facing || 1)),
+      y: poi ? poi.y : (h.y + 18),
+      t: 15.0,
+      maxT: 15.0,
+      fireT: 0.45,
+      pulseT: 3.0,
+      bob: 0,
+    };
+    fx.burst("goldburst", { x: h.x, y: h.y - 20 });
+    fx.shockwave(h.x, h.y - 16, { startRadius: 14, endRadius: 155, lifeSec: 0.40, lineWidth: 4, colorOverLife: ["#ffffff", st.color, "#6e1028"], blend: "lighter" });
+    juiceLight(h.x, h.y - 20, { color: st.color, radius: 250, intensity: 1.4, life: 0.42 });
+    state.popups.push({ x: h.x, y: h.y - HERO_H - 8, text: st.name + " RECRUITED!", t: 0, color: st.color });
+    toasts.push(st.name + " · " + st.shortLabel + " (15s)!");
+    if (E.audio) E.audio.play("levelup", { vol: 0.78 });
+  }
+  setMode("play");
+  clearPointer();
+  pointer.clicked = null;
+}
+
+function stepActiveSimp(dt) {
+  const s = state.activeSimp;
+  if (!s) return;
+  const h = state.hero;
+  s.t -= dt;
+  s.bob += dt * 9.5;
+  if (s.t <= 0) {
+    fx.burst("slashspark", s.x, s.y - 18, { count: 14, colorOverLife: ["#ffe0ea", s.type.color, "#5c0c20"], blend: "lighter" });
+    fx.shockwave(s.x, s.y - 16, { startRadius: 8, endRadius: 88, lifeSec: 0.30, lineWidth: 3, colorOverLife: ["#ffffff", s.type.color, "#4a0818"], blend: "lighter" });
+    state.popups.push({ x: s.x, y: s.y - 42, text: "SIMP EXHAUSTED!", t: 0, color: "#ffb8c8" });
+    toasts.push("SIMP EXHAUSTED!");
+    state.activeSimp = null;
+    return;
+  }
+  const tx = h.x - (h.facing || 1) * 44;
+  const ty = h.y + 16;
+  const k = Math.min(1, dt * 6.5);
+  s.x += (tx - s.x) * k;
+  s.y += (ty - s.y) * k;
+  if (isCrimsonDungeon()) {
+    const res = state.dungeonMap.resolveCircleCollision(s.x, s.y, 12);
+    s.x = res.x; s.y = res.y;
+  }
+  s.fireT -= dt;
+  if (s.fireT <= 0 && state.enemies.length > 0) {
+    let best = null, bestD = 360;
+    for (const e of state.enemies) {
+      if (e.dead) continue;
+      const d = dist(s.x, s.y, e.x, e.y);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (best) {
+      s.fireT = 0.92;
+      const dir = norm(best.x - s.x, (best.y - best.h * 0.45) - (s.y - 18));
+      const spd = 460;
+      const dmg = Math.max(4, Math.round(cleaveStats().dmg * 0.38));
+      const b = {
+        x: s.x, y: s.y - 18, vx: dir.x * spd, vy: dir.y * spd,
+        angle: Math.atan2(dir.y, dir.x), dmg, life: 0.95, r: 9, pierce: 0, hit: new Set(),
+        fx: { colorOverLife: ["#ffffff", s.type.color, "#6e1028"], sizeScale: 0.72, intensity: 0.85 },
+        simpBolt: true,
+        bounds() { return { x: this.x - this.r, y: this.y - this.r, w: this.r * 2, h: this.r * 2 }; },
+      };
+      state.bolts.push(b);
+      E.hits.add(b, { kind: "circle", radius: b.r, layer: "playerAttack", mask: ["enemy"] });
+      fx.burst("spark", s.x, s.y - 18, { count: 4, colorOverLife: ["#ffffff", s.type.color, "#6e1028"], blend: "lighter" });
+    } else {
+      s.fireT = 0.25;
+    }
+  }
+  if (s.type.id === "shield") {
+    s.pulseT -= dt;
+    if (s.pulseT <= 0) {
+      s.pulseT = 3.0;
+      fx.shockwave(h.x, h.y - 18, { startRadius: 18, endRadius: 145, lifeSec: 0.34, lineWidth: 4, colorOverLife: ["#ffffff", "#b084ff", "#4a1c80"], blend: "lighter" });
+      for (const e of state.enemies) {
+        if (e.dead) continue;
+        if (dist(h.x, h.y, e.x, e.y) <= 150) {
+          damageEnemy(e, Math.max(3, Math.round(cleaveStats().dmg * 0.25)), h.x, h.y, { knock: 340 });
+        }
+      }
+    }
+  }
 }
 
 function stepDungeonPOIs() {
@@ -2129,9 +2302,11 @@ function stepDungeonPOIs() {
     state.poisCollected = (state.poisCollected || 0) + 1;
     if (poi._light) { lighting.remove(poi._light); poi._light = null; }
     fx.burst("goldburst", { x: poi.x, y: poi.y - 12 });
-    fx.shockwave(poi.x, poi.y, { startRadius: 16, endRadius: 170, lifeSec: 0.42, lineWidth: 4.5, colorOverLife: ["#ffffff", poi.lightColor || "#facc15", "#7d293e"], blend: "lighter" });
-    juiceLight(poi.x, poi.y, { color: poi.lightColor || "#facc15", radius: 260, intensity: 1.45, life: 0.45 });
-    fx.shake(0.24, 0.18);
+    fx.burst("slashspark", poi.x, poi.y - 12, { count: 16, colorOverLife: ["#ffffff", poi.lightColor || "#facc15", "#c81e3a"], blend: "lighter" });
+    fx.shockwave(poi.x, poi.y, { startRadius: 16, endRadius: 185, lifeSec: 0.44, lineWidth: 5, colorOverLife: ["#ffffff", poi.lightColor || "#facc15", "#7d293e"], blend: "lighter" });
+    fx.shockwave(poi.x, poi.y, { startRadius: 10, endRadius: 120, lifeSec: 0.30, lineWidth: 3.5, colorOverLife: ["#fff6d6", "#ff4868", "#4a0818"], blend: "lighter" });
+    juiceLight(poi.x, poi.y, { color: poi.lightColor || "#facc15", radius: 290, intensity: 1.55, life: 0.48 });
+    fx.shake(0.26, 0.20);
     if (poi.kind === "evolution_chest") {
       if (res.evolutionResult && res.evolutionResult.ok) {
         syncFromWp();
@@ -2140,21 +2315,18 @@ function stepDungeonPOIs() {
         toasts.push("EVOLUTION CHEST: " + String(res.evolutionResult.name || "EVOLVED!").toUpperCase());
       } else {
         gainXp(Math.max(state.xpNext, 12));
-        state.popups.push({ x: poi.x, y: poi.y - 34, text: "VAULT CHEST · LEVEL UP!", t: 0, color: "#ffe27a" });
-        toasts.push("VAULT CHEST: BONUS LEVEL UP!");
+        state.popups.push({ x: poi.x, y: poi.y - 34, text: "RELIQUARY · LEVEL UP!", t: 0, color: "#ffe27a" });
+        toasts.push("CRIMSON RELIQUARY: BONUS LEVEL UP!");
       }
     } else if (poi.kind === "relic_chest") {
       state.vacuumT = Math.max(state.vacuumT, 3.0);
       gainXp(Math.max(8, Math.ceil(state.xpNext * 0.65)));
-      state.popups.push({ x: poi.x, y: poi.y - 34, text: "RELIC CHEST · XP SURGE!", t: 0, color: "#facc15" });
+      state.popups.push({ x: poi.x, y: poi.y - 34, text: "RELIQUARY · XP SURGE!", t: 0, color: "#facc15" });
       toasts.push(poi.label.toUpperCase() + " · XP SURGE!");
     } else if (poi.kind === "shrine") {
-      prog.healPickup();
-      prog.healPickup();
-      syncHeroFromProg();
-      state.vacuumT = Math.max(state.vacuumT, 2.5);
-      state.popups.push({ x: poi.x, y: poi.y - 34, text: poi.label.toUpperCase() + "!", t: 0, color: poi.lightColor || "#7dff8b" });
-      toasts.push(poi.label.toUpperCase() + " · RESTORED!");
+      openSimpChoice(poi);
+      if (E.audio) E.audio.play("levelup", { vol: 0.72 });
+      break;
     } else {
       prog.healPickup();
       syncHeroFromProg();
@@ -2703,6 +2875,25 @@ function stepCombat(dt) {
     const ks = state.dungeonMap.resolveCircleCollision(h.x + h.kx * dt, h.y + h.ky * dt, 18);
     h.x = ks.x; h.y = ks.y;
     stepDungeonPOIs();
+    if (state.mode === "play") {
+      stepActiveSimp(dt);
+      if (state.dungeonSconces) {
+        for (const sc of state.dungeonSconces) {
+          if (sc._handle) {
+            const fl = 0.90 + 0.14 * Math.sin(state.t * 5.4 + sc.phase) + 0.06 * Math.sin(state.t * 11.7 + sc.phase * 2.1);
+            sc._handle.intensity = sc.baseIntensity * fl;
+          }
+        }
+      }
+      state.emberAcc += dt;
+      if (state.emberAcc >= 0.42) {
+        state.emberAcc -= 0.42;
+        const vx = viewX(), vy = viewY();
+        const ex = vx + ((Math.sin(state.t * 1.93) * 0.5 + 0.5) * VIEW_W);
+        const ey = vy + ((Math.cos(state.t * 1.37) * 0.5 + 0.5) * VIEW_H);
+        fx.burst("spark", ex, ey, { count: 1, colorOverLife: ["#ffd89a", "#ff5268", "#4a0818"], blend: "lighter" });
+      }
+    }
   } else {
     h.x = clamp(h.x + h.kx * dt, BORDER + EDGE_PAD, WORLD_W - BORDER - EDGE_PAD);
     h.y = clamp(h.y + h.ky * dt, EDGE_TOP, WORLD_H - BORDER - EDGE_PAD);
@@ -2831,6 +3022,10 @@ function reset() {
   if (E.botSight && typeof E.botSight.detachMap === "function") E.botSight.detachMap();
   state.poisCollected = 0;
   state.barricadesBroken = 0;
+  state.simpsFreed = 0;
+  state.pendingSimp = null;
+  state.activeSimp = null;
+  state.dungeonSconces = [];
   if (initialBootMode !== "title" && state.runWaifu === "crimson") {
     const dmap = createSurvivorsMap({
       preset: "classic-dungeon",
@@ -2839,19 +3034,20 @@ function reset() {
       height: 3200,
       cellSize: 40,
       idlePingSec: 16,
+      sconceSpacingCells: 5,
       // Front Door v1.9 (survivors-map-v1.1): Scarlet Nave lore labels instead of preset defaults.
       poiLabels: {
         poi_hatchery_chest: "COVENANT RELIQUARY",
         poi_evolution_chest: "CRIMSON RELIQUARY",
-        poi_shrine_north: "BLOOD ALTAR OF HASTE",
-        poi_shrine_south: "BLOOD ALTAR OF MIGHT",
-        shrine: "BLOOD ALTAR",
+        poi_shrine_north: "CAPTIVE SIMP (HASTE)",
+        poi_shrine_south: "CAPTIVE SIMP (FURY)",
+        shrine: "CAPTIVE SIMP",
       },
       bossDenLabel: "SANCTUM OF THE ABBOT",
     });
     state.dungeonMap = dmap;
     // Front Door v1.9: headless run self-analysis + Bot Sight (?cam=1) 7-layer map overlay (Crimson dungeon only).
-    dungeonAnalyzer = dmap.createRunAnalyzer({ snagWindowSec: 1.2, playerRadius: 18 });
+    dungeonAnalyzer = dmap.createRunAnalyzer({ snagWindowSec: 1.2, playerRadius: 18, ignoreStates: DEFAULT_IGNORE_STATES, stationaryRoles: DEFAULT_STATIONARY_ROLES });
     if (E.botSight && typeof E.botSight.attachMap === "function") {
       E.botSight.attachMap(dmap, dungeonAnalyzer, {
         hudPosition: "bottom",
@@ -2952,6 +3148,19 @@ function stepUi(dt) {
     }
     pointer.clicked = null;
     if (pick >= 0 && state.cards[pick]) applyUpgrade(state.cards[pick]);
+  } else if (state.mode === "simpchoice") {
+    let pick = -1;
+    if (input.pressed("pick1")) pick = 0;
+    else if (input.pressed("pick2")) pick = 1;
+    else if (pointer.clicked && pointer.clicked.mode === "simpchoice") {
+      const c = pointer.clicked;
+      for (let i = 0; i < 2; i++) {
+        const r = simpCardRect(i);
+        if (c.x >= r.x && c.x <= r.x + r.w && c.y >= r.y && c.y <= r.y + r.h) { pick = i; break; }
+      }
+    }
+    pointer.clicked = null;
+    if (pick === 0 || pick === 1) resolveSimpChoice(pick);
   } else if (state.mode === "victory" || state.mode === "defeat") {
     if (input.pressed("pause")) { openTitle(); pointer.clicked = null; return; }
     if (input.pressed("restart")) { startRun(); pointer.clicked = null; return; }
@@ -3059,7 +3268,15 @@ function step(dt) {
     dungeonAnalyzer.sample({
       dt, elapsedSec: state.t,
       player: { x: h.x, y: h.y, radius: 18 },
-      enemies: state.enemies.filter((e) => !e.dead).map((e) => ({ id: e.id, x: e.x, y: e.y, radius: dungeonEnemyRadius(e), role: e.role, speed: e.speed })),
+      enemies: state.enemies.filter((e) => !e.dead).map((e) => {
+        const st = e.actor ? e.actor.state : undefined;
+        const isStat = Boolean(
+          (st && (st === "WINDUP" || st === "RECOVERY" || st === "CAST" || st === "HOLD" || st === "CHARGE_WINDUP")) ||
+          e.role === "ranged" ||
+          (e._choreo && e._choreo.kind === "encirclement")
+        );
+        return { id: e.id, x: e.x, y: e.y, radius: dungeonEnemyRadius(e), role: e.role, speed: e.speed, state: st, stationary: isStat };
+      }),
       ringIndex: prog ? prog.pacingNow().ringIndex : null,
     });
   }
@@ -3117,7 +3334,24 @@ function drawBorder(vx, vy) {
 // walls reuse the same gothic stone tile with the theme wall trim (reads as dark stone walls). Pillar/barricade/POI cells keep procedural fills
 // because pillar.png / brazier.png are tall props and POIs are already drawn by drawDungeonWorldProps.
 function dungeonSprites() {
-  return IMG.floor ? { floorSprite: IMG.floor, wallSprite: IMG.wallScarlet || IMG.floor, barricadeSprite: IMG.barricadeScarlet || null, pillarSprite: IMG.pillarScarlet || null } : null;
+  if (!IMG.floor) return null;
+  const decals = [IMG.decalMosaicScarlet, IMG.decalRubbleScarlet].filter(Boolean);
+  return {
+    floorSprite: IMG.floor,
+    wallSprite: IMG.wallScarlet || IMG.floor,
+    wallFacadeSprite: IMG.wallFacadeScarlet || null,
+    barricadeSprite: IMG.barricadeScarlet || null,
+    pillarSprite: IMG.pillarScarlet || null,
+    floorDecalSprites: decals,
+    poiSprite: IMG.poiReliquaryScarlet || null,
+    bossDenSprite: IMG.poiReliquaryScarlet || null,
+    poiSpritesByKind: {
+      relic_chest: IMG.poiReliquaryScarlet || null,
+      evolution_chest: IMG.poiReliquaryScarlet || null,
+      shrine: IMG.poiSimpScarlet || null,
+      boss_altar: IMG.poiReliquaryScarlet || null,
+    },
+  };
 }
 
 function drawDungeonWorldProps(vx, vy) {
@@ -3125,26 +3359,16 @@ function drawDungeonWorldProps(vx, vy) {
   const dm = state.dungeonMap;
   const h = state.hero;
   const pulse = 0.65 + 0.35 * Math.sin(state.t * 3.6);
-  // Render POIs with adopted Scarlet Nave sprites & glowing rings (zero raw canvas calls)
   for (const poi of dm.pois) {
     if (poi.collected) continue;
     if (poi.x + 120 < vx || poi.x - 120 > vx + VIEW_W || poi.y + 120 < vy || poi.y - 120 > vy + VIEW_H) continue;
-    const col = poi.lightColor || "#facc15";
-    const r = (poi.radius || 44) * (0.72 + 0.1 * pulse);
-    drawEllipseStroke(ctx, poi.x, poi.y, r, r * 0.56, { color: col, width: 2.5, alpha: 0.55 + 0.3 * pulse });
-    drawEllipseStroke(ctx, poi.x, poi.y, r * 1.25, r * 0.72, { color: col, width: 1.5, alpha: 0.28 + 0.2 * pulse });
-    const bob = Math.sin(state.t * 3.2 + poi.x * 0.02) * 5;
-    if (poi.kind === "evolution_chest") {
-      drawSprite(ctx, IMG.sigil, poi.x, poi.y - 12 + bob, { w: 46, h: 46, anchorY: 0.5 });
-      drawSprite(ctx, IMG.gemGold, poi.x, poi.y - 14 + bob, { w: 30, h: 30, anchorY: 0.5 });
-    } else if (poi.kind === "relic_chest") {
-      drawSprite(ctx, IMG.gemGold, poi.x, poi.y - 12 + bob, { w: 38, h: 38, anchorY: 0.5 });
-    } else if (poi.kind === "shrine") {
-      drawSprite(ctx, IMG.heal, poi.x, poi.y - 10 + bob, { w: 40, h: 44, anchorY: 0.5 });
-    } else {
-      drawSprite(ctx, IMG.sigil, poi.x, poi.y - 10 + bob, { w: 50, h: 50, anchorY: 0.5 });
-    }
-    label(poi.label.toUpperCase(), poi.x, poi.y - 38 + bob * 0.4, 11, col);
+    const isSimp = poi.kind === "shrine";
+    const col = isSimp ? "#ff7096" : (poi.lightColor || "#facc15");
+    const r = (poi.radius || 44) * (0.76 + 0.1 * pulse);
+    drawEllipseStroke(ctx, poi.x, poi.y + 4, r, r * 0.56, { color: col, width: 2.5, alpha: 0.58 + 0.3 * pulse });
+    drawEllipseStroke(ctx, poi.x, poi.y + 4, r * 1.28, r * 0.74, { color: col, width: 1.5, alpha: 0.28 + 0.2 * pulse });
+    const bob = Math.sin(state.t * 3.2 + poi.x * 0.02) * 3.5;
+    label(poi.label.toUpperCase(), poi.x, poi.y - 40 + bob * 0.4, 11, col);
   }
   // Render breakable shortcut barricade indicators & HP bars
   for (const bar of dm.barricades) {
@@ -3251,6 +3475,14 @@ function drawHud() {
   const ringName = String(PN.ringName || PN.ring).toUpperCase();
   const roundLabel = state.boss ? (state.boss.isFinal ? "FINAL BOSS" : "ELITE · " + state.boss.name) : (ringName + " · " + fmtTime(Math.floor(state.t)));
   labelLeft("HP " + Math.max(0, h0hp()) + "/" + state.hero.maxHp, 82, 27, 14, state.hero.hp <= state.hero.maxHp * 0.25 ? "#ff5060" : "#ffb3bf");
+  if (state.activeSimp) {
+    const s = state.activeSimp;
+    const bx = 10, by = 42, bw = 228, bh = 28;
+    drawRect(ctx, bx, by, bw, bh, "rgba(20,6,14,0.88)");
+    drawStrokeRect(ctx, bx, by, bw, bh, { color: s.type.color, width: 1.5 });
+    drawBar(ctx, bx + 6, by + 20, bw - 12, 5, Math.max(0, s.t / s.maxT), { bg: "#2a0c18", fill: s.type.color });
+    labelLeft(s.type.shortLabel + " · " + Math.max(0, s.t).toFixed(1) + "s", bx + 8, by + 15, 11, "#ffeef4");
+  }
   label(roundLabel, VIEW_W / 2, 27, 15, "#f7ebd0");
   labelRight("KILLS " + state.kills, VIEW_W - 14, 27, 14, GOLD);
 
@@ -3391,6 +3623,61 @@ function formatCardDeltaLines(u) {
     idx++;
   }
   return [l1, l2];
+}
+
+function drawActiveSimp() {
+  const s = state.activeSimp;
+  if (!s) return;
+  const hop = Math.abs(Math.sin(s.bob)) * 5;
+  drawDecal(ctx, IMG.shadow, s.x, s.y + 2, 44, 16, 0.72);
+  drawEllipseStroke(ctx, s.x, s.y + 2, 24, 11, { color: s.type.color, width: 2, alpha: 0.78 });
+  if (IMG.poiSimpScarlet) {
+    drawSprite(ctx, IMG.poiSimpScarlet, s.x, s.y - hop, { w: 42, h: 58, anchorY: 1 });
+  }
+  label(s.type.name, s.x, s.y - 62 - hop, 9.5, s.type.color);
+}
+
+function drawSimpChoiceOverlay() {
+  if (!state.pendingSimp) return;
+  const { type: st, healAmt } = state.pendingSimp;
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(8,2,6,0.80)");
+  label("CAPTIVE SIMP FREED!", VIEW_W / 2, 82, 26, "#ff8ca8");
+  label("PRESS 1 OR 2 · OR CLICK A CHOICE", VIEW_W / 2, 108, 13, "#e6c8b8");
+  const choices = [
+    {
+      key: "1",
+      title: "CONSUME SIMP",
+      badge: "INSTANT +35% MAX HP HEAL",
+      accent: "#ff4066",
+      desc1: "Devour the captive thrall for",
+      desc2: "+" + healAmt + " HP + crimson life-drain burst.",
+    },
+    {
+      key: "2",
+      title: "LET HIM SIMP (15s)",
+      badge: st.name + " COMPANION",
+      accent: st.color,
+      desc1: st.buffLabel,
+      desc2: "Trots beside you & fires loyal bolts!",
+    },
+  ];
+  for (let i = 0; i < 2; i++) {
+    const ch = choices[i], r = simpCardRect(i);
+    const hover = pointer.inside && pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h;
+    drawRect(ctx, r.x, r.y, r.w, r.h, hover ? "#2e0d1b" : "#1a0710", 0.97);
+    drawStrokeRect(ctx, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, { color: hover ? "#fff0b8" : ch.accent, width: 3 });
+    drawRect(ctx, r.x + 12, r.y + 12, 30, 26, "#3a0c1e");
+    drawStrokeRect(ctx, r.x + 12, r.y + 12, 30, 26, { color: ch.accent, width: 1.5 });
+    label(ch.key, r.x + 27, r.y + 30, 15, "#ffe8b0");
+    if (IMG.poiSimpScarlet) {
+      drawSprite(ctx, IMG.poiSimpScarlet, r.x + r.w / 2, r.y + 102, { w: 78, h: 118, anchorY: 0.5 });
+    }
+    label(ch.title, r.x + r.w / 2, r.y + 186, 18, "#ffe8b8");
+    label(ch.badge, r.x + r.w / 2, r.y + 210, 11.5, ch.accent);
+    drawRect(ctx, r.x + 18, r.y + 224, r.w - 36, 1, "rgba(255,190,140,0.4)");
+    label(ch.desc1, r.x + r.w / 2, r.y + 248, 11, "#f4e2d2");
+    label(ch.desc2, r.x + r.w / 2, r.y + 268, 10.5, "#dfc8b8");
+  }
 }
 
 function drawLevelUpOverlay() {
@@ -3722,7 +4009,19 @@ function render() {
   const vx = viewX(), vy = viewY();
   withTransform(ctx, -vx + shake.x, -vy + shake.y, 0, 1, 1, () => {
     if (isCrimsonDungeon()) {
-      state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, { theme: SCARLET_NAVE_THEME, sprites: dungeonSprites() });
+      state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
+        theme: SCARLET_NAVE_THEME,
+        elapsedSec: state.t,
+        wallFacadeHeight: 18,
+        wallShadows: true,
+        shadowOffset: { x: 8, y: 12 },
+        shadowAlpha: 0.34,
+        seamAO: true,
+        decalDensity: 1.0,
+        poiScale: 1.25,
+        poiGlow: true,
+        sprites: dungeonSprites(),
+      });
       for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
       drawJuiceGround();
       drawDungeonWorldProps(vx, vy);
@@ -3742,8 +4041,9 @@ function render() {
     if (isVespera()) drawIceShards(true); else if (isDrya()) drawSporeRing(true); else drawSigils(true);
     const solids = state.landmarks.filter((l) => l.kind !== "rune").map((l) => ({ l, y: l.y }));
     solids.push({ hero: true, y: state.hero.y });
+    if (state.activeSimp) solids.push({ simp: true, y: state.activeSimp.y });
     for (const e of state.enemies) solids.push({ e, y: e.y });
-    for (const s of sortByY(solids, (q) => q.y)) { if (s.hero) drawHero(); else if (s.e) drawEnemy(s.e); else drawLandmark(s.l); }
+    for (const s of sortByY(solids, (q) => q.y)) { if (s.hero) drawHero(); else if (s.simp) drawActiveSimp(); else if (s.e) drawEnemy(s.e); else drawLandmark(s.l); }
     if (isVespera()) drawIceShards(false); else if (isDrya()) drawSporeRing(false); else drawSigils(false);
     if (isVespera()) drawIceLances(); else if (isDrya()) drawSeedPods(); else drawBolts();
     drawSlashes();
@@ -3755,6 +4055,12 @@ function render() {
       // Chapter III: Venom-Bloom Acolyte shots are glowing toxic emerald-gold spore orbs with a bright chartreuse-cream core
       drawEllipseStroke(ctx, pr.x, pr.y, pr.r + 3, pr.r + 3, { color: isVespera() ? "#5cf0ff" : (isDrya() ? "#d8ff3b" : "#ff4080"), width: 2.5, alpha: 0.95 });
       drawRect(ctx, pr.x - pr.r * 0.6, pr.y - pr.r * 0.6, pr.r * 1.2, pr.r * 1.2, isVespera() ? "#f2e8ff" : (isDrya() ? "#fff6b0" : "#ffd0e4"), 0.98);
+    }
+    if (isCrimsonDungeon() && typeof state.dungeonMap.drawMapForeground === "function") {
+      state.dungeonMap.drawMapForeground(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
+        sprites: { pillarCapSprite: IMG.pillarScarlet || null },
+        archLintels: true,
+      });
     }
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
     lighting.draw();
@@ -3768,6 +4074,7 @@ function render() {
     drawHud();
     if (state.mode === "pause") drawPauseOverlay();
     else if (state.mode === "levelup") drawLevelUpOverlay();
+    else if (state.mode === "simpchoice") drawSimpChoiceOverlay();
     else if (state.mode === "victory" || state.mode === "defeat") drawEndOverlay();
   }
   scenes.draw(ctx, { width: VIEW_W, height: VIEW_H });
