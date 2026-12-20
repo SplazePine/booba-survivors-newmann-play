@@ -206,6 +206,13 @@ const ART = {
   conclaveShardslayer: "./assets/conclave-shardslayer.png",
   conclaveWarden: "./assets/conclave-warden.png",
   mirrorQueen: "./assets/boss-mirror-queen.png",
+  // Chapter III Blighted Order roster (adopted, provenance-listed): used only during a Drya run in The Overgrown Conservatory
+  blightedHusk: "./assets/blighted-husk.png",
+  blightedHulk: "./assets/blighted-hulk.png",
+  blightedAcolyte: "./assets/blighted-acolyte.png",
+  blightedStalker: "./assets/blighted-stalker.png",
+  blightedAlchemist: "./assets/blighted-alchemist.png",
+  rotMother: "./assets/boss-rot-mother.png",
 };
 let IMG = {};
 let audioUnlocked = false;
@@ -404,6 +411,11 @@ const ENEMY_TYPES = {
   conclaveGolem:       { name: "Glacial Golem",    hp: 7, speed: 46,  dmg: 2, xp: 1, w: 76, h: 104, r: 26, mass: "shambler", hop: { rate: 6,  height: 3 } },
   conclaveSeer:        { name: "Mirror-Seer",      hp: 5, speed: 72,  dmg: 2, xp: 1, w: 64, h: 90, r: 19, mass: "wisp",     hop: { rate: 3,  height: 6 } },
   conclaveShardslayer: { name: "Shardslayer",      hp: 9, speed: 62,  dmg: 3, xp: 3, w: 83, h: 78, r: 20, mass: "crawler",  hop: { rate: 9,  height: 5 } },
+  // Chapter III Blighted Order: same role stats / hitbox / hop as matching Covenant & Conclave roles, draw size keeps each sprite's exact aspect
+  blightedHusk:        { name: "Blight-Spore Husk",    hp: 3, speed: 100, dmg: 2, xp: 1, w: 45, h: 74,  r: 18, mass: "imp",      hop: { rate: 13, height: 7 } },
+  blightedHulk:        { name: "Ironbark Hulk",        hp: 7, speed: 46,  dmg: 2, xp: 1, w: 72, h: 104, r: 26, mass: "shambler", hop: { rate: 6,  height: 3 } },
+  blightedAcolyte:     { name: "Venom-Bloom Acolyte",  hp: 5, speed: 72,  dmg: 2, xp: 1, w: 55, h: 90,  r: 19, mass: "wisp",     hop: { rate: 3,  height: 6 } },
+  blightedStalker:     { name: "Razor-Mantis Stalker", hp: 9, speed: 62,  dmg: 3, xp: 3, w: 82, h: 78,  r: 20, mass: "crawler",  hop: { rate: 9,  height: 5 } },
 };
 
 // Progression System v1.1 drives HP, XP, the 6 outward rings (spawn interval, max active, unlocked kinds, enemy HP
@@ -711,11 +723,15 @@ let grid = null;
 let swarm = null;
 let choreo = null;
 const CONCLAVE_TELEGRAPH_STYLE = Object.freeze({ color: "#ff3b5c", width: 3 });
+const BLIGHTED_TELEGRAPH_STYLE = Object.freeze({ color: "#ff7a2e", width: 3 });
 const ROLE_TO_SPRITE = { fodder: "thrall", bruiser: "warden", ranged: "hexer", dasher: "vowhunter", miniboss: "overlord" };
 // Chapter II: Vespera's Glacial Cloister fields the Frostspire Conclave instead of the Scarlet Covenant (Crimson's mapping untouched).
 const ROLE_TO_SPRITE_CONCLAVE = { fodder: "conclaveThrall", bruiser: "conclaveGolem", ranged: "conclaveSeer", dasher: "conclaveShardslayer", miniboss: "conclaveWarden" };
+// Chapter III: Drya's Overgrown Conservatory fields the Blighted Order (Crimson & Vespera mappings untouched).
+const ROLE_TO_SPRITE_BLIGHTED = { fodder: "blightedHusk", bruiser: "blightedHulk", ranged: "blightedAcolyte", dasher: "blightedStalker", miniboss: "blightedAlchemist" };
 function spriteForRole(roleId) {
   if (isVespera()) return ROLE_TO_SPRITE_CONCLAVE[roleId] || "conclaveThrall";
+  if (isDrya()) return ROLE_TO_SPRITE_BLIGHTED[roleId] || "blightedHusk";
   return ROLE_TO_SPRITE[roleId] || "thrall";
 }
 function makeSurvivorsDirectors() {
@@ -745,8 +761,15 @@ const ELITE_SPECS_CONCLAVE = [
   { id: "cryowarden", name: "HIGH CRYO-WARDEN", hp: 150, speed: 74, xp: 10, sprite: "conclaveWarden", w: 97, h: 156, r: 40, isFinal: false },
 ];
 const FINAL_BOSS_CONCLAVE = { id: "mirrorqueen", name: "THE MIRROR QUEEN", hp: 420, speed: 68, xp: 0, sprite: "mirrorQueen", w: 88, h: 180, r: 40, isFinal: true };
-function eliteSpecs() { return isVespera() ? ELITE_SPECS_CONCLAVE : ELITE_SPECS; }
-function finalBossSpec() { return isVespera() ? FINAL_BOSS_CONCLAVE : FINAL_BOSS; }
+// Chapter III elites (Rings 3-5) and Ring 6 boss: same hp / speed / xp / hitbox pacing, Blighted Order art and names.
+const ELITE_SPECS_BLIGHTED = [
+  { id: "rotalchemist", name: "HIGH ROT-ALCHEMIST", hp: 70, speed: 66, xp: 5, sprite: "blightedAlchemist", w: 100, h: 140, r: 36, isFinal: false },
+  { id: "rotalchemist", name: "HIGH ROT-ALCHEMIST", hp: 110, speed: 58, xp: 5, sprite: "blightedAlchemist", w: 105, h: 148, r: 38, isFinal: false },
+  { id: "rotalchemist", name: "HIGH ROT-ALCHEMIST", hp: 150, speed: 74, xp: 10, sprite: "blightedAlchemist", w: 111, h: 156, r: 40, isFinal: false },
+];
+const FINAL_BOSS_BLIGHTED = { id: "rotmother", name: "THE ROT-MOTHER", hp: 420, speed: 68, xp: 0, sprite: "rotMother", w: 118, h: 180, r: 40, isFinal: true };
+function eliteSpecs() { return isVespera() ? ELITE_SPECS_CONCLAVE : (isDrya() ? ELITE_SPECS_BLIGHTED : ELITE_SPECS); }
+function finalBossSpec() { return isVespera() ? FINAL_BOSS_CONCLAVE : (isDrya() ? FINAL_BOSS_BLIGHTED : FINAL_BOSS); }
 
 const UPGRADES = [
   { id: "cleave", name: "CRIMSON CLEAVE", max: 5, kind: "weapon", icon: "slash",
@@ -1449,7 +1472,7 @@ function spawnBoss(spec) {
   boxSprite(b, spec.w * 0.72, spec.h * 0.82, true);
   E.hits.add(b, { group: "enemy" });
   if (E.impact) E.impact.add(b, { mass: "boss" });
-  lighting.add(b, { color: isVespera() ? (spec.isFinal ? "#9fe8ff" : "#5ad1ff") : (spec.isFinal ? "#ffaa33" : "#ff3355"), radius: 220, intensity: 1.15, bloom: 0.3, offset: [0, -spec.h * 0.5] });
+  lighting.add(b, { color: isVespera() ? (spec.isFinal ? "#9fe8ff" : "#5ad1ff") : (isDrya() ? (spec.isFinal ? "#ffe055" : "#9dff47") : (spec.isFinal ? "#ffaa33" : "#ff3355")), radius: 220, intensity: 1.15, bloom: 0.3, offset: [0, -spec.h * 0.5] });
   state.enemies.push(b);
   state.boss = b;
   state.spawned += 1;
@@ -1755,7 +1778,7 @@ function onBossDefeated(boss) {
     clearPointer();
     pointer.clicked = null;
     if (E.audio) E.audio.play("victory", { vol: 0.9 });
-    toasts.push("VICTORY · THE CRIMSON MATRIARCH SLAIN!");
+    toasts.push(isDrya() ? "VICTORY · THE ROT-MOTHER SLAIN!" : "VICTORY · THE CRIMSON MATRIARCH SLAIN!");
     return;
   }
   // Elite slain: heal 5 HP (+ heal upgrades), drop a 5 XP gem, pop regular enemies into gems, vacuum all gems!
@@ -3025,7 +3048,7 @@ function drawEndOverlay() {
   drawRect(ctx, px, py, pw, ph, "#18060e", 0.96);
   drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: win ? "#ffe08a" : CRIMSON, width: 3 });
   label(win ? "VICTORY" : "DEFEATED", VIEW_W / 2, py + 48, 30, win ? "#ffe394" : "#ff4d62");
-  label(win ? "THE CRIMSON MATRIARCH HAS FALLEN" : "THE CRIMSON BLADE FELL IN BATTLE", VIEW_W / 2, py + 76, 13, "#e6d2b8");
+  label(win ? (isDrya() ? "THE ROT-MOTHER HAS FALLEN" : "THE CRIMSON MATRIARCH HAS FALLEN") : (isDrya() ? "THE BRIAR QUEEN FELL IN BATTLE" : "THE CRIMSON BLADE FELL IN BATTLE"), VIEW_W / 2, py + 76, 13, "#e6d2b8");
   label("LEVEL " + state.level + "  ·  RING " + prog.pacingNow().ringIndex + "  ·  TIME " + fmtTime(Math.floor(state.t)), VIEW_W / 2, py + 124, 15, "#f7ebd0");
   label("KILLS " + state.kills + "  ·  DAMAGE " + Math.round(state.damageDealt), VIEW_W / 2, py + 154, 15, GOLD);
   const ready = state.uiGuard <= 0;
@@ -3044,8 +3067,10 @@ function render() {
     drawBorder(vx, vy);
     // Enemy Roles v1 + Wave Choreography v1 telegraphs (Sprite System v2.7 draw helpers, zero raw ctx calls)
     // Chapter II: Conclave danger telegraphs in high-contrast frost-crimson with a wider stroke so they read on the dark sapphire mirror-ice
-    drawTelegraphs(ctx, roles.getActiveTelegraphs(), modules.spriteSystem, isVespera() ? CONCLAVE_TELEGRAPH_STYLE : undefined);
-    waveChoreography.drawTelegraphs(ctx, choreo.getActiveTelegraphs(), modules.spriteSystem, isVespera() ? CONCLAVE_TELEGRAPH_STYLE : undefined);
+    // Chapter III: Blighted Order danger telegraphs in high-contrast toxic-amber so they read clearly on the dark moss-obsidian Conservatory floor
+    const teleStyle = isVespera() ? CONCLAVE_TELEGRAPH_STYLE : (isDrya() ? BLIGHTED_TELEGRAPH_STYLE : undefined);
+    drawTelegraphs(ctx, roles.getActiveTelegraphs(), modules.spriteSystem, teleStyle);
+    waveChoreography.drawTelegraphs(ctx, choreo.getActiveTelegraphs(), modules.spriteSystem, teleStyle);
     drawPickups();
     if (isVespera()) drawIceShards(true); else if (isDrya()) drawSporeRing(true); else drawSigils(true);
     const solids = state.landmarks.filter((l) => l.kind !== "rune").map((l) => ({ l, y: l.y }));
@@ -3060,8 +3085,9 @@ function render() {
     // Enemy projectiles rendered ABOVE world VFX so shots are never buried by additive particles
     for (const pr of state.enemyProjectiles) {
       // Chapter II: Mirror-Seer shots are bright ice-cyan orbs with a violet-white core (Crimson keeps her rose shots)
-      drawEllipseStroke(ctx, pr.x, pr.y, pr.r + 3, pr.r + 3, { color: isVespera() ? "#5cf0ff" : "#ff4080", width: 2.5, alpha: 0.95 });
-      drawRect(ctx, pr.x - pr.r * 0.6, pr.y - pr.r * 0.6, pr.r * 1.2, pr.r * 1.2, isVespera() ? "#f2e8ff" : "#ffd0e4", 0.98);
+      // Chapter III: Venom-Bloom Acolyte shots are glowing toxic emerald-gold spore orbs with a bright chartreuse-cream core
+      drawEllipseStroke(ctx, pr.x, pr.y, pr.r + 3, pr.r + 3, { color: isVespera() ? "#5cf0ff" : (isDrya() ? "#d8ff3b" : "#ff4080"), width: 2.5, alpha: 0.95 });
+      drawRect(ctx, pr.x - pr.r * 0.6, pr.y - pr.r * 0.6, pr.r * 1.2, pr.r * 1.2, isVespera() ? "#f2e8ff" : (isDrya() ? "#fff6b0" : "#ffd0e4"), 0.98);
     }
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
     lighting.draw();
