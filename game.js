@@ -170,6 +170,13 @@ const ART = {
   cardIceHeart: "./assets/card-ice-heart-strip.png",
   cardIceHaste: "./assets/card-ice-haste-strip.png",
   cardIceMagnet: "./assets/card-ice-magnet-strip.png",
+  // Chapter II Frostspire Conclave roster (adopted, provenance-listed): used only during a Vespera run in The Glacial Cloister
+  conclaveThrall: "./assets/conclave-thrall.png",
+  conclaveGolem: "./assets/conclave-golem.png",
+  conclaveSeer: "./assets/conclave-seer.png",
+  conclaveShardslayer: "./assets/conclave-shardslayer.png",
+  conclaveWarden: "./assets/conclave-warden.png",
+  mirrorQueen: "./assets/boss-mirror-queen.png",
 };
 let IMG = {};
 let audioUnlocked = false;
@@ -328,6 +335,11 @@ const ENEMY_TYPES = {
   wisp:      { name: "Choir Hexer",    hp: 5,  speed: 72,  dmg: 2, xp: 1, w: 46, h: 88,  r: 19, mass: "wisp",     hop: { rate: 3,  height: 6 } },
   crawler:   { name: "Vow-Hunter",     hp: 9,  speed: 62,  dmg: 3, xp: 3, w: 76, h: 79,  r: 20, mass: "crawler",  hop: { rate: 9,  height: 5 } },
   gourd:     { name: "Sanctum Warden", hp: 8,  speed: 84,  dmg: 3, xp: 3, w: 96, h: 101, r: 26, mass: "gourd",    hop: { rate: 11, height: 8 } },
+  // Chapter II Frostspire Conclave: same role stats / hitbox / hop as the matching Covenant role, draw size keeps each sprite's own aspect
+  conclaveThrall:      { name: "Rime-Husk Thrall", hp: 3, speed: 100, dmg: 2, xp: 1, w: 44, h: 74, r: 18, mass: "imp",      hop: { rate: 13, height: 7 } },
+  conclaveGolem:       { name: "Glacial Golem",    hp: 7, speed: 46,  dmg: 2, xp: 1, w: 76, h: 104, r: 26, mass: "shambler", hop: { rate: 6,  height: 3 } },
+  conclaveSeer:        { name: "Mirror-Seer",      hp: 5, speed: 72,  dmg: 2, xp: 1, w: 64, h: 90, r: 19, mass: "wisp",     hop: { rate: 3,  height: 6 } },
+  conclaveShardslayer: { name: "Shardslayer",      hp: 9, speed: 62,  dmg: 3, xp: 3, w: 83, h: 78, r: 20, mass: "crawler",  hop: { rate: 9,  height: 5 } },
 };
 
 // Progression System v1.1 drives HP, XP, the 6 outward rings (spawn interval, max active, unlocked kinds, enemy HP
@@ -552,8 +564,12 @@ let roles = null;
 let grid = null;
 let swarm = null;
 let choreo = null;
+const CONCLAVE_TELEGRAPH_STYLE = Object.freeze({ color: "#ff3b5c", width: 3 });
 const ROLE_TO_SPRITE = { fodder: "thrall", bruiser: "warden", ranged: "hexer", dasher: "vowhunter", miniboss: "overlord" };
+// Chapter II: Vespera's Glacial Cloister fields the Frostspire Conclave instead of the Scarlet Covenant (Crimson's mapping untouched).
+const ROLE_TO_SPRITE_CONCLAVE = { fodder: "conclaveThrall", bruiser: "conclaveGolem", ranged: "conclaveSeer", dasher: "conclaveShardslayer", miniboss: "conclaveWarden" };
 function spriteForRole(roleId) {
+  if (isVespera()) return ROLE_TO_SPRITE_CONCLAVE[roleId] || "conclaveThrall";
   return ROLE_TO_SPRITE[roleId] || "thrall";
 }
 function makeSurvivorsDirectors() {
@@ -576,6 +592,15 @@ const ELITE_SPECS = [
   { id: "inquisitorprime", name: "INQUISITOR PRIME", hp: 150, speed: 74, xp: 10, sprite: "overlord", w: 116, h: 156, r: 40, isFinal: false },
 ];
 const FINAL_BOSS = { id: "matriarch", name: "THE CRIMSON MATRIARCH", hp: 420, speed: 68, xp: 0, sprite: "matriarch", w: 92, h: 176, r: 40, isFinal: true };
+// Chapter II elites (Rings 3-5) and Ring 6 boss: same hp / speed / xp / hitbox pacing, Conclave art and names.
+const ELITE_SPECS_CONCLAVE = [
+  { id: "cryowarden", name: "HIGH CRYO-WARDEN", hp: 70, speed: 66, xp: 5, sprite: "conclaveWarden", w: 87, h: 140, r: 36, isFinal: false },
+  { id: "cryowarden", name: "HIGH CRYO-WARDEN", hp: 110, speed: 58, xp: 5, sprite: "conclaveWarden", w: 92, h: 148, r: 38, isFinal: false },
+  { id: "cryowarden", name: "HIGH CRYO-WARDEN", hp: 150, speed: 74, xp: 10, sprite: "conclaveWarden", w: 97, h: 156, r: 40, isFinal: false },
+];
+const FINAL_BOSS_CONCLAVE = { id: "mirrorqueen", name: "THE MIRROR QUEEN", hp: 420, speed: 68, xp: 0, sprite: "mirrorQueen", w: 88, h: 180, r: 40, isFinal: true };
+function eliteSpecs() { return isVespera() ? ELITE_SPECS_CONCLAVE : ELITE_SPECS; }
+function finalBossSpec() { return isVespera() ? FINAL_BOSS_CONCLAVE : FINAL_BOSS; }
 
 const UPGRADES = [
   { id: "cleave", name: "CRIMSON CLEAVE", max: 5, kind: "weapon", icon: "slash",
@@ -999,7 +1024,7 @@ function spawnBoss(spec) {
   boxSprite(b, spec.w * 0.72, spec.h * 0.82, true);
   E.hits.add(b, { group: "enemy" });
   if (E.impact) E.impact.add(b, { mass: "boss" });
-  lighting.add(b, { color: spec.isFinal ? "#ffaa33" : "#ff3355", radius: 220, intensity: 1.15, bloom: 0.3, offset: [0, -spec.h * 0.5] });
+  lighting.add(b, { color: isVespera() ? (spec.isFinal ? "#9fe8ff" : "#5ad1ff") : (spec.isFinal ? "#ffaa33" : "#ff3355"), radius: 220, intensity: 1.15, bloom: 0.3, offset: [0, -spec.h * 0.5] });
   state.enemies.push(b);
   state.boss = b;
   state.spawned += 1;
@@ -1539,12 +1564,13 @@ function stepCombat(dt) {
       toasts.push(String(evt.ring.name || evt.ring).toUpperCase());
     } else if (evt.type === "elite") {
       state.eliteSeen += 1;
-      const spec = ELITE_SPECS[Math.min(ELITE_SPECS.length - 1, Math.max(0, evt.ringIndex - 3))];
+      const ES = eliteSpecs();
+      const spec = ES[Math.min(ES.length - 1, Math.max(0, evt.ringIndex - 3))];
       // elites stop once the Boss Gate boss has been announced; never overwrite a queued final boss
-      if (!state.bossSeen) { if (state.boss) { if (state.pendingBoss !== FINAL_BOSS) state.pendingBoss = spec; } else spawnBoss(spec); }
+      if (!state.bossSeen) { if (state.boss) { if (state.pendingBoss !== finalBossSpec()) state.pendingBoss = spec; } else spawnBoss(spec); }
     } else if (evt.type === "boss") {
       state.bossSeen = true;
-      if (state.boss) state.pendingBoss = FINAL_BOSS; else spawnBoss(FINAL_BOSS);
+      if (state.boss) state.pendingBoss = finalBossSpec(); else spawnBoss(finalBossSpec());
     }
   }
   state.round = prog.pacingNow().ringIndex;
@@ -2508,8 +2534,9 @@ function render() {
     drawJuiceGround();
     drawBorder(vx, vy);
     // Enemy Roles v1 + Wave Choreography v1 telegraphs (Sprite System v2.7 draw helpers, zero raw ctx calls)
-    drawTelegraphs(ctx, roles.getActiveTelegraphs(), modules.spriteSystem);
-    waveChoreography.drawTelegraphs(ctx, choreo.getActiveTelegraphs(), modules.spriteSystem);
+    // Chapter II: Conclave danger telegraphs in high-contrast frost-crimson with a wider stroke so they read on the dark sapphire mirror-ice
+    drawTelegraphs(ctx, roles.getActiveTelegraphs(), modules.spriteSystem, isVespera() ? CONCLAVE_TELEGRAPH_STYLE : undefined);
+    waveChoreography.drawTelegraphs(ctx, choreo.getActiveTelegraphs(), modules.spriteSystem, isVespera() ? CONCLAVE_TELEGRAPH_STYLE : undefined);
     drawPickups();
     if (isVespera()) drawIceShards(true); else drawSigils(true);
     const solids = state.landmarks.filter((l) => l.kind !== "rune").map((l) => ({ l, y: l.y }));
@@ -2523,8 +2550,9 @@ function render() {
     fx.drawWorld(ctx);
     // Enemy projectiles rendered ABOVE world VFX so shots are never buried by additive particles
     for (const pr of state.enemyProjectiles) {
-      drawEllipseStroke(ctx, pr.x, pr.y, pr.r + 3, pr.r + 3, { color: "#ff4080", width: 2.5, alpha: 0.95 });
-      drawRect(ctx, pr.x - pr.r * 0.6, pr.y - pr.r * 0.6, pr.r * 1.2, pr.r * 1.2, "#ffd0e4", 0.98);
+      // Chapter II: Mirror-Seer shots are bright ice-cyan orbs with a violet-white core (Crimson keeps her rose shots)
+      drawEllipseStroke(ctx, pr.x, pr.y, pr.r + 3, pr.r + 3, { color: isVespera() ? "#5cf0ff" : "#ff4080", width: 2.5, alpha: 0.95 });
+      drawRect(ctx, pr.x - pr.r * 0.6, pr.y - pr.r * 0.6, pr.r * 1.2, pr.r * 1.2, isVespera() ? "#f2e8ff" : "#ffd0e4", 0.98);
     }
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
     lighting.draw();
