@@ -34,6 +34,8 @@ const AUTOSTART = params.get("autostart") === "1";
 const WAIFU_PARAM = String(params.get("waifu") || "").toLowerCase() === "vespera" ? 1 : 0;
 let selectedWaifu = WAIFU_PARAM; // persists across reset() so Title selection carries into the run
 function isVespera() { return !!state && state.runWaifu === "vespera"; }
+// Stage 2: The Glacial Cloister is Vespera's stage (during a Vespera run, and on the Title while Vespera is highlighted).
+function isCloister() { if (!state) return false; return state.mode === "title" ? state.selectedWaifu === 1 : state.runWaifu === "vespera"; }
 function bossHpScale() { return fastMode ? 0.35 : 1; }
 // Progression System v1.1: ?fast=1 (or Title Mode toggle) runs pacing time 10x, so the 10-minute 6-ring arc plays in ~60 s.
 function progTimeScale() { return fastMode ? 10 : 1; }
@@ -78,6 +80,10 @@ const E = createEngine({
         gravity: 120, drag: 2.2, alpha: 0.95, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#bff4ff", "#4f8dff"] },
       frostdust: { count: 1, speed: [8, 26], angle: [Math.PI * 0.6, Math.PI * 1.4], life: [0.4, 0.8], size: [1.5, 3], sizeCurve: "shrink", alphaCurve: "fadeTail",
         gravity: 30, drag: 1.2, alpha: 0.8, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#a8ecff", "#5a8cff"] },
+      snowfall: { count: 1, speed: [10, 26], angle: [Math.PI * 0.38, Math.PI * 0.62], life: [3.2, 5.2], size: [1.4, 3.0], grow: 1,
+        gravity: 4, drag: 0.15, alpha: 0.55, shape: "circle", blend: "lighter", colorOverLife: ["#ffffff", "#c8f0ff", "#7fb8ff"] },
+      lanternfrost: { count: 1, speed: [10, 26], angle: [-Math.PI * 0.7, -Math.PI * 0.3], life: [1.2, 2.2], size: [1.2, 2.6], grow: 0.4,
+        gravity: -8, drag: 0.4, alpha: 0.7, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#9ff0ff", "#3f8fe8"] },
       bossnova: { count: 38, speed: [120, 440], angle: [0, Math.PI * 2], life: [0.45, 0.95], size: [3.5, 8], sizeCurve: "popExpand", alphaCurve: "fadeTail",
         gravity: 50, drag: 1.7, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff5a3c", "#c8102e"] },
     },
@@ -156,6 +162,14 @@ const ART = {
   cardEvoCataclysm: "./assets/card-evo-cataclysm-strip.png",
   cardEvoCrown: "./assets/card-evo-crown-strip.png",
   cardEvoWinter: "./assets/card-evo-winter-strip.png",
+  // Stage 2: The Glacial Cloister environment + Vespera's ice passive cards (adopted, provenance-listed)
+  floorCloister: "./assets/floor-cloister.png",
+  obelisk: "./assets/prop-obelisk.png",
+  lantern: "./assets/prop-lantern.png",
+  frostSeal: "./assets/decal-frost-seal.png",
+  cardIceHeart: "./assets/card-ice-heart-strip.png",
+  cardIceHaste: "./assets/card-ice-haste-strip.png",
+  cardIceMagnet: "./assets/card-ice-magnet-strip.png",
 };
 let IMG = {};
 let audioUnlocked = false;
@@ -237,6 +251,64 @@ function buildLandmarks() {
   }
   for (const [x, y] of [[170, 190], [WORLD_W - 170, 190], [170, WORLD_H - 150], [WORLD_W - 170, WORLD_H - 150]]) list.push({ kind: "brazier", x, y });
   return list;
+}
+
+// Stage 2: The Glacial Cloister layout (deterministic, fixed geometry; never touches E.rng so the Scarlet Nave layout is unchanged).
+// A symmetrical cathedral-cloister: square ring of frosted crystal obelisks ("pillar") forming frost-sightline lanes along the
+// cardinal and diagonal axes, pale blue soul-lanterns ("brazier") at the cloister corners and colonnade, giant cyan frost-rune
+// containment seals ("rune") at the crossing and the four cloister corners.
+function buildCloisterLandmarks() {
+  const list = [];
+  const cx = WORLD_W / 2, cy = WORLD_H / 2;
+  list.push({ kind: "rune", x: cx, y: cy + 10, w: 360, h: 180 });
+  // inner cloister: square of obelisks (5 per side, corners shared) -> sightline lanes between them
+  const S1 = 470;
+  for (let side = 0; side < 4; side++) {
+    for (let i = 0; i < 5; i++) {
+      const t = -S1 + (i / 4) * 2 * S1;
+      const p = side === 0 ? [t, -S1] : side === 1 ? [S1, t] : side === 2 ? [-t, S1] : [-S1, -t];
+      if (i === 4) continue; // corner already placed by the next side
+      list.push({ kind: "pillar", x: cx + p[0], y: cy + p[1] });
+    }
+  }
+  // soul-lanterns just outside the cloister corners and at the colonnade midpoints
+  for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) list.push({ kind: "brazier", x: cx + dx * (S1 + 110), y: cy + dy * (S1 + 110) });
+  for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) list.push({ kind: "brazier", x: cx + dx * (S1 + 150), y: cy + dy * (S1 + 150) });
+  // outer colonnade: diamond ring of obelisks framing the diagonal lanes
+  const R2 = 980;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
+    list.push({ kind: "pillar", x: clamp(cx + Math.cos(a) * R2, 120, WORLD_W - 120), y: clamp(cy + Math.sin(a) * R2, 160, WORLD_H - 80) });
+  }
+  // giant frost-rune seals at the four cloister corners' outer courts + lanterns between them
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + (i / 4) * Math.PI * 2;
+    list.push({ kind: "rune", x: cx + Math.cos(a) * 760, y: cy + Math.sin(a) * 760, w: 260, h: 130 });
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    list.push({ kind: "brazier", x: cx + Math.cos(a) * 800, y: cy + Math.sin(a) * 800 });
+  }
+  for (const [x, y] of [[170, 190], [WORLD_W - 170, 190], [170, WORLD_H - 150], [WORLD_W - 170, WORLD_H - 150]]) list.push({ kind: "brazier", x, y });
+  return list;
+}
+function stageLandmarks() { return isCloister() ? buildCloisterLandmarks() : buildLandmarks(); }
+// Stage lighting: cold sapphire ambient + glacial-cyan lantern witchfire for the Cloister; the Scarlet Nave stays warm.
+function applyStageLights() {
+  lighting.clear();
+  state.landmarks = stageLandmarks();
+  const clo = isCloister();
+  for (const l of state.landmarks) {
+    l.light = null;
+    if (l.kind === "brazier") {
+      l.light = { x: l.x, y: l.y - 78, phase: clo ? 0 : E.rng() * 6.28 };
+      if (clo) lighting.add(l.light, { color: "#5fd8ff", radius: 240, intensity: 1.2, bloom: 0.32 });
+      else lighting.add(l.light, { color: "#ff7a3a", radius: 230, intensity: 1.25, bloom: 0.3 });
+    }
+  }
+  if (clo) lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
+  else lighting.add(state.hero, { color: "#ff5a6a", radius: 170, intensity: 0.75, bloom: 0.22, offset: [0, -42] });
+  if (clo) lighting.ambient("#06122e", 0.52); else lighting.ambient("#1a0610", 0.5);
 }
 
 // ======================= Section 2 & 3: Combat, Rounds, Bosses, Pickups & Progression =======================
@@ -1021,13 +1093,17 @@ function handleUiAction(btnId) {
     } else if (btnId === "title-fs") { toggleFsHook(); }
     else if (btnId === "waifu-0") {
       selectedWaifu = 0;
+      const wasClo = isCloister();
       state.selectedWaifu = 0;
       state.titleTeaser = "";
+      if (wasClo) applyStageLights();
     } else if (btnId === "waifu-1") {
       // Chapter II Vespera is unlocked from the start
       selectedWaifu = 1;
+      const wasClo = isCloister();
       state.selectedWaifu = 1;
       state.titleTeaser = "";
+      if (!wasClo) applyStageLights();
     } else if (btnId === "waifu-2") {
       state.titleTeaser = "More Waifus, realms, and animated cards coming soon.";
     }
@@ -1905,21 +1981,14 @@ function reset() {
     t: 0, tick: 0,
     hero: { x: WORLD_W / 2, y: WORLD_H / 2, vx: 0, vy: 0, hp: 20, maxHp: 20, facing: 1, moving: 0, moveBlend: 0, lean: 0, bobOffset: 0,
       behaviors: [hopBob({ rate: 12, height: 4 })] },
-    landmarks: buildLandmarks(),
+    landmarks: [],
     lookX: 0, lookY: 0,
     round: 0, level: 1, xp: 0, xpNext: 8, kills: 0,
     emberAcc: 0, dustAcc: 0,
     selectedWaifu, runWaifu: selectedWaifu === 1 ? "vespera" : "crimson", titleTeaser: "",
   };
   state.lights = [];
-  for (const l of state.landmarks) {
-    if (l.kind === "brazier") {
-      l.light = { x: l.x, y: l.y - 78, phase: E.rng() * 6.28 };
-      lighting.add(l.light, { color: "#ff7a3a", radius: 230, intensity: 1.25, bloom: 0.3 });
-    }
-  }
-  lighting.add(state.hero, { color: "#ff5a6a", radius: 170, intensity: 0.75, bloom: 0.22, offset: [0, -42] });
-  lighting.ambient("#1a0610", 0.5);
+  applyStageLights();
   cam.jumpTo(state.hero.x, state.hero.y);
   setupCombat();
 }
@@ -1957,11 +2026,16 @@ function stepUi(dt) {
     state.t += dt;
     state.tick += 1;
     state.emberAcc += dt * 7;
+    if (isCloister()) {
+      state.snowAcc = (state.snowAcc || 0) + dt * 9;
+      while (state.snowAcc >= 1) { state.snowAcc -= 1; fx.burst("snowfall", { x: viewX() + E.rng() * VIEW_W, y: viewY() - 10 + E.rng() * VIEW_H * 0.3 }); }
+    }
     while (state.emberAcc >= 1) {
       state.emberAcc -= 1;
       const b = state.lights[Math.floor(E.rng() * state.lights.length)];
       if (b && Math.abs(b.x - cam.x) < VIEW_W && Math.abs(b.y - cam.y) < VIEW_H) {
-        fx.burst("ember", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
+        if (isCloister()) fx.burst("lanternfrost", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
+        else fx.burst("ember", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
       }
     }
     cam.follow(WORLD_W / 2, WORLD_H / 2 - 20, dt);
@@ -2047,12 +2121,16 @@ function step(dt) {
     state.emberAcc -= 1;
     const bs = state.landmarks.filter((l) => l.kind === "brazier");
     const b = bs[Math.floor(E.rng() * bs.length) % bs.length];
-    if (b && Math.abs(b.x - cam.x) < VIEW_W && Math.abs(b.y - cam.y) < VIEW_H) fx.burst("ember", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
+    if (b && Math.abs(b.x - cam.x) < VIEW_W && Math.abs(b.y - cam.y) < VIEW_H) {
+      if (isCloister()) fx.burst("lanternfrost", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
+      else fx.burst("ember", { x: b.x + (E.rng() - 0.5) * 30, y: b.y - 80 });
+    }
   }
   state.dustAcc += dt * 5;
   while (state.dustAcc >= 1) {
     state.dustAcc -= 1;
-    fx.burst("dust", { x: viewX() + E.rng() * VIEW_W, y: viewY() + E.rng() * VIEW_H });
+    if (isCloister()) fx.burst("snowfall", { x: viewX() + E.rng() * VIEW_W, y: viewY() - 10 + E.rng() * VIEW_H * 0.4 });
+    else fx.burst("dust", { x: viewX() + E.rng() * VIEW_W, y: viewY() + E.rng() * VIEW_H });
   }
   fx.step(dt);
 
@@ -2081,7 +2159,9 @@ function labelRight(text, x, y, size, color) {
 
 function drawBorder(vx, vy) {
   const B = BORDER;
-  const wall = "#24121a", block = "#3b1e28", blockHi = "#55303a", seam = "#120810", trim = GOLD_DIM;
+  const clo = isCloister();
+  const wall = clo ? "#0e1a33" : "#24121a", block = clo ? "#1b2f55" : "#3b1e28", blockHi = clo ? "#34568c" : "#55303a", seam = clo ? "#050a18" : "#120810", trim = clo ? "#9fc4e8" : GOLD_DIM;
+  const band = clo ? "#2f6fc4" : CRIMSON;
   drawRect(ctx, 0, 0, WORLD_W, B, wall);
   drawRect(ctx, 0, WORLD_H - B, WORLD_W, B, wall);
   drawRect(ctx, 0, 0, B, WORLD_H, wall);
@@ -2101,10 +2181,10 @@ function drawBorder(vx, vy) {
   drawRect(ctx, B, WORLD_H - B - 5, WORLD_W - 2 * B, 5, seam, 0.7);
   drawRect(ctx, B, B, 5, WORLD_H - 2 * B, seam, 0.7);
   drawRect(ctx, WORLD_W - B - 5, B, 5, WORLD_H - 2 * B, seam, 0.7);
-  drawRect(ctx, 0, B - 5, WORLD_W, 5, CRIMSON);
-  drawRect(ctx, 0, WORLD_H - B, WORLD_W, 5, CRIMSON);
-  drawRect(ctx, B - 5, 0, 5, WORLD_H, CRIMSON);
-  drawRect(ctx, WORLD_W - B, 0, 5, WORLD_H, CRIMSON);
+  drawRect(ctx, 0, B - 5, WORLD_W, 5, band);
+  drawRect(ctx, 0, WORLD_H - B, WORLD_W, 5, band);
+  drawRect(ctx, B - 5, 0, 5, WORLD_H, band);
+  drawRect(ctx, WORLD_W - B, 0, 5, WORLD_H, band);
   drawRect(ctx, 0, B - 7, WORLD_W, 2, trim);
   drawRect(ctx, 0, WORLD_H - B + 5, WORLD_W, 2, trim);
   drawRect(ctx, B - 7, 0, 2, WORLD_H, trim);
@@ -2112,15 +2192,26 @@ function drawBorder(vx, vy) {
 }
 
 function drawLandmark(l) {
+  const clo = isCloister();
   if (l.kind === "rune") {
+    if (clo) {
+      // frost-rune seals subtly pulse and flare brighter cyan as the rings escalate
+      const ring = prog && state.mode !== "title" ? prog.pacingNow().ringIndex : 0;
+      const flare = clamp(ring / 6, 0, 1);
+      const pulse = clamp(0.62 + 0.2 * flare + (0.12 + 0.1 * flare) * Math.sin(state.t * (1.6 + 0.25 * ring) + l.x * 0.01), 0, 1);
+      drawDecal(ctx, IMG.frostSeal, l.x, l.y, l.w, l.h, pulse);
+      return;
+    }
     const pulse = 0.78 + 0.14 * Math.sin(state.t * 1.8 + l.x * 0.01);
     drawDecal(ctx, IMG.rune, l.x, l.y, l.w, l.h, pulse);
   } else if (l.kind === "brazier") {
     drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 84, 30, 0.8);
-    drawSprite(ctx, IMG.brazier, l.x, l.y, { w: 78, h: 104, anchorY: 1 });
+    if (clo) drawSprite(ctx, IMG.lantern, l.x, l.y, { w: 74, h: 104, anchorY: 1 });
+    else drawSprite(ctx, IMG.brazier, l.x, l.y, { w: 78, h: 104, anchorY: 1 });
   } else if (l.kind === "pillar") {
     drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 110, 36, 0.85);
-    drawSprite(ctx, IMG.pillar, l.x, l.y, { w: 70, h: 168, anchorY: 1 });
+    if (clo) drawSprite(ctx, IMG.obelisk, l.x, l.y, { w: 72, h: 172, anchorY: 1 });
+    else drawSprite(ctx, IMG.pillar, l.x, l.y, { w: 70, h: 168, anchorY: 1 });
   }
 }
 
@@ -2204,7 +2295,11 @@ function drawLevelUpOverlay() {
     drawStrokeRect(ctx, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, { color: isEvo ? "#ffe27a" : (hover ? "#fff0b8" : GOLD), width: isEvo ? 3.5 : 3 });
     if (isEvo) drawStrokeRect(ctx, r.x + 5, r.y + 5, r.w - 10, r.h - 10, { color: "#ff3a6a", width: 1.5 });
     const ax = r.x + (r.w - CARD_ART_W) / 2, ay = r.y + 8;
-    const artKey = CARD_ART[u.targetId] || CARD_ART[u.id];
+    let artKey = CARD_ART[u.targetId] || CARD_ART[u.id];
+    if (isVespera()) {
+      const pid = u.targetId || u.id;
+      if (pid === "heart") artKey = "cardIceHeart"; else if (pid === "haste") artKey = "cardIceHaste"; else if (pid === "magnet") artKey = "cardIceMagnet";
+    }
     const art = IMG[artKey];
     drawRect(ctx, ax, ay, CARD_ART_W, CARD_ART_H, "#0c0307");
     if (art) drawSpriteFrame(ctx, art, cardAnimFrame(), CARD_STRIP_FW, CARD_STRIP_FH, ax + CARD_ART_W / 2, ay + CARD_ART_H / 2, { w: CARD_ART_W, h: CARD_ART_H });
@@ -2239,7 +2334,7 @@ function ptrIn(r) {
 
 function drawTitleOverlay() {
   // Subtle dark cathedral scrim so live embers & flickering braziers shine through behind the UI
-  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(10,3,7,0.68)");
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, isCloister() ? "rgba(3,8,22,0.62)" : "rgba(10,3,7,0.68)");
   // Top title header
   label("BOOBA SURVIVORS", VIEW_W / 2, 40, 30, "#ffe4a0");
   const vSel = state.selectedWaifu === 1;
@@ -2273,7 +2368,7 @@ function drawTitleOverlay() {
     labelLeft("Now winter kneels only to her.\"", lx + 28, ly + 130, 13, "#e2f0fa");
     drawRect(ctx, lx + 28, ly + 144, lw - 56, 1, "rgba(150,200,255,0.28)");
     labelLeft("WEAPON:  GLACIAL LANCE (Ice Arsenal)", lx + 28, ly + 166, 12, "#dceefa");
-    labelLeft("STAGE:     The Scarlet Nave  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#dceefa");
+    labelLeft("STAGE:     The Glacial Cloister  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#dceefa");
     labelLeft("RIVAL:     The Mirror Queen (Frostspire Conclave)", lx + 28, ly + 204, 12, "#a8dcff");
   } else {
     drawRect(ctx, lx, ly, lw, lh, "#16060d", 0.94);
@@ -2295,9 +2390,15 @@ function drawTitleOverlay() {
   const foc = ui.focus();
   const bEnter = TITLE_BTNS.enter;
   const hEnter = ptrIn(bEnter) || foc === 0;
+  if (vSel) {
+    drawRect(ctx, bEnter.x, bEnter.y, bEnter.w, bEnter.h, hEnter ? "#1d4f8f" : "#12305e", 0.98);
+    drawStrokeRect(ctx, bEnter.x + 1.5, bEnter.y + 1.5, bEnter.w - 3, bEnter.h - 3, { color: hEnter ? "#e8fbff" : "#bfe6ff", width: 3 });
+    label("ENTER THE CLOISTER", bEnter.x + bEnter.w / 2, bEnter.y + 27, 17, "#eefaff");
+  } else {
   drawRect(ctx, bEnter.x, bEnter.y, bEnter.w, bEnter.h, hEnter ? "#6e1026" : "#4a0a1b", 0.98);
   drawStrokeRect(ctx, bEnter.x + 1.5, bEnter.y + 1.5, bEnter.w - 3, bEnter.h - 3, { color: hEnter ? "#fff0b8" : GOLD, width: 3 });
   label("ENTER THE NAVE", bEnter.x + bEnter.w / 2, bEnter.y + 27, 17, "#fff4d6");
+  }
   label("PRESS ENTER / SPACE OR CLICK", bEnter.x + bEnter.w / 2, bEnter.y + 41, 9, "#e6c79c");
 
   // Secondary buttons: MODE toggle & FULLSCREEN (focus indices 1, 2)
@@ -2402,7 +2503,7 @@ function render() {
   const shake = fx.getShakeOffset ? fx.getShakeOffset() : fx.offset();
   const vx = viewX(), vy = viewY();
   withTransform(ctx, -vx + shake.x, -vy + shake.y, 0, 1, 1, () => {
-    drawTiledFloor(ctx, IMG.floor, vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
+    drawTiledFloor(ctx, isCloister() && IMG.floorCloister ? IMG.floorCloister : IMG.floor, vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
     for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
     drawJuiceGround();
     drawBorder(vx, vy);
