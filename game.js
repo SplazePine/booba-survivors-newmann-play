@@ -1,4 +1,4 @@
-// Booba Survivors - Sections 1-3 + Section 4 (incremental) on Newmann Engine Front Door v1.4 (Progression System v1.1) + Bot Sight (PROPOSED, not DONE; only Splaze sets DONE).
+// Booba Survivors - Sections 1-3 + Section 4 (incremental) on Newmann Engine Front Door v1.5 (Progression v1.1 + Enemy Roles v1 + Swarm Density v1 + Wave Choreography v1) + Bot Sight (PROPOSED, not DONE; only Splaze sets DONE).
 // ONE import line brings in the whole engine through the front door ./vendor/newmann.js.
 import {
   createEngine, clamp, lerp, dist, norm,
@@ -7,7 +7,11 @@ import {
   stepBehaviors, hopBob, chase, orbit, flashDecay, despawnAfter,
   hitJuice, stepHitJuice, hitTarget, waveSpawner, magneticPickup,
   createSceneManager, createScene, createSave,
+  modules,
   createProgression,
+  createRoleController, scaleRoleForPacing, createSpatialGrid, drawTelegraphs,
+  createSwarmDirector,
+  createChoreographyDirector, DEFAULT_BEAT_SCHEDULE, waveChoreography,
   loadAssets, hashHex,
 } from "./vendor/newmann.js";
 
@@ -244,6 +248,29 @@ function syncHeroFromProg() {
   state.upgrades = { cleave: 1 + (st.cleave || 0), sigil: 1 + (st.sigil || 0), bolt: st.bolt || 0, haste: st.haste || 0, heart: st.heart || 0, magnet: st.magnet || 0, elixir: prog.upgrades.fallbackPicks || 0 };
 }
 
+// Front Door v1.5 Survivors companions: Enemy Roles v1, Swarm Density v1, Wave Choreography v1 (all on E.rng).
+let roles = null;
+let grid = null;
+let swarm = null;
+let choreo = null;
+const ROLE_TO_SPRITE = { fodder: "imp", bruiser: "shambler", ranged: "wisp", dasher: "crawler", miniboss: "matriarch" };
+function spriteForRole(roleId, ringIdx) {
+  if (roleId === "bruiser" && ringIdx >= 4 && E.rng() < 0.4) return "gourd";
+  return ROLE_TO_SPRITE[roleId] || "imp";
+}
+function makeSurvivorsDirectors() {
+  roles = createRoleController({ rng: E.rng });
+  grid = createSpatialGrid({ cell: 64 });
+  swarm = createSwarmDirector({ rng: E.rng });
+  const sched = FAST ? DEFAULT_BEAT_SCHEDULE.map((b) => ({ ...b, atSec: b.atSec / PROG_TIME_SCALE })) : DEFAULT_BEAT_SCHEDULE;
+  const cdOpts = FAST ? { globalCooldownSec: 3, patternCooldowns: { "pack-burst": 4, encirclement: 6, stampede: 5 } } : {};
+  choreo = createChoreographyDirector(Object.assign({
+    rng: E.rng,
+    viewport: { x: viewX(), y: viewY(), width: VIEW_W, height: VIEW_H },
+    beatSchedule: sched,
+  }, cdOpts));
+}
+
 // Elite beats (rings 3-5) spawn a mini-boss; the Boss Gate beat (9:30 design time) spawns the final boss.
 const ELITE_SPECS = [
   { id: "matriarch", name: "CRIMSON MATRIARCH", hp: 70, speed: 68, xp: 5, sprite: "matriarch", w: 72, h: 136, r: 34, isFinal: false },
@@ -347,22 +374,32 @@ function rebuildSigils() {
 }
 
 let nextEntityId = 1;
-function makeEnemy(type, x, y) {
-  const T = ENEMY_TYPES[type] || ENEMY_TYPES.imp;
+function makeRoleEnemy(roleId, x, y, opts) {
+  const o = opts || {};
   const P = prog.pacingNow();
   const ringIdx = P.ringIndex;
-  const hp = Math.max(1, Math.round(T.hp * P.enemyHpScale));
-  const spd = T.speed * (1 + 0.03 * ringIdx);
+  const type = o.sprite || spriteForRole(roleId, ringIdx);
+  const T = ENEMY_TYPES[type] || ENEMY_TYPES.imp;
+  const roleDef = roles.registry.get(roleId);
+  const stats = scaleRoleForPacing(roleDef, P);
+  const id = o.id ? String(o.id) : ("e" + (nextEntityId++));
+  const actor = roles.spawn(roleId, { id, x, y, stats });
+  const xpVal = roleId === "fodder" ? 0 : prog.xp.gemFor(Math.max(P.xpValue, T.xp));
   const e = {
-    id: "e" + (nextEntityId++),
-    kind: "enemy", type, sprite: type, isBoss: false, isFinal: false, name: type,
-    x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp, maxHp: hp, flash: 0, bobOffset: 0,
-    r: T.r, w: T.w, h: T.h, dmg: P.enemyDamage, xp: prog.xp.gemFor(Math.max(P.xpValue, T.xp)), speed: spd, facing: 1, dead: false, hurtT: 0, sigilCd: new Map(), phase: E.rng() * 6.28,
-    behaviors: [chase({ speed: spd, stopRadius: 6 }), hopBob({ rate: T.hop.rate, height: T.hop.height, phase: E.rng() * 6 }), flashDecay({ rate: 7 })],
+    id: actor.id,
+    kind: "enemy", role: roleId, actor, type, sprite: type, isBoss: false, isFinal: false, name: roleDef.name,
+    choreoPattern: o.pattern || null, fixedHeading: !!o.fixedHeading,
+    x: actor.x, y: actor.y, vx: 0, vy: 0, kx: 0, ky: 0,
+    hp: actor.hp, maxHp: actor.maxHp, flash: 0, bobOffset: 0,
+    r: roleDef.radius || T.r, w: T.w, h: T.h,
+    dmg: actor.contactDamage, iframeSec: actor.contactIframeSec,
+    xp: xpVal, speed: stats.speed, facing: 1, dead: false, hurtT: 0, sigilCd: new Map(), phase: E.rng() * 6.28,
+    behaviors: [hopBob({ rate: T.hop.rate, height: T.hop.height, phase: E.rng() * 6 }), flashDecay({ rate: 7 })],
   };
   boxSprite(e, T.w * 0.72, T.h * 0.8, true);
   E.hits.add(e, { group: "enemy" });
   if (E.impact) E.impact.add(e, { mass: T.mass });
+  state.rolesSpawned[roleId] = (state.rolesSpawned[roleId] || 0) + 1;
   return e;
 }
 
@@ -374,12 +411,15 @@ function spawnBoss(spec) {
   const P = prog.pacingNow();
   const hp = Math.max(10, Math.round(spec.hp * P.enemyHpScale * BOSS_HP_SCALE));
   const bdmg = P.enemyDamage + (spec.isFinal ? 2 : 1);
+  const id = "b" + (nextEntityId++);
+  const actor = roles.spawn("miniboss", { id, x: bx, y: by, stats: { hp, contactDamage: bdmg, speed: spec.speed } });
   const b = {
-    id: "b" + (nextEntityId++),
-    kind: "enemy", type: spec.id, sprite: spec.sprite, isBoss: true, isFinal: !!spec.isFinal, name: spec.name,
-    x: bx, y: by, vx: 0, vy: 0, kx: 0, ky: 0, hp, maxHp: hp, flash: 0, bobOffset: 0,
-    r: spec.r, w: spec.w, h: spec.h, dmg: bdmg, xp: spec.xp, speed: spec.speed, facing: 1, dead: false, hurtT: 99, sigilCd: new Map(), phase: 0,
-    behaviors: [chase({ speed: spec.speed, stopRadius: 12 }), hopBob({ rate: 5, height: 5 }), flashDecay({ rate: 7 })],
+    id: actor.id,
+    kind: "enemy", role: "miniboss", actor, type: spec.id, sprite: spec.sprite, isBoss: true, isFinal: !!spec.isFinal, name: spec.name,
+    choreoPattern: null, fixedHeading: false,
+    x: bx, y: by, vx: 0, vy: 0, kx: 0, ky: 0, hp: actor.hp, maxHp: actor.maxHp, flash: 0, bobOffset: 0,
+    r: spec.r, w: spec.w, h: spec.h, dmg: bdmg, iframeSec: actor.contactIframeSec, xp: spec.xp, speed: spec.speed, facing: 1, dead: false, hurtT: 99, sigilCd: new Map(), phase: 0,
+    behaviors: [hopBob({ rate: 5, height: 5 }), flashDecay({ rate: 7 })],
   };
   boxSprite(b, spec.w * 0.72, spec.h * 0.82, true);
   E.hits.add(b, { group: "enemy" });
@@ -388,6 +428,7 @@ function spawnBoss(spec) {
   state.enemies.push(b);
   state.boss = b;
   state.spawned += 1;
+  state.rolesSpawned.miniboss = (state.rolesSpawned.miniboss || 0) + 1;
   fx.shake(0.5);
   fx.burst("goldburst", { x: bx, y: by - spec.h * 0.4 });
   if (E.audio) E.audio.play("boss", { vol: 0.85 });
@@ -469,6 +510,14 @@ function setupCombat() {
   state.eliteSeen = 0;
   state.bossSeen = false;
   state.beatsHandled = new Set();
+  state.enemyProjectiles = [];
+  state.deadChoreoIds = [];
+  state.choreoPatternsSeen = [];
+  state.peakEnemies = 0;
+  state.fodderKills = 0;
+  state.fodderXpDrops = 0;
+  state.rolesSpawned = {};
+  makeSurvivorsDirectors();
   state.enemies = [];
   state.popups = [];
   state.slashes = [];
@@ -523,8 +572,9 @@ function applyUpgrade(u) {
 }
 
 function nearestEnemies(x, y, maxD, count) {
+  const src = grid && grid.size() > 0 ? grid.queryCircle(x, y, maxD + 48) : state.enemies;
   const list = [];
-  for (const e of state.enemies) {
+  for (const e of src) {
     if (e.dead) continue;
     const d = dist(x, y, e.x, e.y - e.h * 0.45);
     if (d < maxD) list.push({ e, d });
@@ -560,11 +610,17 @@ function onBossDefeated(boss) {
     if (e.dead || e.isBoss) continue;
     e.dead = true;
     state.kills += 1;
+    roles.remove(e.id);
+    state.deadChoreoIds.push(e.id);
     E.hits.remove(e);
     if (E.impact) E.impact.remove(e);
     lighting.remove(e);
     fx.burst("deathburst", { x: e.x, y: e.y - e.h * 0.5 });
-    dropGem(e.x, e.y - 12, 1);
+    if (e.role === "fodder") {
+      state.fodderKills += 1;
+      const fg = swarm.fodderKilled();
+      if (fg.dropXp > 0) { state.fodderXpDrops += 1; dropGem(e.x, e.y - 12, fg.dropXp); }
+    } else dropGem(e.x, e.y - 12, 1);
   }
   state.vacuumT = 2.6;
   toasts.push("ELITE SLAIN · " + boss.name);
@@ -581,64 +637,76 @@ function decayKnock(o, dt) {
 function damageEnemy(e, dmg, fromX, fromY, opts) {
   if (e.dead) return;
   const o = opts || {};
-  e.hp -= dmg;
+  const amt = Math.max(1, Math.round(dmg));
+  const kn = norm(e.x - fromX, (e.y - e.h * 0.5) - fromY);
+  const kbBase = e.isBoss ? (o.knock || 120) * 0.2 : (o.knock || 160);
+  const res = e.actor ? e.actor.takeDamage(amt, { knockbackX: kn.x * kbBase, knockbackY: kn.y * kbBase }) : null;
+  e.hp = e.actor ? e.actor.hp : (e.hp - amt);
   e.hurtT = 1.6;
-  state.damageDealt += dmg;
+  state.damageDealt += amt;
   const killed = e.hp <= 0;
-  if (!killed) ev("hit", { type: e.type, dmg: Math.round(dmg) });
+  if (!killed) ev("hit", { type: e.type, role: e.role, dmg: amt });
+  if (res && res.staggered) {
+    state.popups.push({ x: e.x, y: e.y - e.h - 14, text: "STAGGER!", t: 0, color: "#ffe38c" });
+  }
   const cy = e.y - e.h * 0.5;
-  const kb = e.isBoss ? (o.knock || 120) * 0.2 : (o.knock || 160);
-  // Gameplay Presets v1.1 unified hit response: hitJuice drives weight-impact and the target flash.
   const hj = hitJuice(E, {
     x: e.x, y: cy, from: { x: fromX, y: fromY },
     intensity: killed ? (e.isBoss ? 1.5 : 1.25) : 0.8,
-    hitstop: killed ? (e.isBoss ? 0.12 : 0.06) : 0.02,
-    shake: killed ? (e.isBoss ? 0.6 : 0.3) : 0.09,
+    hitstop: killed ? (e.isBoss ? 0.12 : (e.role === "fodder" ? 0.015 : 0.05)) : 0.015,
+    shake: killed ? (e.isBoss ? 0.6 : (e.role === "fodder" ? 0.08 : 0.25)) : 0.07,
     flash: 0.12,
     particles: killed ? (e.isBoss ? "goldburst" : "deathburst") : (o.particles || "blood"),
-    knockback: kb,
+    knockback: kbBase,
     target: e,
     sound: killed ? "kill" : (o.sound || "hit"),
     volume: killed ? 0.9 : 0.55,
-    popup: String(Math.round(dmg)),
+    popup: String(amt),
     popups: state.popups,
     targetFlash: 0.14,
-    knockback: kb,
     knockDecay: 9,
   });
   e.flash = 1;
-  // hitJuice put the knockback on vx/vy; move it onto the separate kx/ky channel (chase owns vx/vy)
-  e.kx += e.vx; e.ky += e.vy; e.vx = 0; e.vy = 0;
+  // RoleActor owns knockback (with knockbackResist); clear hitJuice's vx/vy write
+  e.vx = 0; e.vy = 0;
   void hj;
   if (killed) {
     e.dead = true;
     state.kills += 1;
+    roles.remove(e.id);
+    state.deadChoreoIds.push(e.id);
     E.hits.remove(e);
     if (E.impact) E.impact.remove(e);
     lighting.remove(e);
-    if (!e.isBoss) ev("kill", { type: e.type, dmg: Math.round(dmg) });
-    if (e.xp > 0) dropGem(e.x, e.y - 10, e.xp);
-    if (!e.isBoss && E.rng() < prog.pacingNow().healDropChance) dropHeal(e.x + 10, e.y - 6);
+    const P = prog.pacingNow();
+    if (!e.isBoss) ev("kill", { type: e.type, role: e.role, dmg: amt });
+    if (e.role === "fodder") {
+      state.fodderKills += 1;
+      const fg = swarm.fodderKilled();
+      if (fg.dropXp > 0) { state.fodderXpDrops += 1; dropGem(e.x, e.y - 10, fg.dropXp * (FAST ? 3 : 1)); }
+      if (E.rng() < swarm.fodderHealChance(P.healDropChance)) dropHeal(e.x + 10, e.y - 6);
+    } else {
+      if (e.xp > 0) dropGem(e.x, e.y - 10, e.xp);
+      if (!e.isBoss && E.rng() < P.healDropChance) dropHeal(e.x + 10, e.y - 6);
+    }
     if (e.isBoss) onBossDefeated(e);
   }
 }
 
-function hurtHero(e) {
+function hurtHeroDirect(dmg, iframeSec, by, fromX, fromY, isHeavy) {
   const h = state.hero;
   if (h.hp <= 0 || state.mode !== "play") return;
-  // Progression System v1.1 health: i-frames, armor mitigation, every real hit deals at least 1
-  const dr = prog.takeDamage(e.dmg, { iframeSec: e.isBoss ? BOSS_IFRAMES : HERO_IFRAMES });
+  const dr = prog.takeDamage(Math.max(1, Math.round(dmg)), { iframeSec: iframeSec === undefined ? HERO_IFRAMES : iframeSec });
   if (!dr.applied) return;
   h.hp = prog.health.hp;
-  h.inv = e.isBoss ? BOSS_IFRAMES : HERO_IFRAMES;
+  h.inv = prog.health.snapshot().iframeLeft;
   state.heroHitFlash = 1;
-  const n = norm(h.x - e.x, h.y - e.y);
-  const shove = e.isBoss ? 520 : 380;
-  // symmetric hit response through hitTarget (Gameplay Presets v1.1); knock stays on hero kx/ky channel
+  const n = norm(h.x - fromX, h.y - fromY);
+  const shove = isHeavy ? 520 : 380;
   const hvx = h.vx, hvy = h.vy;
   hitTarget(E, h, {
-    x: h.x, y: h.y - 30, from: { x: e.x, y: e.y }, attacker: e,
-    intensity: e.isBoss ? 1.2 : 1, hitstop: 0, shake: e.isBoss ? 0.6 : 0.45, flash: false,
+    x: h.x, y: h.y - 30, from: { x: fromX, y: fromY },
+    intensity: isHeavy ? 1.2 : 1, hitstop: 0, shake: isHeavy ? 0.6 : 0.45, flash: false,
     particles: false, knockback: shove, targetFlash: 0.14, sound: "hurt", volume: 0.9,
   });
   h.kx = h.vx - hvx; h.ky = h.vy - hvy;
@@ -646,7 +714,7 @@ function hurtHero(e) {
   h._knockDecay = 8;
   if (!(h.kx || h.ky)) { h.kx = (n.len > 0.01 ? n.x : 1) * shove; h.ky = (n.len > 0.01 ? n.y : 0) * shove; }
   state.popups.push({ x: h.x, y: h.y - HERO_H - 6, text: "-" + String(dr.dealt), t: 0, color: "#ff5060" });
-  ev("hero-hit", { by: e.type, dmg: dr.dealt, hp: h.hp });
+  ev("hero-hit", { by, dmg: dr.dealt, hp: h.hp });
   if (h.hp <= 0) {
     setMode("defeat");
     recordBest();
@@ -656,6 +724,31 @@ function hurtHero(e) {
     pointer.clicked = null;
     if (E.audio) E.audio.play("defeat", { vol: 0.9 });
   }
+}
+
+function hurtHero(e) {
+  const dmg = e.actor ? e.actor.contactDamage : e.dmg;
+  const ifr = e.actor ? e.actor.contactIframeSec : (e.isBoss ? BOSS_IFRAMES : HERO_IFRAMES);
+  hurtHeroDirect(dmg, ifr, e.type, e.x, e.y, e.isBoss || e.role === "bruiser");
+}
+
+function hitShapeHero(shape, h) {
+  const hx = h.x, hy = h.y - 30, hr = 18;
+  if (shape.kind === "circle") return dist(hx, hy, shape.x, shape.y) <= shape.radius + hr;
+  if (shape.kind === "arc") {
+    const dx = hx - shape.x, dy = hy - shape.y;
+    if (Math.hypot(dx, dy) > shape.radius + hr) return false;
+    let da = Math.atan2(dy, dx) - shape.angle;
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    return Math.abs(da) <= shape.arcSpan * 0.5 + 0.15;
+  }
+  if (shape.kind === "lane") {
+    const dx = hx - shape.x, dy = hy - shape.y;
+    const c = Math.cos(-shape.angle), sn = Math.sin(-shape.angle);
+    const lx = dx * c - dy * sn, ly = dx * sn + dy * c;
+    return lx >= -hr && lx <= shape.length + hr && Math.abs(ly) <= shape.width * 0.5 + hr;
+  }
+  return false;
 }
 
 function gainXp(amount) {
@@ -696,32 +789,138 @@ function stepCombat(dt) {
   state.round = prog.pacingNow().ringIndex;
   if (!state.boss && state.pendingBoss) { const pb = state.pendingBoss; state.pendingBoss = null; spawnBoss(pb); }
 
-  // spawns driven by pacingNow(): interval + maxActive + unlockedKinds (0.4x rate during boss fights)
+  // Swarm Density v1: body cap (8 -> 84) + threat budget + role caps + weighted role selection
   const P = prog.pacingNow();
-  let spawnDt = dt * (WAVE_BASE_INTERVAL / P.spawnIntervalSec);
+  swarm.setRing(P.ringIndex);
+  const dn = swarm.densityNow();
+  const bossActive = !!(state.boss && state.boss.isFinal);
+  let spawnDt = dt * (WAVE_BASE_INTERVAL / dn.spawnIntervalSec) * (FAST ? 1.65 : 1);
   if (state.boss) spawnDt *= 0.4;
-  const regular = state.enemies.filter((e) => !e.isBoss && !e.dead).length;
-  const spawns = state.waves.step(spawnDt, { player: h, active: regular + Math.max(0, ENEMY_CAP - P.maxActive) });
+  const liveRegular = state.enemies.filter((e) => !e.isBoss && !e.dead);
+  const spawns = state.waves.step(spawnDt, { player: h, active: liveRegular.length + Math.max(0, ENEMY_CAP - dn.maxActive) });
+  const burstSize = P.ringIndex >= 4 ? 3 : P.ringIndex >= 2 ? 2 : 1;
   for (const sp of spawns) {
     if (state.enemies.length >= ENEMY_CAP) break;
-    const kinds = P.unlockedKinds;
-    let type = ENEMY_TYPES[sp.type] ? sp.type : "imp";
-    if (!kinds.includes(type)) type = kinds[Math.floor(E.rng() * kinds.length)] || "imp";
-    if (!ENEMY_TYPES[type]) type = "imp";
-    state.enemies.push(makeEnemy(type, sp.x, sp.y));
-    state.spawned += 1;
+    const liveNow = state.enemies.filter((e) => !e.dead);
+    const plan = swarm.planSpawnBatch(liveNow, undefined, burstSize, E.rng);
+    for (let k = 0; k < plan.spawns.length; k++) {
+      if (state.enemies.length >= ENEMY_CAP) break;
+      const roleId = plan.spawns[k];
+      if (!swarm.admit(roleId, state.enemies.filter((e) => !e.dead), undefined).ok) continue;
+      const jx = k === 0 ? 0 : (E.rng() - 0.5) * 70;
+      const jy = k === 0 ? 0 : (E.rng() - 0.5) * 70;
+      const sx = clamp(sp.x + jx, BORDER + 16, WORLD_W - BORDER - 16);
+      const sy = clamp(sp.y + jy, BORDER + 16, WORLD_H - BORDER - 16);
+      state.enemies.push(makeRoleEnemy(roleId, sx, sy));
+      state.spawned += 1;
+    }
   }
 
-  // enemies: chase + hop + flash decay
+  // Wave Choreography v1: Pack Bursts, Encirclement Rings (>=60 deg fodder weak sector), Directional Rushes (Stampedes)
+  const deadIds = state.deadChoreoIds;
+  state.deadChoreoIds = [];
+  const vp = { x: viewX(), y: viewY(), width: VIEW_W, height: VIEW_H };
+  const chOut = choreo.tick(dt, {
+    elapsedSec: prog.elapsedSec,
+    player: { x: h.x, y: h.y, vx: h.vx, vy: h.vy },
+    viewport: vp,
+    ringIndex: P.ringIndex,
+    pacing: prog.pacing,
+    bossActive,
+    deadEnemyIds: deadIds,
+  });
+  const enemyById = new Map();
+  for (const e of state.enemies) if (!e.dead) enemyById.set(e.id, e);
+  const steeredIds = new Set();
+  for (const ce of chOut.events) {
+    if (ce.type === "choreography-start") {
+      if (!state.choreoPatternsSeen.includes(ce.pattern)) state.choreoPatternsSeen.push(ce.pattern);
+      const labelTxt = ce.pattern === "pack-burst" ? "PACK BURST!" : ce.pattern === "encirclement" ? "ENCIRCLEMENT RING!" : "STAMPEDE!";
+      toasts.push(labelTxt);
+      ev("round", { choreo: ce.pattern, ring: P.ringIndex });
+    } else if (ce.type === "spawn") {
+      if (state.enemies.length >= ENEMY_CAP || enemyById.has(ce.enemyId)) continue;
+      const sx = ce.fixedHeading ? ce.x : clamp(ce.x, BORDER + 16, WORLD_W - BORDER - 16);
+      const sy = ce.fixedHeading ? ce.y : clamp(ce.y, BORDER + 16, WORLD_H - BORDER - 16);
+      const en = makeRoleEnemy(ce.role, sx, sy, { id: ce.enemyId, pattern: ce.pattern, fixedHeading: ce.fixedHeading });
+      state.enemies.push(en);
+      enemyById.set(en.id, en);
+      state.spawned += 1;
+    } else if (ce.type === "steer") {
+      const en = enemyById.get(ce.enemyId);
+      if (!en || en.dead) continue;
+      const nx = ce.fixedHeading ? ce.x : clamp(ce.x, BORDER + 10, WORLD_W - BORDER - 10);
+      const ny = ce.fixedHeading ? ce.y : clamp(ce.y, BORDER + 10, WORLD_H - BORDER - 10);
+      en.x = nx; en.y = ny; en.vx = ce.vx; en.vy = ce.vy;
+      if (en.actor) en.actor.setPosition(nx, ny);
+      steeredIds.add(en.id);
+    } else if (ce.type === "stampede-exit" && ce.exited) {
+      // Stampede exit: despawn cleanly with awardXp: false, countAsKill: false
+      const en = enemyById.get(ce.enemyId);
+      if (en && !en.dead) {
+        en.dead = true;
+        roles.remove(en.id);
+        E.hits.remove(en);
+        if (E.impact) E.impact.remove(en);
+        lighting.remove(en);
+        enemyById.delete(en.id);
+      }
+    }
+  }
+
+  // Enemy Roles v1: step role AI state machines (APPROACH -> WINDUP -> COMMIT -> RECOVERY / STAGGER)
+  const roleEvents = roles.step(dt, { target: { x: h.x, y: h.y - 24 } });
+  for (const re of roleEvents) {
+    if (re.type === "attack-commit" && re.shape && hitShapeHero(re.shape, h)) {
+      hurtHeroDirect(re.damage, re.iframeSec, re.role + ":" + re.attackId, re.shape.x, re.shape.y, re.role === "miniboss" || re.role === "bruiser");
+    } else if (re.type === "projectile-spawn") {
+      state.enemyProjectiles.push({
+        x: re.x, y: re.y, vx: re.vx, vy: re.vy, r: re.radius || 7, dmg: re.damage, iframeSec: re.iframeSec, ttl: 2.6,
+      });
+    }
+  }
+
+  // Sync visual entities from RoleActors (unless steered by choreography this frame) + hopBob / flashDecay
   stepBehaviors(state.enemies, dt, { player: { x: h.x, y: h.y } });
   for (const e of state.enemies) {
-    e.x += e.kx * dt; e.y += e.ky * dt;
-    decayKnock(e, dt);
-    e.x = clamp(e.x, BORDER + 10, WORLD_W - BORDER - 10);
-    e.y = clamp(e.y, BORDER + 10, WORLD_H - BORDER - 10);
+    if (e.dead) continue;
+    if (e.actor && !steeredIds.has(e.id)) {
+      e.x = clamp(e.actor.x, BORDER + 10, WORLD_W - BORDER - 10);
+      e.y = clamp(e.actor.y, BORDER + 10, WORLD_H - BORDER - 10);
+      if (e.x !== e.actor.x || e.y !== e.actor.y) e.actor.setPosition(e.x, e.y);
+    }
     if (e.hurtT > 0 && !e.isBoss) e.hurtT -= dt;
     if (h.x !== e.x) e.facing = h.x < e.x ? -1 : 1;
     for (const [k, v] of e.sigilCd) { if (v - dt <= 0) e.sigilCd.delete(k); else e.sigilCd.set(k, v - dt); }
+  }
+
+  // Spatial Hash Grid v1: soft separation keeps 80+ bodies readable and accelerates weapon queries
+  const liveAfter = state.enemies.filter((e) => !e.dead);
+  grid.rebuild(liveAfter);
+  for (const e of liveAfter) {
+    if (e.fixedHeading) continue;
+    const sep = grid.computeSeparation(e, { radius: e.isBoss ? 52 : 30, maxPush: 55, maxNeighbors: 8 });
+    if (sep.neighbors > 0) {
+      e.x = clamp(e.x + sep.x * dt, BORDER + 10, WORLD_W - BORDER - 10);
+      e.y = clamp(e.y + sep.y * dt, BORDER + 10, WORLD_H - BORDER - 10);
+      if (e.actor) e.actor.setPosition(e.x, e.y);
+    }
+  }
+  grid.rebuild(liveAfter);
+  if (liveAfter.length > state.peakEnemies) state.peakEnemies = liveAfter.length;
+
+  // Ranged enemy projectiles
+  for (let i = state.enemyProjectiles.length - 1; i >= 0; i--) {
+    const pr = state.enemyProjectiles[i];
+    pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.ttl -= dt;
+    if (pr.ttl <= 0 || pr.x < BORDER || pr.x > WORLD_W - BORDER || pr.y < BORDER || pr.y > WORLD_H - BORDER) {
+      state.enemyProjectiles.splice(i, 1);
+      continue;
+    }
+    if (dist(pr.x, pr.y, h.x, h.y - 30) <= pr.r + 18) {
+      hurtHeroDirect(pr.dmg, pr.iframeSec, "ranged-shot", pr.x, pr.y, false);
+      state.enemyProjectiles.splice(i, 1);
+    }
   }
 
   // sigils orbit hero
@@ -789,7 +988,7 @@ function stepCombat(dt) {
   const SG = sigilStats();
   E.hits.update(dt);
   for (const sl of state.slashes) {
-    for (const e of state.enemies) {
+    for (const e of grid.queryCircle(h.x, h.y - 40, sl.reach + 48)) {
       if (e.dead || sl.hit.has(e)) continue;
       if (!E.hits.overlaps(sl, e)) continue;
       const dx = e.x - h.x, dy = (e.y - e.h * 0.45) - (h.y - 40);
@@ -799,13 +998,13 @@ function stepCombat(dt) {
       if (d <= sl.reach + e.r && Math.abs(da) <= sl.half) slashHits.push([sl, e]);
     }
   }
-  for (const sg of state.sigils) for (const e of state.enemies) {
+  for (const sg of state.sigils) for (const e of grid.queryCircle(sg.x, sg.y, SG.r + 48)) {
     if (e.dead || e.sigilCd.has(sg)) continue;
     if (E.hits.overlaps(sg, e)) sigilHits.push([sg, e]);
   }
   for (const b of state.bolts) {
     if (b.dead) continue;
-    for (const e of state.enemies) {
+    for (const e of grid.queryCircle(b.x, b.y, 48)) {
       if (e.dead) continue;
       if (E.hits.overlaps(b, e)) { boltHits.push([b, e]); break; }
     }
@@ -1237,6 +1436,9 @@ function render() {
     drawTiledFloor(ctx, IMG.floor, vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
     for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
     drawBorder(vx, vy);
+    // Enemy Roles v1 + Wave Choreography v1 telegraphs (Sprite System v2.7 draw helpers, zero raw ctx calls)
+    drawTelegraphs(ctx, roles.getActiveTelegraphs(), modules.spriteSystem);
+    waveChoreography.drawTelegraphs(ctx, choreo.getActiveTelegraphs(), modules.spriteSystem);
     drawPickups();
     drawSigils(true);
     const solids = state.landmarks.filter((l) => l.kind !== "rune").map((l) => ({ l, y: l.y }));
@@ -1245,6 +1447,10 @@ function render() {
     for (const s of sortByY(solids, (q) => q.y)) { if (s.hero) drawHero(); else if (s.e) drawEnemy(s.e); else drawLandmark(s.l); }
     drawSigils(false);
     drawBolts();
+    for (const pr of state.enemyProjectiles) {
+      drawEllipseStroke(ctx, pr.x, pr.y, pr.r + 3, pr.r + 3, { color: "#ff4080", width: 2.5, alpha: 0.9 });
+      drawRect(ctx, pr.x - pr.r * 0.6, pr.y - pr.r * 0.6, pr.r * 1.2, pr.r * 1.2, "#ffd0e4", 0.95);
+    }
     drawSlashes();
     fx.draw(ctx, { width: VIEW_W, height: VIEW_H });
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
@@ -1321,7 +1527,11 @@ function updateBotSight() {
   DBG.metric("pendingLevels", prog.pendingLevels);
   DBG.metric("level", state.level);
   DBG.metric("kills", state.kills);
-  DBG.metric("enemies", state.enemies.length);
+  const dn = swarm ? swarm.densityNow() : { maxActive: ENEMY_CAP, threatBudget: 0 };
+  DBG.metric("enemies", state.enemies.length + "/" + dn.maxActive);
+  DBG.metric("threat", (swarm ? swarm.currentThreat(state.enemies).toFixed(1) : "0") + "/" + dn.threatBudget);
+  const ap = choreo ? choreo.activePatterns().map((p) => p.pattern) : [];
+  DBG.metric("choreo", ap.length ? ap.join("+") : "idle");
   DBG.metric("gems", state.gems.length);
 
   DBG.metric("seed", SEED);
@@ -1387,6 +1597,14 @@ if (typeof window !== "undefined") {
         healList: state.heals.map((g) => ({ x: Math.round(g.x), y: Math.round(g.y) })),
         ring: prog ? prog.pacingNow().ringIndex : 0, hitsToDie: prog ? prog.hitsToDie() : null,
         ringsSeen: state.ringSeen || [], elitesSeen: state.eliteSeen || 0, bossGateSeen: !!state.bossSeen,
+        peakEnemies: state.peakEnemies || 0,
+        fodderKills: state.fodderKills || 0,
+        fodderXpDrops: state.fodderXpDrops || 0,
+        rolesSpawned: { ...(state.rolesSpawned || {}) },
+        choreoPatternsSeen: (state.choreoPatternsSeen || []).slice(),
+        activeChoreo: choreo ? choreo.activePatterns().map((p) => p.pattern) : [],
+        activeTelegraphs: (roles ? roles.getActiveTelegraphs().length : 0) + (choreo ? choreo.getActiveTelegraphs().length : 0),
+        enemyProjectiles: (state.enemyProjectiles || []).length,
         progression: prog ? prog.serialize() : null,
         cards: state.cards.map((c) => c.id),
         upgrades: { ...state.upgrades },

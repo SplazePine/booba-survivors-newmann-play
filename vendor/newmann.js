@@ -1,5 +1,5 @@
 /**
- * Newmann Game Engine front door (engine-frontdoor v1.4, DONE 2026-12-19 by Splaze).
+ * Newmann Game Engine front door (engine-frontdoor v1.5, PROPOSED 2026-12-19; v1.4 kept unchanged).
  * ONE import line for a game:  import { createEngine } from "./newmann.js" (inside vendor/);
  * Re-exports the 12 core modules (splazeloop, math-library, input-system v1.1, event-system, hit-check, weight-impact,
  * effects-system, lighting-system, sprite-system v2.7, sidescroll-camera, audio-system, ui-system v3.1) plus
@@ -26,8 +26,11 @@ import * as sceneManager from "./scene-manager.js";
 import * as sceneSystem from "./scene-system.js";
 import * as saveSystem from "./save-system.js";
 import * as progressionSystem from "./progression-system.js";
+import * as enemyRoles from "./enemy-roles.js";
+import * as swarmDensity from "./swarm-density.js";
+import * as waveChoreography from "./wave-choreography.js";
 
-export const FRONTDOOR_VERSION = "1.4.0-proposed";
+export const FRONTDOOR_VERSION = "1.5.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -86,6 +89,30 @@ export {
   createProgression, createHealth, createXp, createPacing, createUpgradeLedger, simulateProgression, verifyProgression,
   HOOKS as PROGRESSION_HOOKS, COMPATIBLE_VERSIONS as PROGRESSION_COMPATIBLE_VERSIONS,
 } from "./progression-system.js";
+
+// ---- v1.5: Survivors companions (Enemy Roles v1, Swarm Density v1, Wave Choreography v1) ----
+// Name collisions are kept apart by namespaces: enemyRoles, swarmDensity and waveChoreography each expose every export
+// of their module (including their own NAME, VERSION, STATUS and mulberry32). Bare mulberry32 stays splazeloop's.
+// drawTelegraphs / telegraphDrawPlan / TELEGRAPH_STYLE / TELEGRAPH_KINDS are the Enemy Roles v1 versions (canonical);
+// the Wave Choreography v1 versions use the same descriptor grammar and are reachable as waveChoreography.*.
+export { enemyRoles, swarmDensity, waveChoreography };
+// enemy-roles v1
+export {
+  STATES as ROLE_STATES, MIN_WINDUP_SEC, ROLE_MIN_WINDUP, DEFAULT_ROLES, createRoleRegistry, scaleRoleForPacing,
+  createRoleActor, createRoleController, telegraphOf, createSpatialGrid, roleBehavior,
+  TELEGRAPH_KINDS, TELEGRAPH_STYLE, telegraphDrawPlan, drawTelegraphs,
+} from "./enemy-roles.js";
+// swarm-density v1
+export {
+  ROLES as SWARM_ROLES, THREAT_WEIGHTS, DEFAULT_LATE_CAP, HIGH_DENSITY_LATE_CAP, DEFAULT_DENSITY_RINGS, HIGH_DENSITY_PRESET,
+  createDensityTable, createFodderXpBank, createSwarmDirector, simulateDensityEconomy,
+} from "./swarm-density.js";
+// wave-choreography v1
+export {
+  PATTERNS as CHOREOGRAPHY_PATTERNS, ROLE_IDS as CHOREOGRAPHY_ROLE_IDS, MIN_WEAK_SECTOR_DEG, MIN_WARNING_LEAD_SEC,
+  HARD_MAX_CONCURRENT_PATTERNS, DEFAULT_VIEWPORT as CHOREOGRAPHY_DEFAULT_VIEWPORT, weakSectorOf, DEFAULT_PATTERN_CONFIG,
+  DEFAULT_BEAT_SCHEDULE, ELITE_BEAT_PATTERNS, createChoreographyDirector,
+} from "./wave-choreography.js";
 
 // ---- ergonomic scalar helpers ----
 export function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
