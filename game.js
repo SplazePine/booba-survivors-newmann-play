@@ -13,6 +13,7 @@ import {
   createRoleController, scaleRoleForPacing, createSpatialGrid, drawTelegraphs,
   createSwarmDirector,
   createChoreographyDirector, DEFAULT_BEAT_SCHEDULE, waveChoreography,
+  createSurvivorsMap, verifySurvivorsMap, CELL_BARRICADE,
   loadAssets, hashHex,
 } from "./vendor/newmann.js";
 
@@ -39,6 +40,19 @@ function isDrya() { return !!state && state.runWaifu === "drya"; }
 // Stage 2: The Glacial Cloister is Vespera's stage; Stage 3: The Overgrown Conservatory ambient for Drya.
 function isCloister() { if (!state) return false; return state.mode === "title" ? state.selectedWaifu === 1 : state.runWaifu === "vespera"; }
 function isConservatory() { if (!state) return false; return state.mode === "title" ? state.selectedWaifu === 2 : state.runWaifu === "drya"; }
+// Chapter I (Front Door v1.8): Crimson plays on the Jaquayed classic-dungeon Scarlet Nave map; Vespera & Drya remain untouched.
+function isCrimsonDungeon() { return !!state && state.runWaifu === "crimson" && !!state.dungeonMap; }
+const SCARLET_NAVE_THEME = Object.freeze({
+  bg: "#12070c",
+  wallFill: "#1a0a10",
+  wallRim: "#7d293e",
+  floorPrimary: "#2e1620",
+  floorSecondary: "#371b27",
+  pillarFill: "#5c2535",
+  barricadeFill: "#b86b24",
+  fogFill: "rgba(12, 5, 9, 0.88)",
+  landmarkGlow: "#ff9b42",
+});
 function bossHpScale() { return fastMode ? 0.35 : 1; }
 // Progression System v1.1: ?fast=1 (or Title Mode toggle) runs pacing time 10x, so the 10-minute 6-ring arc plays in ~60 s.
 function progTimeScale() { return fastMode ? 10 : 1; }
@@ -118,7 +132,7 @@ const E = createEngine({
       "snd defeat saw f 200>55 d 0.65 a 0.01 v 0.45 lp 600 max 1",
     ].join("\n"),
   },
-  camera: { mode: "free", x: WORLD_W / 2, y: WORLD_H / 2, bounds: { x: 0, y: 0, w: WORLD_W, h: WORLD_H }, free: { followEase: 0.0008 } },
+  camera: { mode: "free", x: WORLD_W / 2, y: WORLD_H / 2, bounds: { x: 0, y: 0, w: 4000, h: 3200 }, free: { followEase: 0.0008 } },
   lighting: { seed: SEED + 7 },
   // Bot Sight (Debug Tools v1.2) is auto-wired by Front Door v1.3 to the loop, input, camera and telemetry.
   debug: { visible: params.get("cam") === "1", compact: false, edgeArrows: true, color: "#3ff0ff" },
@@ -365,27 +379,68 @@ function buildConservatoryLandmarks() {
   for (const [x, y] of [[170, 190], [WORLD_W - 170, 190], [170, WORLD_H - 150], [WORLD_W - 170, WORLD_H - 150]]) list.push({ kind: "brazier", x, y });
   return list;
 }
-function stageLandmarks() { return isCloister() ? buildCloisterLandmarks() : (isConservatory() ? buildConservatoryLandmarks() : buildLandmarks()); }
+function buildDungeonLandmarks(dmap) {
+  const list = [];
+  list.push({ kind: "rune", x: dmap.start.x, y: dmap.start.y + 8, w: 280, h: 140 });
+  if (dmap.bossDen) list.push({ kind: "rune", x: dmap.bossDen.x, y: dmap.bossDen.y + 8, w: 340, h: 170 });
+  for (const lm of dmap.landmarks) {
+    if (lm.kind === "start_hearth" || lm.kind === "boss_sanctum") continue;
+    list.push({ kind: "rune", x: lm.x, y: lm.y + 6, w: 190, h: 95 });
+  }
+  for (const p of dmap.pillars) {
+    list.push({ kind: "pillar", x: p.x, y: p.y + 24 });
+  }
+  const addBrazierNear = (cx, cy, ox, oy) => {
+    const bx = cx + ox, by = cy + oy;
+    if (dmap.isWalkable(bx, by, 26)) list.push({ kind: "brazier", x: Math.round(bx), y: Math.round(by) });
+  };
+  for (const ch of dmap.chambers) {
+    const r = Math.max(120, Math.min(220, ch.radius * 0.56));
+    if (ch.role === "start" || ch.role === "boss") {
+      addBrazierNear(ch.anchorX, ch.anchorY, -r, -r * 0.55);
+      addBrazierNear(ch.anchorX, ch.anchorY, r, -r * 0.55);
+      addBrazierNear(ch.anchorX, ch.anchorY, -r, r * 0.65);
+      addBrazierNear(ch.anchorX, ch.anchorY, r, r * 0.65);
+    } else {
+      addBrazierNear(ch.anchorX, ch.anchorY, -r * 0.85, -r * 0.45);
+      addBrazierNear(ch.anchorX, ch.anchorY, r * 0.85, r * 0.45);
+    }
+  }
+  return list;
+}
+function stageLandmarks() {
+  if (isCrimsonDungeon()) return buildDungeonLandmarks(state.dungeonMap);
+  return isCloister() ? buildCloisterLandmarks() : (isConservatory() ? buildConservatoryLandmarks() : buildLandmarks());
+}
 // Stage lighting: cold sapphire ambient + glacial-cyan lantern witchfire for the Cloister; the Scarlet Nave stays warm.
 function applyStageLights() {
   lighting.clear();
   state.landmarks = stageLandmarks();
   const clo = isCloister();
   const con = isConservatory();
+  const dng = isCrimsonDungeon();
   for (const l of state.landmarks) {
     l.light = null;
     if (l.kind === "brazier") {
       l.light = { x: l.x, y: l.y - 78, phase: (clo || con) ? 0 : E.rng() * 6.28 };
       if (clo) lighting.add(l.light, { color: "#5fd8ff", radius: 240, intensity: 1.2, bloom: 0.32 });
       else if (con) lighting.add(l.light, { color: "#68ffaa", radius: 320, intensity: 1.45, bloom: 0.38 });
-      else lighting.add(l.light, { color: "#ff7a3a", radius: 230, intensity: 1.25, bloom: 0.3 });
+      else lighting.add(l.light, { color: "#ff7a3a", radius: dng ? 255 : 230, intensity: dng ? 1.3 : 1.25, bloom: 0.3 });
+    }
+  }
+  if (dng) {
+    for (const poi of state.dungeonMap.pois) {
+      if (poi.collected) continue;
+      poi._light = { x: poi.x, y: poi.y - 16 };
+      lighting.add(poi._light, { color: poi.lightColor || "#facc15", radius: 175, intensity: 0.95, bloom: 0.28 });
     }
   }
   if (clo) lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
   else if (con) lighting.add(state.hero, { color: "#7affb5", radius: 245, intensity: 1.15, bloom: 0.30, offset: [0, -42] });
-  else lighting.add(state.hero, { color: "#ff5a6a", radius: 170, intensity: 0.75, bloom: 0.22, offset: [0, -42] });
+  else lighting.add(state.hero, { color: "#ff6a78", radius: dng ? 260 : 170, intensity: dng ? 1.12 : 0.75, bloom: dng ? 0.28 : 0.22, offset: [0, -42] });
   if (clo) lighting.ambient("#06122e", 0.52);
   else if (con) lighting.ambient("#124028", 0.30);
+  else if (dng) lighting.ambient("#1c0812", 0.36);
   else lighting.ambient("#1a0610", 0.5);
 }
 
@@ -819,11 +874,13 @@ function boxSprite(o, w, h, feet) {
 
 const WAVE_BASE_INTERVAL = 2.4; // ring 0 spawnIntervalSec; pacing interval is applied by scaling the spawner's dt
 function makeWaves() {
+  const dm = isCrimsonDungeon() ? state.dungeonMap : null;
+  const bnd = dm ? { x: 80, y: 80, w: dm.width - 160, h: dm.height - 160 } : { x: BORDER, y: BORDER, w: WORLD_W - 2 * BORDER, h: WORLD_H - 2 * BORDER };
   return waveSpawner({
     seed: SEED + 11,
     viewport: { w: VIEW_W, h: VIEW_H },
     margin: 60,
-    bounds: { x: BORDER, y: BORDER, w: WORLD_W - 2 * BORDER, h: WORLD_H - 2 * BORDER },
+    bounds: bnd,
     maxActive: ENEMY_CAP,
     waves: [
       { start: 0.6, burstInterval: WAVE_BASE_INTERVAL, burst: 1, weights: { imp: 5, shambler: 3, wisp: 2.5, crawler: 2.5, gourd: 2.5 } },
@@ -1454,8 +1511,16 @@ function makeRoleEnemy(roleId, x, y, opts) {
 function spawnBoss(spec) {
   const h = state.hero;
   const a = E.rng() * Math.PI * 2;
-  const bx = clamp(h.x + Math.cos(a) * 340, BORDER + 60, WORLD_W - BORDER - 60);
-  const by = clamp(h.y + Math.sin(a) * 240, EDGE_TOP + 40, WORLD_H - BORDER - 60);
+  let bx = clamp(h.x + Math.cos(a) * 340, BORDER + 60, WORLD_W - BORDER - 60);
+  let by = clamp(h.y + Math.sin(a) * 240, EDGE_TOP + 40, WORLD_H - BORDER - 60);
+  if (isCrimsonDungeon()) {
+    const dm = state.dungeonMap;
+    const desiredX = h.x + Math.cos(a) * 360;
+    const desiredY = h.y + Math.sin(a) * 260;
+    const rs = dm.resolveSpawnPoint(desiredX, desiredY, { playerX: h.x, playerY: h.y, minClearance: 32, minPlayerDist: 240 });
+    if (rs.ok) { bx = rs.x; by = rs.y; }
+    else { bx = dm.bossDen.x; by = dm.bossDen.y; }
+  }
   const P = prog.pacingNow();
   const hp = Math.max(10, Math.round(spec.hp * P.enemyHpScale * bossHpScale()));
   const bdmg = P.enemyDamage + (spec.isFinal ? 2 : 1);
@@ -2025,6 +2090,77 @@ function gainXp(amount) {
   syncHeroFromProg();
 }
 
+function damageDungeonBarricade(bar, dmg, hitX, hitY) {
+  if (!bar || bar.broken || !isCrimsonDungeon()) return false;
+  bar.hp = Math.max(0, bar.hp - dmg);
+  fx.burst("slashspark", hitX || bar.x, hitY || bar.y, { count: 7, colorOverLife: ["#fff4d6", "#ffb84d", "#b86b24"], blend: "lighter" });
+  if (bar.hp <= 0) {
+    const res = state.dungeonMap.breakBarricade(bar.id);
+    if (res && res.ok) {
+      state.barricadesBroken = (state.barricadesBroken || 0) + 1;
+      fx.burst("goldburst", { x: bar.x, y: bar.y });
+      fx.shockwave(bar.x, bar.y, { startRadius: 16, endRadius: 150, lifeSec: 0.36, lineWidth: 5, colorOverLife: ["#ffffff", "#ffd27a", "#b86b24"], blend: "lighter" });
+      fx.shake(0.32, 0.22);
+      juiceLight(bar.x, bar.y, { color: "#ffb84d", radius: 220, intensity: 1.4, life: 0.35 });
+      state.popups.push({ x: bar.x, y: bar.y - 24, text: "SHORTCUT OPENED!", t: 0, color: "#ffd87a" });
+      toasts.push("SHORTCUT BARRICADE SHATTERED!");
+      if (E.audio) E.audio.play("kill", { vol: 0.7 });
+    }
+    return true;
+  }
+  return false;
+}
+
+function stepDungeonPOIs() {
+  if (!isCrimsonDungeon()) return;
+  const dm = state.dungeonMap;
+  const h = state.hero;
+  for (const poi of dm.pois) {
+    if (poi.collected) continue;
+    const hitR = (poi.radius || 44) + 22;
+    if (dist(h.x, h.y, poi.x, poi.y) > hitR) continue;
+    const res = dm.interactPOI(poi.id, { weaponProgression: wp, elapsedSec: state.t });
+    if (!res || !res.ok) continue;
+    state.poisCollected = (state.poisCollected || 0) + 1;
+    if (poi._light) { lighting.remove(poi._light); poi._light = null; }
+    fx.burst("goldburst", { x: poi.x, y: poi.y - 12 });
+    fx.shockwave(poi.x, poi.y, { startRadius: 16, endRadius: 170, lifeSec: 0.42, lineWidth: 4.5, colorOverLife: ["#ffffff", poi.lightColor || "#facc15", "#7d293e"], blend: "lighter" });
+    juiceLight(poi.x, poi.y, { color: poi.lightColor || "#facc15", radius: 260, intensity: 1.45, life: 0.45 });
+    fx.shake(0.24, 0.18);
+    if (poi.kind === "evolution_chest") {
+      if (res.evolutionResult && res.evolutionResult.ok) {
+        syncFromWp();
+        rebuildSigils();
+        state.popups.push({ x: poi.x, y: poi.y - 34, text: "EVOLUTION UNLOCKED!", t: 0, color: "#ffe27a" });
+        toasts.push("EVOLUTION CHEST: " + String(res.evolutionResult.name || "EVOLVED!").toUpperCase());
+      } else {
+        gainXp(Math.max(state.xpNext, 12));
+        state.popups.push({ x: poi.x, y: poi.y - 34, text: "VAULT CHEST · LEVEL UP!", t: 0, color: "#ffe27a" });
+        toasts.push("VAULT CHEST: BONUS LEVEL UP!");
+      }
+    } else if (poi.kind === "relic_chest") {
+      state.vacuumT = Math.max(state.vacuumT, 3.0);
+      gainXp(Math.max(8, Math.ceil(state.xpNext * 0.65)));
+      state.popups.push({ x: poi.x, y: poi.y - 34, text: "RELIC CHEST · XP SURGE!", t: 0, color: "#facc15" });
+      toasts.push(poi.label.toUpperCase() + " · XP SURGE!");
+    } else if (poi.kind === "shrine") {
+      prog.healPickup();
+      prog.healPickup();
+      syncHeroFromProg();
+      state.vacuumT = Math.max(state.vacuumT, 2.5);
+      state.popups.push({ x: poi.x, y: poi.y - 34, text: poi.label.toUpperCase() + "!", t: 0, color: poi.lightColor || "#7dff8b" });
+      toasts.push(poi.label.toUpperCase() + " · RESTORED!");
+    } else {
+      prog.healPickup();
+      syncHeroFromProg();
+      gainXp(Math.max(10, Math.ceil(state.xpNext * 0.75)));
+      state.popups.push({ x: poi.x, y: poi.y - 34, text: "SANCTUM ALTAR CLAIMED!", t: 0, color: "#ff7a8a" });
+      toasts.push("SANCTUM ALTAR CLAIMED!");
+    }
+    if (E.audio) E.audio.play("levelup", { vol: 0.75 });
+  }
+}
+
 function stepCombat(dt) {
   const h = state.hero;
   // Progression System v1.1: advance rings, fire one-shot elite / boss beats
@@ -2078,8 +2214,16 @@ function stepCombat(dt) {
       if (!swarm.admit(roleId, state.enemies.filter((e) => !e.dead), undefined).ok) continue;
       const jx = k === 0 ? 0 : (E.rng() - 0.5) * 70;
       const jy = k === 0 ? 0 : (E.rng() - 0.5) * 70;
-      const sx = clamp(sp.x + jx, BORDER + 16, WORLD_W - BORDER - 16);
-      const sy = clamp(sp.y + jy, BORDER + 16, WORLD_H - BORDER - 16);
+      let sx = clamp(sp.x + jx, BORDER + 16, WORLD_W - BORDER - 16);
+      let sy = clamp(sp.y + jy, BORDER + 16, WORLD_H - BORDER - 16);
+      if (isCrimsonDungeon()) {
+        const rs = state.dungeonMap.resolveSpawnPoint(sp.x + jx, sp.y + jy, {
+          playerX: h.x, playerY: h.y, minClearance: 24, minPlayerDist: 300,
+          viewport: { x: viewX(), y: viewY(), w: VIEW_W, h: VIEW_H }, avoidViewport: true,
+        });
+        if (!rs.ok) continue;
+        sx = rs.x; sy = rs.y;
+      }
       state.enemies.push(makeRoleEnemy(roleId, sx, sy));
       state.spawned += 1;
     }
@@ -2109,8 +2253,13 @@ function stepCombat(dt) {
       ev("round", { choreo: ce.pattern, ring: P.ringIndex });
     } else if (ce.type === "spawn") {
       if (state.enemies.length >= ENEMY_CAP || enemyById.has(ce.enemyId)) continue;
-      const sx = ce.fixedHeading ? ce.x : clamp(ce.x, BORDER + 16, WORLD_W - BORDER - 16);
-      const sy = ce.fixedHeading ? ce.y : clamp(ce.y, BORDER + 16, WORLD_H - BORDER - 16);
+      let sx = ce.fixedHeading ? ce.x : clamp(ce.x, BORDER + 16, WORLD_W - BORDER - 16);
+      let sy = ce.fixedHeading ? ce.y : clamp(ce.y, BORDER + 16, WORLD_H - BORDER - 16);
+      if (isCrimsonDungeon()) {
+        const rs = state.dungeonMap.resolveSpawnPoint(ce.x, ce.y, { playerX: h.x, playerY: h.y, minClearance: 24, minPlayerDist: 220 });
+        if (!rs.ok) continue;
+        sx = rs.x; sy = rs.y;
+      }
       const en = makeRoleEnemy(ce.role, sx, sy, { id: ce.enemyId, pattern: ce.pattern, fixedHeading: ce.fixedHeading });
       state.enemies.push(en);
       enemyById.set(en.id, en);
@@ -2118,8 +2267,12 @@ function stepCombat(dt) {
     } else if (ce.type === "steer") {
       const en = enemyById.get(ce.enemyId);
       if (!en || en.dead) continue;
-      const nx = ce.fixedHeading ? ce.x : clamp(ce.x, BORDER + 10, WORLD_W - BORDER - 10);
-      const ny = ce.fixedHeading ? ce.y : clamp(ce.y, BORDER + 10, WORLD_H - BORDER - 10);
+      let nx = ce.fixedHeading ? ce.x : clamp(ce.x, BORDER + 10, WORLD_W - BORDER - 10);
+      let ny = ce.fixedHeading ? ce.y : clamp(ce.y, BORDER + 10, WORLD_H - BORDER - 10);
+      if (isCrimsonDungeon()) {
+        const sl = state.dungeonMap.resolveCircleCollision(nx, ny, Math.min(22, en.r || 18));
+        nx = sl.x; ny = sl.y;
+      }
       en.x = nx; en.y = ny; en.vx = ce.vx; en.vy = ce.vy;
       if (en.actor) en.actor.setPosition(nx, ny);
       steeredIds.add(en.id);
@@ -2138,6 +2291,9 @@ function stepCombat(dt) {
     }
   }
 
+  if (isCrimsonDungeon()) {
+    for (const e of state.enemies) { if (!e.dead) { e._px = e.x; e._py = e.y; } }
+  }
   // Enemy Roles v1: step role AI state machines (APPROACH -> WINDUP -> COMMIT -> RECOVERY / STAGGER)
   const roleEvents = roles.step(dt, { target: { x: h.x, y: h.y - 24 } });
   for (const re of roleEvents) {
@@ -2212,9 +2368,28 @@ function stepCombat(dt) {
   for (const e of state.enemies) {
     if (e.dead) continue;
     if (e.actor && !steeredIds.has(e.id)) {
-      e.x = clamp(e.actor.x, BORDER + 10, WORLD_W - BORDER - 10);
-      e.y = clamp(e.actor.y, BORDER + 10, WORLD_H - BORDER - 10);
-      if (e.x !== e.actor.x || e.y !== e.actor.y) e.actor.setPosition(e.x, e.y);
+      if (isCrimsonDungeon()) {
+        const dm = state.dungeonMap;
+        const px = e._px !== undefined ? e._px : e.x;
+        const py = e._py !== undefined ? e._py : e.y;
+        let tx = e.actor.x, ty = e.actor.y;
+        if (e.actor.state === "APPROACH") {
+          const stepDist = Math.hypot(e.actor.x - px, e.actor.y - py);
+          const fv = dm.getFlowVector(px, py);
+          if (fv && (fv.x !== 0 || fv.y !== 0)) {
+            const spd = stepDist > 0.01 ? stepDist : (e.speed || 70) * dt;
+            tx = px + fv.x * spd;
+            ty = py + fv.y * spd;
+          }
+        }
+        const sl = dm.resolveCircleCollision(tx, ty, Math.min(22, e.r || 18));
+        e.x = sl.x; e.y = sl.y;
+        e.actor.setPosition(e.x, e.y);
+      } else {
+        e.x = clamp(e.actor.x, BORDER + 10, WORLD_W - BORDER - 10);
+        e.y = clamp(e.actor.y, BORDER + 10, WORLD_H - BORDER - 10);
+        if (e.x !== e.actor.x || e.y !== e.actor.y) e.actor.setPosition(e.x, e.y);
+      }
     }
     if (e.role === "dasher" && e.actor) {
       if (e.actor.state === "COMMIT") {
@@ -2236,11 +2411,17 @@ function stepCombat(dt) {
     if (e.fixedHeading) continue;
     const sep = grid.computeSeparation(e, { radius: e.isBoss ? 52 : 30, maxPush: 55, maxNeighbors: 8 });
     if (sep.neighbors > 0) {
-      e.x = clamp(e.x + sep.x * dt, BORDER + 10, WORLD_W - BORDER - 10);
-      e.y = clamp(e.y + sep.y * dt, BORDER + 10, WORLD_H - BORDER - 10);
+      if (isCrimsonDungeon()) {
+        const sl = state.dungeonMap.resolveCircleCollision(e.x + sep.x * dt, e.y + sep.y * dt, Math.min(22, e.r || 18));
+        e.x = sl.x; e.y = sl.y;
+      } else {
+        e.x = clamp(e.x + sep.x * dt, BORDER + 10, WORLD_W - BORDER - 10);
+        e.y = clamp(e.y + sep.y * dt, BORDER + 10, WORLD_H - BORDER - 10);
+      }
       if (e.actor) e.actor.setPosition(e.x, e.y);
     }
   }
+  if (isCrimsonDungeon()) state.dungeonMap.reportEnemyPositions(liveAfter, dt, h);
   grid.rebuild(liveAfter);
   if (liveAfter.length > state.peakEnemies) state.peakEnemies = liveAfter.length;
 
@@ -2248,7 +2429,12 @@ function stepCombat(dt) {
   for (let i = state.enemyProjectiles.length - 1; i >= 0; i--) {
     const pr = state.enemyProjectiles[i];
     pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.ttl -= dt;
-    if (pr.ttl <= 0 || pr.x < BORDER || pr.x > WORLD_W - BORDER || pr.y < BORDER || pr.y > WORLD_H - BORDER) {
+    const hitDungeonWall = isCrimsonDungeon() && !state.dungeonMap.isWalkable(pr.x, pr.y, 4);
+    const outBounds = isCrimsonDungeon()
+      ? (pr.x < 0 || pr.x > state.dungeonMap.width || pr.y < 0 || pr.y > state.dungeonMap.height)
+      : (pr.x < BORDER || pr.x > WORLD_W - BORDER || pr.y < BORDER || pr.y > WORLD_H - BORDER);
+    if (pr.ttl <= 0 || outBounds || hitDungeonWall) {
+      if (hitDungeonWall) fx.burst("boltimpact", pr.x, pr.y, { count: 4, blend: "lighter" });
       state.enemyProjectiles.splice(i, 1);
       continue;
     }
@@ -2340,6 +2526,23 @@ function stepCombat(dt) {
     stepBehaviors(state.bolts, dt, null);
     for (const b of state.bolts) {
       b.x += b.vx * dt; b.y += b.vy * dt;
+      if (!b.dead && isCrimsonDungeon()) {
+        const dm = state.dungeonMap;
+        let hitBar = false;
+        for (const bar of dm.barricades) {
+          if (bar.broken) continue;
+          if (dist(b.x, b.y, bar.x, bar.y) <= Math.max(bar.width || 80, bar.height || 80) * 0.55 + 14) {
+            damageDungeonBarricade(bar, Math.max(18, b.dmg * 16), b.x, b.y);
+            b.dead = true;
+            hitBar = true;
+            break;
+          }
+        }
+        if (!hitBar && !dm.isWalkable(b.x, b.y, 4)) {
+          fx.burst("boltimpact", b.x, b.y, { count: 4, blend: "lighter" });
+          b.dead = true;
+        }
+      }
       const bf = b.fx;
       if (!b.dead && b._tid) fx.trailPoint(b._tid, b.x, b.y, { width: bf ? bf.ribbonWidth : 7, endWidth: 1, lifeSec: 0.2, colorOverLife: bf ? bf.colorOverLife : ["#ffffff", "#ff5a8a", "#c8102e"], blend: bf ? bf.blend : "lighter", maxPoints: bf ? bf.trailLength : 12 });
     }
@@ -2414,6 +2617,27 @@ function stepCombat(dt) {
       }
     }
     for (const e of contactHits) hurtHero(e);
+    // Crimson melee slashes & orbiting sigils can smash breakable shortcut barricades
+    if (isCrimsonDungeon()) {
+      for (const bar of state.dungeonMap.barricades) {
+        if (bar.broken) continue;
+        for (const sl of state.slashes) {
+          if (sl.hit.has(bar)) continue;
+          if (dist(h.x, h.y - 24, bar.x, bar.y) <= sl.reach + 68) {
+            sl.hit.add(bar);
+            damageDungeonBarricade(bar, Math.max(25, sl.dmg * 22), bar.x, bar.y);
+            if (bar.broken) break;
+          }
+        }
+        if (bar.broken) continue;
+        for (const sg of state.sigils) {
+          if (dist(sg.x, sg.y, bar.x, bar.y) <= SG.r + 54) {
+            damageDungeonBarricade(bar, Math.max(8, SG.dmg * 14) * dt * 4, sg.x, sg.y);
+            if (bar.broken) break;
+          }
+        }
+      }
+    }
 
     // retire finished slashes, bolts, and dead enemies
     for (let i = state.slashes.length - 1; i >= 0; i--) if (state.slashes[i].dead || state.slashes[i].t >= state.slashes[i].life) { E.hits.remove(state.slashes[i]); state.slashes.splice(i, 1); }
@@ -2449,8 +2673,14 @@ function stepCombat(dt) {
   // hero timers + contact knockback push
   h.inv = prog.health.snapshot().iframeLeft;
   if (state.heroHitFlash > 0) state.heroHitFlash = Math.max(0, state.heroHitFlash - dt * 3.2);
-  h.x = clamp(h.x + h.kx * dt, BORDER + EDGE_PAD, WORLD_W - BORDER - EDGE_PAD);
-  h.y = clamp(h.y + h.ky * dt, EDGE_TOP, WORLD_H - BORDER - EDGE_PAD);
+  if (isCrimsonDungeon()) {
+    const ks = state.dungeonMap.resolveCircleCollision(h.x + h.kx * dt, h.y + h.ky * dt, 18);
+    h.x = ks.x; h.y = ks.y;
+    stepDungeonPOIs();
+  } else {
+    h.x = clamp(h.x + h.kx * dt, BORDER + EDGE_PAD, WORLD_W - BORDER - EDGE_PAD);
+    h.y = clamp(h.y + h.ky * dt, EDGE_TOP, WORLD_H - BORDER - EDGE_PAD);
+  }
   decayKnock(h, dt);
 
   for (const p of state.popups) p.t += dt;
@@ -2570,6 +2800,24 @@ function reset() {
     selectedWaifu, runWaifu: selectedWaifu === 1 ? "vespera" : (selectedWaifu === 2 ? "drya" : "crimson"), titleTeaser: "",
   };
   state.lights = [];
+  state.dungeonMap = null;
+  state.poisCollected = 0;
+  state.barricadesBroken = 0;
+  if (initialBootMode !== "title" && state.runWaifu === "crimson") {
+    const dmap = createSurvivorsMap({
+      preset: "classic-dungeon",
+      seed: SEED + 101,
+      width: 4000,
+      height: 3200,
+      cellSize: 40,
+      idlePingSec: 16,
+    });
+    state.dungeonMap = dmap;
+    state.hero.x = dmap.start.x;
+    state.hero.y = dmap.start.y;
+    dmap.updateFlowField(state.hero.x, state.hero.y);
+    dmap.revealFog(state.hero.x, state.hero.y, 440, 0);
+  }
   applyStageLights();
   cam.jumpTo(state.hero.x, state.hero.y);
   setupCombat();
@@ -2690,8 +2938,16 @@ function step(dt) {
   h.vy = lerp(h.vy, tvy, k);
   if (Math.abs(h.vx) < 0.5 && !tvx) h.vx = 0;
   if (Math.abs(h.vy) < 0.5 && !tvy) h.vy = 0;
-  h.x = clamp(h.x + h.vx * dt, BORDER + EDGE_PAD, WORLD_W - BORDER - EDGE_PAD);
-  h.y = clamp(h.y + h.vy * dt, EDGE_TOP, WORLD_H - BORDER - EDGE_PAD);
+  if (isCrimsonDungeon()) {
+    const dm = state.dungeonMap;
+    const pSlide = dm.resolveCircleCollision(h.x + h.vx * dt, h.y + h.vy * dt, 18);
+    h.x = pSlide.x; h.y = pSlide.y;
+    dm.updateFlowField(h.x, h.y);
+    dm.revealFog(h.x, h.y, 440, state.t);
+  } else {
+    h.x = clamp(h.x + h.vx * dt, BORDER + EDGE_PAD, WORLD_W - BORDER - EDGE_PAD);
+    h.y = clamp(h.y + h.vy * dt, EDGE_TOP, WORLD_H - BORDER - EDGE_PAD);
+  }
   const speed = Math.hypot(h.vx, h.vy);
   h.moving = speed / spdMax;
   h.moveBlend = lerp(h.moveBlend, clamp(h.moving, 0, 1), 1 - Math.exp(-10 * dt));
@@ -2731,7 +2987,11 @@ function step(dt) {
   const lk = 1 - Math.exp(-3 * dt);
   state.lookX = lerp(state.lookX, (h.vx / spdMax) * 70, lk);
   state.lookY = lerp(state.lookY, (h.vy / spdMax) * 50, lk);
-  cam.follow(h.x + state.lookX, h.y + state.lookY);
+  if (isCrimsonDungeon()) {
+    cam.follow(h.x + state.lookX, h.y + state.lookY);
+  } else {
+    cam.follow(clamp(h.x + state.lookX, VIEW_W / 2, WORLD_W - VIEW_W / 2), clamp(h.y + state.lookY, VIEW_H / 2, WORLD_H - VIEW_H / 2));
+  }
   cam.pan(dt, 0, 0);
 
   for (const l of state.landmarks) if (l.light) { l.light.x = l.x; }
@@ -2784,6 +3044,44 @@ function drawBorder(vx, vy) {
   drawRect(ctx, 0, WORLD_H - B + 5, WORLD_W, 2, trim);
   drawRect(ctx, B - 7, 0, 2, WORLD_H, trim);
   drawRect(ctx, WORLD_W - B + 5, 0, 2, WORLD_H, trim);
+}
+
+function drawDungeonWorldProps(vx, vy) {
+  if (!isCrimsonDungeon()) return;
+  const dm = state.dungeonMap;
+  const h = state.hero;
+  const pulse = 0.65 + 0.35 * Math.sin(state.t * 3.6);
+  // Render POIs with adopted Scarlet Nave sprites & glowing rings (zero raw canvas calls)
+  for (const poi of dm.pois) {
+    if (poi.collected) continue;
+    if (poi.x + 120 < vx || poi.x - 120 > vx + VIEW_W || poi.y + 120 < vy || poi.y - 120 > vy + VIEW_H) continue;
+    const col = poi.lightColor || "#facc15";
+    const r = (poi.radius || 44) * (0.72 + 0.1 * pulse);
+    drawEllipseStroke(ctx, poi.x, poi.y, r, r * 0.56, { color: col, width: 2.5, alpha: 0.55 + 0.3 * pulse });
+    drawEllipseStroke(ctx, poi.x, poi.y, r * 1.25, r * 0.72, { color: col, width: 1.5, alpha: 0.28 + 0.2 * pulse });
+    const bob = Math.sin(state.t * 3.2 + poi.x * 0.02) * 5;
+    if (poi.kind === "evolution_chest") {
+      drawSprite(ctx, IMG.sigil, poi.x, poi.y - 12 + bob, { w: 46, h: 46, anchorY: 0.5 });
+      drawSprite(ctx, IMG.gemGold, poi.x, poi.y - 14 + bob, { w: 30, h: 30, anchorY: 0.5 });
+    } else if (poi.kind === "relic_chest") {
+      drawSprite(ctx, IMG.gemGold, poi.x, poi.y - 12 + bob, { w: 38, h: 38, anchorY: 0.5 });
+    } else if (poi.kind === "shrine") {
+      drawSprite(ctx, IMG.heal, poi.x, poi.y - 10 + bob, { w: 40, h: 44, anchorY: 0.5 });
+    } else {
+      drawSprite(ctx, IMG.sigil, poi.x, poi.y - 10 + bob, { w: 50, h: 50, anchorY: 0.5 });
+    }
+    label(poi.label.toUpperCase(), poi.x, poi.y - 38 + bob * 0.4, 11, col);
+  }
+  // Render breakable shortcut barricade indicators & HP bars
+  for (const bar of dm.barricades) {
+    if (bar.broken) continue;
+    if (bar.x + 160 < vx || bar.x - 160 > vx + VIEW_W || bar.y + 160 < vy || bar.y - 160 > vy + VIEW_H) continue;
+    const d = dist(h.x, h.y, bar.x, bar.y);
+    if (bar.hp < bar.maxHp || d < 300) {
+      drawBar(ctx, bar.x - 36, bar.y - 32, 72, 8, bar.hp / bar.maxHp, { bg: "#1c0a08", fill: "#f59e0b" });
+      label("BREAKABLE SHORTCUT", bar.x, bar.y - 40, 10, "#ffd27a");
+    }
+  }
 }
 
 function drawLandmark(l) {
@@ -2942,6 +3240,29 @@ function drawHud() {
         labelRight(lvTxt, lx + pillW - 6, ly + 16, 10, it.evo ? "#ffd859" : (it.kind === "w" ? hudAccent : "#c8beca"));
         lx += pillW + 5;
       }
+    }
+  }
+
+  // Chapter I (Front Door v1.8): Fog-of-war Minimap & delayed Guidance Pings for Crimson's Scarlet Nave dungeon
+  if (isCrimsonDungeon() && state.mode === "play") {
+    const dm = state.dungeonMap;
+    const mmW = 176, mmH = Math.round((mmW * dm.rows) / dm.cols);
+    const mmX = VIEW_W - mmW - 12, mmY = 44;
+    dm.drawMinimap(ctx, { x: mmX, y: mmY, w: mmW, h: mmH, playerPos: state.hero });
+    drawStrokeRect(ctx, mmX - 4, mmY - 4, mmW + 8, mmH + 8, { color: GOLD_DIM, width: 1.5 });
+    const pct = Math.round(dm.getExplorationRatio() * 100);
+    labelRight("SCARLET NAVE · " + pct + "%", mmX + mmW + 2, mmY + mmH + 15, 10, "#f2d49b");
+    const pings = dm.getGuidancePings(state.hero, state.t);
+    for (const pg of pings) {
+      const cx = VIEW_W / 2, cy = VIEW_H / 2;
+      const cos = Math.cos(pg.angle), sin = Math.sin(pg.angle);
+      const edgeR = Math.min((VIEW_W / 2 - 58) / Math.max(0.05, Math.abs(cos)), (VIEW_H / 2 - 64) / Math.max(0.05, Math.abs(sin)));
+      const px = clamp(cx + cos * edgeR, 58, VIEW_W - 58);
+      const py = clamp(cy + sin * edgeR, 58, VIEW_H - 58);
+      const pPulse = 0.65 + 0.35 * Math.sin(state.t * 5.2);
+      drawEllipseStroke(ctx, px, py, 14 + pPulse * 4, 14 + pPulse * 4, { color: pg.color || "#facc15", width: 2.5, alpha: 0.9 * pg.urgency });
+      drawRect(ctx, px - 4, py - 4, 8, 8, pg.color || "#facc15", 0.95);
+      label(pg.label.toUpperCase() + " · " + Math.round(pg.dist / 10) + "m", px, py + 24, 10, pg.color || "#ffe599");
     }
   }
 
@@ -3326,10 +3647,17 @@ function render() {
   const shake = fx.getShakeOffset ? fx.getShakeOffset() : fx.offset();
   const vx = viewX(), vy = viewY();
   withTransform(ctx, -vx + shake.x, -vy + shake.y, 0, 1, 1, () => {
-    drawTiledFloor(ctx, isCloister() && IMG.floorCloister ? IMG.floorCloister : (isConservatory() && IMG.floorConservatory ? IMG.floorConservatory : IMG.floor), vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
-    for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
-    drawJuiceGround();
-    drawBorder(vx, vy);
+    if (isCrimsonDungeon()) {
+      state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, { theme: SCARLET_NAVE_THEME });
+      for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
+      drawJuiceGround();
+      drawDungeonWorldProps(vx, vy);
+    } else {
+      drawTiledFloor(ctx, isCloister() && IMG.floorCloister ? IMG.floorCloister : (isConservatory() && IMG.floorConservatory ? IMG.floorConservatory : IMG.floor), vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
+      for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
+      drawJuiceGround();
+      drawBorder(vx, vy);
+    }
     // Enemy Roles v1 + Wave Choreography v1 telegraphs (Sprite System v2.7 draw helpers, zero raw ctx calls)
     // Chapter II: Conclave danger telegraphs in high-contrast frost-crimson with a wider stroke so they read on the dark sapphire mirror-ice
     // Chapter III: Blighted Order danger telegraphs in high-contrast toxic-amber so they read clearly on the dark moss-obsidian Conservatory floor
@@ -3548,9 +3876,11 @@ if (typeof window !== "undefined") {
         upgrades: { ...state.upgrades },
         weaponBuild: wp ? wp.getBuildSummary() : null,
         weaponStats: wp ? wp.getStats() : null,
-        ...(isVespera() ? { waifu: "vespera", selectedWaifu: state.selectedWaifu } : (isDrya() ? { waifu: "drya", selectedWaifu: state.selectedWaifu } : {})),
+        ...(isVespera() ? { waifu: "vespera", selectedWaifu: state.selectedWaifu } : (isDrya() ? { waifu: "drya", selectedWaifu: state.selectedWaifu } : (isCrimsonDungeon() ? { dungeonMap: { preset: state.dungeonMap.preset, seed: state.dungeonMap.seed, explorationRatio: Math.round(state.dungeonMap.getExplorationRatio() * 1000) / 1000, poisCollected: state.poisCollected || 0, barricadesBroken: state.barricadesBroken || 0, stuckEnemyRatio: Math.round(state.dungeonMap.getStats().stuckRatio * 1000) / 1000 } } : {}))),
       };
     },
+    dungeonMap() { return state && state.dungeonMap ? state.dungeonMap : null; },
+    verifyMap() { return state && state.dungeonMap ? verifySurvivorsMap(state.dungeonMap) : null; },
     hash() { return hashHex(this.snapshot()); },
     cam: {
       toggle() { return DBG.toggle(); },

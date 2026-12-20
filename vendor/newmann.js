@@ -1,5 +1,5 @@
 /**
- * Newmann Game Engine front door (engine-frontdoor v1.7, PROPOSED 2026-12-20; v1.6 kept unchanged).
+ * Newmann Game Engine front door (engine-frontdoor v1.8, PROPOSED 2026-12-20; v1.7 kept unchanged).
  * ONE import line for a game:  import { createEngine } from "./newmann.js" (inside vendor/);
  * Re-exports the 12 core modules (splazeloop, math-library, input-system v1.1, event-system, hit-check, weight-impact,
  * effects-system, lighting-system, sprite-system v2.7, sidescroll-camera, audio-system, ui-system v3.1) plus
@@ -30,8 +30,9 @@ import * as enemyRoles from "./enemy-roles.js";
 import * as swarmDensity from "./swarm-density.js";
 import * as waveChoreography from "./wave-choreography.js";
 import * as weaponProgression from "./weapon-progression.js";
+import * as survivorsMap from "./survivors-map.js";
 
-export const FRONTDOOR_VERSION = "1.7.0-proposed";
+export const FRONTDOOR_VERSION = "1.8.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -128,6 +129,14 @@ export {
   resolveWeaponStats, resolveVisualProfile, toEffectsConfig, estimateWeaponDps,
   createWeaponProgression, simulateWeaponProgression, verifyWeaponProgression,
 } from "./weapon-progression.js";
+
+// ---- v1.8: Survivors Dungeon & Cavern Map System (survivors-map v1) ----
+export { survivorsMap };
+export {
+  SurvivorsMap, SURVIVORS_MAP_PRESETS,
+  CELL_WALL, CELL_FLOOR_CAVERN, CELL_FLOOR_STONE, CELL_BARRICADE, CELL_PILLAR,
+  createSurvivorsMap, verifySurvivorsMap,
+} from "./survivors-map.js";
 
 // ---- ergonomic scalar helpers ----
 export function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
