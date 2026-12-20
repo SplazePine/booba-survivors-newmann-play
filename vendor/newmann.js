@@ -1,5 +1,5 @@
 /**
- * Newmann Game Engine front door (engine-frontdoor v1.6, PROPOSED 2026-12-19; v1.5 kept unchanged).
+ * Newmann Game Engine front door (engine-frontdoor v1.7, PROPOSED 2026-12-20; v1.6 kept unchanged).
  * ONE import line for a game:  import { createEngine } from "./newmann.js" (inside vendor/);
  * Re-exports the 12 core modules (splazeloop, math-library, input-system v1.1, event-system, hit-check, weight-impact,
  * effects-system, lighting-system, sprite-system v2.7, sidescroll-camera, audio-system, ui-system v3.1) plus
@@ -29,8 +29,9 @@ import * as progressionSystem from "./progression-system.js";
 import * as enemyRoles from "./enemy-roles.js";
 import * as swarmDensity from "./swarm-density.js";
 import * as waveChoreography from "./wave-choreography.js";
+import * as weaponProgression from "./weapon-progression.js";
 
-export const FRONTDOOR_VERSION = "1.6.0-proposed";
+export const FRONTDOOR_VERSION = "1.7.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -119,6 +120,14 @@ export {
   HARD_MAX_CONCURRENT_PATTERNS, DEFAULT_VIEWPORT as CHOREOGRAPHY_DEFAULT_VIEWPORT, weakSectorOf, DEFAULT_PATTERN_CONFIG,
   DEFAULT_BEAT_SCHEDULE, ELITE_BEAT_PATTERNS, createChoreographyDirector,
 } from "./wave-choreography.js";
+
+// ---- v1.7: Weapon, Ability & Evolution Progression (weapon-progression v1) ----
+export { weaponProgression };
+export {
+  WEAPON_DRAFT_KINDS, DEFAULT_VISUAL_TIERS, DEFAULT_READABILITY_BUDGET,
+  resolveWeaponStats, resolveVisualProfile, toEffectsConfig, estimateWeaponDps,
+  createWeaponProgression, simulateWeaponProgression, verifyWeaponProgression,
+} from "./weapon-progression.js";
 
 // ---- ergonomic scalar helpers ----
 export function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }

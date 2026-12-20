@@ -9,6 +9,7 @@ import {
   createSceneManager, createScene, createSave, createUI3,
   modules,
   createProgression,
+  createWeaponProgression,
   createRoleController, scaleRoleForPacing, createSpatialGrid, drawTelegraphs,
   createSwarmDirector,
   createChoreographyDirector, DEFAULT_BEAT_SCHEDULE, waveChoreography,
@@ -132,6 +133,9 @@ const ART = {
   cardHeart: "./assets/card-heart-strip.png",
   cardMagnet: "./assets/card-magnet-strip.png",
   cardElixir: "./assets/card-elixir-strip.png",
+  cardEvoNova: "./assets/card-evo-nova-strip.png",
+  cardEvoHalo: "./assets/card-evo-halo-strip.png",
+  cardEvoBarrage: "./assets/card-evo-barrage-strip.png",
   waifuCrimson: "./assets/waifu-crimson-select.png",
 };
 let IMG = {};
@@ -255,8 +259,94 @@ const PROG_CONFIG = {
     fallbackCard: { id: "elixir", label: "BLOOD ELIXIR", stat: "heal", amount: 5, meta: { kind: "heal", artKey: "cardElixir" } },
   },
 };
+const WP_CONFIG = {
+  weapons: [
+    {
+      id: "cleave", name: "CRIMSON CLEAVE", kind: "melee", tags: ["blade", "crimson"],
+      levels: [
+        { damage: 3, cooldown: 0.75, reach: 150, area: 1.00, count: 1, pierce: 99, knockback: 260, halfArc: 1.2 },
+        { damage: 4, cooldown: 0.67, reach: 166, area: 1.12, count: 1, pierce: 99, knockback: 270, halfArc: 1.3 },
+        { damage: 5, cooldown: 0.59, reach: 182, area: 1.24, count: 1, pierce: 99, knockback: 280, halfArc: 1.4 },
+        { damage: 6, cooldown: 0.51, reach: 198, area: 1.36, count: 1, pierce: 99, knockback: 290, halfArc: 1.5 },
+        { damage: 7, cooldown: 0.43, reach: 214, area: 1.48, count: 1, pierce: 99, knockback: 300, halfArc: 1.6 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.30, palette: ["#fff1c8", "#ff3a5a", "#a00820"], ribbonWidth: 4,  trailLength: 6,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.22, intensity: 0.58, palette: ["#ffe39c", "#ff4d6d", "#b80c2e"], ribbonWidth: 6,  trailLength: 10, vfxFlags: ["glowLight", "doubleArc"], particleBudget: 28, additiveBudget: 14 },
+        5: { scale: 1.44, intensity: 0.80, palette: ["#fff4d6", "#ff6b3d", "#c8102e"], ribbonWidth: 8,  trailLength: 14, vfxFlags: ["shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
+        evolved: { scale: 1.78, intensity: 0.96, palette: ["#ffffff", "#ffd166", "#ff2a6d", "#6e0b3a"], ribbonWidth: 11, trailLength: 18, vfxFlags: ["evolvedNova"], particleBudget: 56, additiveBudget: 30 },
+      },
+    },
+    {
+      id: "sigil", name: "BLOOD SIGILS", kind: "orbital", tags: ["arcane", "crimson"],
+      levels: [
+        { damage: 2, cooldown: 0.45, reach: 74, area: 1.00, count: 2, speed: 2.70, knockback: 150 },
+        { damage: 3, cooldown: 0.42, reach: 80, area: 1.12, count: 3, speed: 3.05, knockback: 160 },
+        { damage: 4, cooldown: 0.39, reach: 86, area: 1.24, count: 4, speed: 3.40, knockback: 170 },
+        { damage: 5, cooldown: 0.36, reach: 92, area: 1.36, count: 5, speed: 3.75, knockback: 180 },
+        { damage: 6, cooldown: 0.33, reach: 98, area: 1.48, count: 6, speed: 4.10, knockback: 190 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.30, palette: ["#ffd0e4", "#ff2a55", "#7a0820"], ribbonWidth: 6,  trailLength: 8,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.20, intensity: 0.58, palette: ["#ffe3f0", "#ff4d88", "#9e0b36"], ribbonWidth: 8,  trailLength: 12, vfxFlags: ["glowLight"], particleBudget: 26, additiveBudget: 14 },
+        5: { scale: 1.40, intensity: 0.80, palette: ["#ffffff", "#ff66aa", "#c81048"], ribbonWidth: 10, trailLength: 15, vfxFlags: ["hitSparks"], particleBudget: 38, additiveBudget: 20 },
+        evolved: { scale: 1.72, intensity: 0.96, palette: ["#ffffff", "#ffe8f5", "#ff2a7a", "#780b48"], ribbonWidth: 13, trailLength: 20, vfxFlags: ["evolvedHalo"], particleBudget: 54, additiveBudget: 28 },
+      },
+    },
+    {
+      id: "bolt", name: "SCARLET BOLTS", kind: "projectile", tags: ["lance", "crimson"],
+      levels: [
+        { damage: 4, cooldown: 1.05, speed: 460, count: 1, pierce: 1, knockback: 180 },
+        { damage: 5, cooldown: 0.94, speed: 485, count: 2, pierce: 1, knockback: 190 },
+        { damage: 6, cooldown: 0.83, speed: 510, count: 2, pierce: 2, knockback: 200 },
+        { damage: 7, cooldown: 0.72, speed: 535, count: 3, pierce: 2, knockback: 210 },
+        { damage: 8, cooldown: 0.61, speed: 560, count: 4, pierce: 3, knockback: 225 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.32, palette: ["#ffffff", "#ff5a8a", "#c8102e"], ribbonWidth: 5,  trailLength: 8,  vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.22, intensity: 0.58, palette: ["#fff0c8", "#ff4d7a", "#a80c2c"], ribbonWidth: 7,  trailLength: 12, vfxFlags: ["glowLight"], particleBudget: 28, additiveBudget: 14 },
+        5: { scale: 1.44, intensity: 0.80, palette: ["#ffffff", "#ffd27a", "#ff2a55"], ribbonWidth: 9,  trailLength: 15, vfxFlags: ["shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
+        evolved: { scale: 1.76, intensity: 0.96, palette: ["#ffffff", "#ffe08a", "#ff2a6d", "#800828"], ribbonWidth: 12, trailLength: 20, vfxFlags: ["evolvedBarrage"], particleBudget: 56, additiveBudget: 30 },
+      },
+    },
+  ],
+  passives: [
+    { id: "heart",  name: "CRIMSON VITALITY", maxLevel: 4, modifiers: { might: 0.08, maxHp: 2 } },
+    { id: "haste",  name: "FLEET HEELS",      maxLevel: 4, modifiers: { haste: 0.07, moveSpeed: 0.08 } },
+    { id: "magnet", name: "SOUL MAGNET",      maxLevel: 3, modifiers: { area: 0.08, pickupRange: 0.15 } },
+  ],
+  recipes: [
+    { id: "sanguine_nova",   name: "SANGUINE NOVA",   baseWeapon: "cleave", requiresWeaponLevel: 5, catalystPassive: "heart",  requiresPassiveLevel: 1, evolvedStats: { damage: 13, cooldown: 0.36, reach: 248, area: 1.85, count: 2, pierce: 99, knockback: 350, halfArc: 1.85 } },
+    { id: "covenant_halo",   name: "COVENANT HALO",   baseWeapon: "sigil",  requiresWeaponLevel: 5, catalystPassive: "haste",  requiresPassiveLevel: 1, evolvedStats: { damage: 11, cooldown: 0.25, reach: 114, area: 1.80, count: 7, speed: 5.00, knockback: 230 } },
+    { id: "crimson_barrage", name: "CRIMSON BARRAGE", baseWeapon: "bolt",   requiresWeaponLevel: 5, catalystPassive: "magnet", requiresPassiveLevel: 1, evolvedStats: { damage: 14, cooldown: 0.44, speed: 640, count: 5, pierce: 5, knockback: 260 } },
+  ],
+  startingWeapons: ["cleave", "sigil"],
+  startingPassives: [],
+  maxWeapons: 4,
+  maxPassives: 4,
+  guaranteedEvolution: true,
+  fallbackCard: { id: "elixir", name: "BLOOD ELIXIR", description: "INSTANT HEAL +5 HP" },
+};
 let prog = null;
-function makeProgression() { prog = createProgression({ ...PROG_CONFIG, pacing: { timeScale: progTimeScale() } }); }
+let wp = null;
+function onWeaponEvolved(info) {
+  const h = state && state.hero;
+  if (info && info.baseWeapon === "sigil") rebuildSigils();
+  if (h) {
+    fx.burst("goldburst", h.x, h.y - 40, { blend: "lighter" });
+    fx.shockwave(h.x, h.y - 40, { startRadius: 16, endRadius: 240, lifeSec: 0.65, lineWidth: 6, colorOverLife: ["#ffffff", "#ffd166", "#ff2a6d"], blend: "lighter" });
+    juiceLight(h.x, h.y - 40, { color: "#ffd166", radius: 340, intensity: 2.0, bloom: 0.45, life: 0.85 });
+    fx.shake(0.45, 0.35);
+    state.popups.push({ x: h.x, y: h.y - HERO_H - 12, text: "EVOLVED: " + (info.evolvedName || (info.recipe && info.recipe.name) || info.recipeName || info.name || "WEAPON") + "!", t: 0, color: "#ffe28a" });
+  }
+  toasts.push("EVOLVED · " + (info.evolvedName || (info.recipe && info.recipe.name) || info.recipeName || info.name || "WEAPON") + "!");
+  ev("evolve", { recipe: info.recipeId || info.id, weapon: info.baseWeapon });
+}
+function makeProgression() {
+  prog = createProgression({ ...PROG_CONFIG, pacing: { timeScale: progTimeScale() } });
+  wp = createWeaponProgression({ ...WP_CONFIG, rng: E.rng, onEvolve: onWeaponEvolved });
+  prog.use(wp.progressionPlugin());
+}
 function progStats() { return prog ? prog.stats() : {}; }
 function syncHeroFromProg() {
   const h = state.hero;
@@ -264,9 +354,19 @@ function syncHeroFromProg() {
   state.level = prog.xp.level;
   const xs = prog.xp.snapshot();
   state.xp = xs.xp; state.xpNext = Math.max(1, xs.xpToNext);
-  state.pendingLevels = prog.pendingLevels;
-  const st = prog.upgrades.stacks();
-  state.upgrades = { cleave: 1 + (st.cleave || 0), sigil: 1 + (st.sigil || 0), bolt: st.bolt || 0, haste: st.haste || 0, heart: st.heart || 0, magnet: st.magnet || 0, elixir: prog.upgrades.fallbackPicks || 0 };
+  state.pendingLevels = Math.max(0, (prog.xp.level - 1) - (wp ? wp.getStats().totalPicks : 0));
+  const wb = wp ? wp.getBuildSummary() : { weapons: [], passives: [] };
+  const wlv = (id) => { const w = wb.weapons.find((x) => x.id === id); return w ? w.level : 0; };
+  const plv = (id) => { const p = wb.passives.find((x) => x.id === id); return p ? p.level : 0; };
+  state.upgrades = {
+    cleave: wlv("cleave") || 1,
+    sigil: wlv("sigil") || 1,
+    bolt: wlv("bolt"),
+    haste: plv("haste"),
+    heart: plv("heart"),
+    magnet: plv("magnet"),
+    elixir: wp ? (wp.getStats().fallbackPicks || 0) : 0,
+  };
 }
 
 // Front Door v1.5 Survivors companions: Enemy Roles v1, Swarm Density v1, Wave Choreography v1 (all on E.rng).
@@ -318,7 +418,7 @@ const UPGRADES = [
 const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 
 const CARD_W = 248, CARD_H = 318, CARD_GAP = 26, CARD_Y = 118;
-const CARD_ART = { cleave: "cardCleave", sigil: "cardSigil", bolt: "cardBolt", haste: "cardHaste", heart: "cardHeart", magnet: "cardMagnet", elixir: "cardElixir" };
+const CARD_ART = { cleave: "cardCleave", sigil: "cardSigil", bolt: "cardBolt", haste: "cardHaste", heart: "cardHeart", magnet: "cardMagnet", elixir: "cardElixir", sanguine_nova: "cardEvoNova", covenant_halo: "cardEvoHalo", crimson_barrage: "cardEvoBarrage" };
 const CARD_ART_W = 232, CARD_ART_H = 174;
 // Animated card strips: 12 unique frames of 288x216. Ping-pong 0..11,10..1 (22 steps) at 12 FPS.
 // Visual only: a render-only counter advanced once per drawn frame (never read by the simulation), so determinism is unchanged.
@@ -356,40 +456,64 @@ function makeWaves() {
 }
 
 function cleaveStats() {
-  const lv = state.upgrades.cleave;
+  const st = wp.getWeaponStats("cleave");
+  const fxCfg = wp.toEffectsConfig("cleave");
   return {
-    every: Math.max(0.38, 0.75 - (lv - 1) * 0.08),
-    dmg: 3 + (lv - 1) * 1,
-    reach: 150 + (lv - 1) * 16,
-    half: 1.2 + (lv - 1) * 0.1,
+    every: st.cooldown,
+    dmg: Math.max(1, Math.round(st.damage)),
+    reach: st.reach,
+    half: st.halfArc || 1.2,
     life: 0.2,
-    knock: 260,
+    knock: st.knockback || 260,
+    count: st.count || 1,
+    fx: fxCfg,
   };
 }
 function sigilStats() {
-  const lv = state.upgrades.sigil;
-  return { count: Math.min(5, 1 + lv), radius: 74 + (lv - 1) * 6, spin: 2.7 + (lv - 1) * 0.35, dmg: 2 + (lv - 1) * 1, r: 17, cooldown: 0.45, knock: 150 };
+  const st = wp.getWeaponStats("sigil");
+  const fxCfg = wp.toEffectsConfig("sigil");
+  return {
+    count: Math.max(1, Math.round(st.count)),
+    radius: st.reach || 74,
+    spin: st.speed || 2.7,
+    dmg: Math.max(1, Math.round(st.damage)),
+    r: Math.round(17 * Math.min(1.38, fxCfg.sizeScale)),
+    cooldown: st.cooldown,
+    knock: st.knockback || 150,
+    fx: fxCfg,
+  };
 }
 function boltStats() {
-  const lv = state.upgrades.bolt;
-  if (lv <= 0) return null;
-  return { every: Math.max(0.55, 1.05 - (lv - 1) * 0.11), count: lv >= 4 ? 3 : lv >= 2 ? 2 : 1, dmg: 4 + (lv - 1) * 1, speed: 460, life: 1.5, knock: 180 };
+  if (!wp || !wp.hasWeapon("bolt")) return null;
+  const st = wp.getWeaponStats("bolt");
+  const fxCfg = wp.toEffectsConfig("bolt");
+  return {
+    every: st.cooldown,
+    count: Math.max(1, Math.round(st.count)),
+    dmg: Math.max(1, Math.round(st.damage)),
+    speed: st.speed || 460,
+    pierce: Math.max(1, Math.round(st.pierce || 1)),
+    life: 1.5,
+    knock: st.knockback || 180,
+    fx: fxCfg,
+  };
 }
-function heroSpeed() { return HERO_SPEED_BASE * (1 + (progStats().moveSpeed || 0)); }
-function magnetRadius() { return 110 * (1 + (progStats().pickupRange || 0)); }
+function heroSpeed() { return HERO_SPEED_BASE * (1 + (state.upgrades.haste || 0) * 0.08); }
+function magnetRadius() { return 110 * (1 + (state.upgrades.magnet || 0) * 0.15); }
 
 function rebuildSigils() {
   for (const sg of state.sigils) { E.hits.remove(sg); lighting.remove(sg); if (sg._tid) fx.clearTrail(sg._tid); }
   state.sigils = [];
   const S = sigilStats();
   const h = state.hero;
+  const lightCol = S.fx.colorOverLife[1] || S.fx.color || "#ff3a5a";
   for (let i = 0; i < S.count; i++) {
     const a = (i / S.count) * Math.PI * 2;
     const sg = { kind: "sigil", _tid: "sigil-" + i, x: h.x + Math.cos(a) * S.radius, y: h.y - 34 + Math.sin(a) * S.radius * 0.8, spin: 0,
       behaviors: [orbit({ radius: S.radius, angularSpeed: S.spin, angle: a })] };
     boxSprite(sg, S.r * 2, S.r * 2, false);
     E.hits.add(sg, { group: "sigil" });
-    lighting.add(sg, { color: "#ff3a5a", radius: 95, intensity: 0.7, bloom: 0.3 });
+    lighting.add(sg, { color: lightCol, radius: Math.round(90 + S.fx.intensity * 45), intensity: 0.65 + S.fx.intensity * 0.35, bloom: 0.3 });
     state.sigils.push(sg);
   }
 }
@@ -653,15 +777,14 @@ function setupCombat() {
 }
 
 function rollCards() {
-  // Progression ledger draft on the engine's single seeded RNG (E.rng)
-  return prog.draftUpgrades(3, E.rng).map((c) => UPGRADE_BY_ID[c.id]).filter(Boolean);
+  return wp.draftChoices({ count: 3, rng: E.rng });
 }
 
 function openLevelUp() {
   setMode("levelup");
   state.uiGuard = 0.35;
   state.cards = rollCards();
-  ev("levelup", { level: state.level, cards: state.cards.map((c) => c.id).join("/") });
+  ev("levelup", { level: state.level, cards: state.cards.map((c) => c.targetId || c.id).join("/") });
   clearPointer();
   pointer.clicked = null;
   if (E.audio) E.audio.play("levelup", { vol: 0.75 });
@@ -671,15 +794,26 @@ function applyUpgrade(u) {
   if (!u) return;
   const h = state.hero;
   const beforeMax = prog.health.maxHp;
-  const res = prog.applyUpgrade(u.id);
+  wp.applyPick(u);
+  if (u.kind === "passive" && u.targetId === "heart") {
+    prog.health.addMaxHp(2);
+    prog.heal(2);
+    state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+2 MAX HP", t: 0, color: "#7dff8b" });
+  }
+  if (u.kind === "fallback" || u.targetId === "elixir") {
+    const healed = prog.heal(5);
+    const amt = healed ? healed.healed : 0;
+    state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+" + amt + " HP", t: 0, color: "#7dff8b" });
+    if (E.audio) E.audio.play("heal", { vol: 0.8 });
+  }
   syncHeroFromProg();
-  if (u.id === "sigil") rebuildSigils();
-  if (u.id === "heart") state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+" + (prog.health.maxHp - beforeMax) + " MAX HP", t: 0, color: "#7dff8b" });
-  if (u.id === "elixir") { const amt = res.healed ? res.healed.healed : 0; state.popups.push({ x: h.x, y: h.y - HERO_H, text: "+" + amt + " HP", t: 0, color: "#7dff8b" }); if (E.audio) E.audio.play("heal", { vol: 0.8 }); }
-  toasts.push(u.name + (u.id === "elixir" ? " USED" : " LV " + state.upgrades[u.id]));
-  ev("upgrade", { id: u.id, lv: state.upgrades[u.id] });
+  if (u.targetId === "sigil" || u.targetId === "covenant_halo") rebuildSigils();
+  if (!u.isEvolution) {
+    toasts.push(u.name + (u.kind === "fallback" ? " USED" : " LV " + u.nextLevel));
+  }
+  ev("upgrade", { id: u.targetId || u.id, kind: u.kind, lv: u.nextLevel || 0, evolved: !!u.isEvolution });
   state.cards = [];
-  if (prog.pendingLevels > 0) openLevelUp();
+  if (state.pendingLevels > 0) openLevelUp();
   else setMode("play");
 }
 
@@ -1127,9 +1261,10 @@ function stepCombat(dt) {
     sg.spin += dt * 3;
   }
   stepBehaviors(state.sigils, dt, null);
+  const SGF = sigilStats().fx;
   for (const sg of state.sigils) {
     sg.y = h.y - 34 + (sg.y - (h.y - 34)) * 0.8;
-    if (sg._tid) fx.trailPoint(sg._tid, sg.x, sg.y, { width: 8, endWidth: 1, lifeSec: 0.2, colorOverLife: ["#ffd0e4", "#ff2a55", "#7a0820"], blend: "lighter", maxPoints: 12 });
+    if (sg._tid) fx.trailPoint(sg._tid, sg.x, sg.y, { width: SGF.ribbonWidth, endWidth: 1, lifeSec: 0.22, colorOverLife: SGF.colorOverLife, blend: SGF.blend, maxPoints: SGF.trailLength });
   }
 
   // Weapon 1: Crimson Cleave
@@ -1143,14 +1278,23 @@ function stepCombat(dt) {
     if (tgt) { aim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x); h.facing = tgt.x < h.x ? -1 : 1; }
     else aim = h.facing < 0 ? Math.PI : 0;
     state.cleaveAim = aim;
-    const hx = h.x + Math.cos(aim) * 50, hy = h.y - 40 + Math.sin(aim) * 50;
-    const slash = { kind: "slash", x: hx, y: hy, aim, t: 0, life: CL.life, reach: CL.reach, half: CL.half, dmg: CL.dmg, knock: CL.knock, hit: new Set(), flip: Math.cos(aim) < 0, behaviors: [despawnAfter({ ttl: CL.life })] };
-    boxSprite(slash, CL.reach * 1.6, CL.reach * 1.6, false);
-    state.slashes.push(slash);
-    E.hits.add(slash, { group: "slash" });
-    fx.slash(h.x, h.y - 40, { angle: aim, sweep: CL.half * 2, radius: CL.reach * 0.96, thickness: 16, lifeSec: CL.life, colorOverLife: ["#fff4d6", "#ff3a5a", "#a00820"], blend: "lighter" });
-    fx.burst("slashspark", hx, hy, { count: 7, angle: aim, spread: CL.half * 1.2, blend: "lighter" });
-    juiceLight(hx, hy, { color: "#ffb347", radius: CL.reach * 1.7, intensity: 1.15, bloom: 0.35, life: 0.26 });
+    const cf = CL.fx;
+    const swingCount = cf.vfxFlags.includes("doubleArc") || cf.vfxFlags.includes("evolvedNova") ? 2 : 1;
+    for (let si = 0; si < swingCount; si++) {
+      const sAim = si === 0 ? aim : aim + Math.PI;
+      const hx = h.x + Math.cos(sAim) * 50, hy = h.y - 40 + Math.sin(sAim) * 50;
+      const slash = { kind: "slash", x: hx, y: hy, aim: sAim, t: 0, life: CL.life, reach: CL.reach, half: CL.half, dmg: CL.dmg, knock: CL.knock, fx: cf, hit: new Set(), flip: Math.cos(sAim) < 0, behaviors: [despawnAfter({ ttl: CL.life })] };
+      boxSprite(slash, CL.reach * 1.6, CL.reach * 1.6, false);
+      state.slashes.push(slash);
+      E.hits.add(slash, { group: "slash" });
+      fx.slash(h.x, h.y - 40, { angle: sAim, sweep: CL.half * 2, radius: CL.reach * 0.96, thickness: Math.round(12 + cf.ribbonWidth * 1.2), lifeSec: CL.life, colorOverLife: cf.colorOverLife, blend: cf.blend });
+      fx.burst("slashspark", hx, hy, { count: Math.min(18, Math.round(6 + cf.intensity * 10)), angle: sAim, spread: CL.half * 1.2, colorOverLife: cf.colorOverLife, blend: cf.blend });
+    }
+    if (cf.vfxFlags.includes("evolvedNova")) {
+      fx.shockwave(h.x, h.y - 40, { startRadius: CL.reach * 0.32, endRadius: CL.reach * 1.15, lifeSec: 0.32, lineWidth: 5, colorOverLife: cf.colorOverLife, blend: "lighter" });
+    }
+    const hx0 = h.x + Math.cos(aim) * 50, hy0 = h.y - 40 + Math.sin(aim) * 50;
+    juiceLight(hx0, hy0, { color: cf.colorOverLife[1] || "#ffb347", radius: CL.reach * (1.55 + cf.intensity * 0.35), intensity: 0.95 + cf.intensity * 0.55, bloom: 0.35, life: 0.26 });
     if (E.audio) E.audio.play("slash", { vol: 0.7 });
   }
   stepBehaviors(state.slashes, dt, null);
@@ -1173,10 +1317,10 @@ function stepCombat(dt) {
           const baseAim = Math.atan2((tgt.y - tgt.h * 0.45) - (h.y - 40), tgt.x - h.x);
           const spread = BS.count > 1 ? (i - (BS.count - 1) / 2) * 0.14 : 0;
           const ang = baseAim + spread;
-          const b = { kind: "bolt", _tid: "bolt-" + (state.boltTrailSeq++), x: h.x + Math.cos(ang) * 24, y: h.y - 40 + Math.sin(ang) * 24, vx: Math.cos(ang) * BS.speed, vy: Math.sin(ang) * BS.speed, angle: ang, dmg: BS.dmg, knock: BS.knock, dead: false, behaviors: [despawnAfter({ ttl: BS.life })] };
-          boxSprite(b, 26, 16, false);
+          const b = { kind: "bolt", _tid: "bolt-" + (state.boltTrailSeq++), x: h.x + Math.cos(ang) * 24, y: h.y - 40 + Math.sin(ang) * 24, vx: Math.cos(ang) * BS.speed, vy: Math.sin(ang) * BS.speed, angle: ang, dmg: BS.dmg, knock: BS.knock, pierceLeft: BS.pierce, hit: new Set(), fx: BS.fx, dead: false, behaviors: [despawnAfter({ ttl: BS.life })] };
+          boxSprite(b, Math.round(24 * Math.min(1.4, BS.fx.sizeScale)), Math.round(16 * Math.min(1.4, BS.fx.sizeScale)), false);
           E.hits.add(b, { group: "bolt" });
-          lighting.add(b, { color: "#ff3a5a", radius: 70, intensity: 0.8, bloom: 0.3 });
+          lighting.add(b, { color: BS.fx.colorOverLife[1] || "#ff3a5a", radius: Math.round(65 + BS.fx.intensity * 35), intensity: 0.75 + BS.fx.intensity * 0.35, bloom: 0.3 });
           state.bolts.push(b);
         }
         if (E.audio) E.audio.play("bolt", { vol: 0.65 });
@@ -1188,7 +1332,8 @@ function stepCombat(dt) {
   stepBehaviors(state.bolts, dt, null);
   for (const b of state.bolts) {
     b.x += b.vx * dt; b.y += b.vy * dt;
-    if (!b.dead && b._tid) fx.trailPoint(b._tid, b.x, b.y, { width: 7, endWidth: 1, lifeSec: 0.18, colorOverLife: ["#ffffff", "#ff5a8a", "#c8102e"], blend: "lighter", maxPoints: 12 });
+    const bf = b.fx;
+    if (!b.dead && b._tid) fx.trailPoint(b._tid, b.x, b.y, { width: bf ? bf.ribbonWidth : 7, endWidth: 1, lifeSec: 0.2, colorOverLife: bf ? bf.colorOverLife : ["#ffffff", "#ff5a8a", "#c8102e"], blend: bf ? bf.blend : "lighter", maxPoints: bf ? bf.trailLength : 12 });
   }
 
   // hit-check overlaps
@@ -1241,14 +1386,22 @@ function stepCombat(dt) {
     juiceLight(sg.x, sg.y, { color: "#ff3a5a", radius: 120, intensity: 1.2, life: 0.22 });
   }
   for (const [b, e] of boltHits) {
-    if (b.dead || e.dead) continue;
-    b.dead = true;
-    lighting.remove(b);
-    if (b._tid) fx.clearTrail(b._tid);
+    if (b.dead || e.dead || (b.hit && b.hit.has(e))) continue;
+    if (b.hit) b.hit.add(e);
+    const bf = b.fx;
+    const pal = bf ? bf.colorOverLife : ["#ffffff", "#ff4d7a", "#c8102e"];
     damageEnemy(e, b.dmg, b.x - b.vx * 0.05, b.y - b.vy * 0.05, { knock: b.knock, particles: "slashspark", sound: "hit" });
-    fx.burst("boltimpact", b.x, b.y, { angle: b.angle + Math.PI, spread: 1.1, blend: "lighter" });
-    fx.shockwave(b.x, b.y, { startRadius: 6, endRadius: 52, lifeSec: 0.28, lineWidth: 3.5, colorOverLife: ["#ffffff", "#ff4d7a", "#c8102e"], blend: "lighter" });
-    juiceLight(b.x, b.y, { color: "#ff4d6a", radius: 150, intensity: 1.35, life: 0.26 });
+    fx.burst("boltimpact", b.x, b.y, { angle: b.angle + Math.PI, spread: 1.1, colorOverLife: pal, blend: bf ? bf.blend : "lighter" });
+    if (!bf || bf.vfxFlags.includes("shockwaveOnHit") || bf.vfxFlags.includes("evolvedBarrage") || (b.pierceLeft || 1) <= 1) {
+      fx.shockwave(b.x, b.y, { startRadius: 6, endRadius: bf && bf.evolved ? 72 : 52, lifeSec: 0.28, lineWidth: bf && bf.evolved ? 4.5 : 3.5, colorOverLife: pal, blend: "lighter" });
+    }
+    juiceLight(b.x, b.y, { color: pal[1] || "#ff4d6a", radius: bf && bf.evolved ? 185 : 150, intensity: 1.35, life: 0.26 });
+    b.pierceLeft = (b.pierceLeft || 1) - 1;
+    if (b.pierceLeft <= 0) {
+      b.dead = true;
+      lighting.remove(b);
+      if (b._tid) fx.clearTrail(b._tid);
+    }
   }
   for (const e of contactHits) hurtHero(e);
 
@@ -1266,7 +1419,7 @@ function stepCombat(dt) {
   if (state.gems.length > 0) {
     magneticPickup(pPos, state.gems, {
       pullRadius: pullR, collectRadius: 26, accel: state.vacuumT > 0 ? 2800 : 1400, maxSpeed: maxSpd, curve: "smooth", dt, removeCollected: true,
-      onCollect: (g) => { gainXp(g.xp); ev("pickup", { xp: g.xp, level: state.level }); if (E.audio) E.audio.play("gem", { vol: 0.45 }); },
+      onCollect: (g) => { const xpAmt = fastMode ? g.xp * 3 : g.xp; gainXp(xpAmt); ev("pickup", { xp: xpAmt, level: state.level }); if (E.audio) E.audio.play("gem", { vol: 0.45 }); },
     });
   }
   if (state.heals.length > 0) {
@@ -1353,11 +1506,13 @@ function drawSlashes() {
     withTransform(ctx, h.x, h.y - 40, sweep, sl.flip ? -1 : 1, 1, () => {
       drawSprite(ctx, IMG.slash, 30, 0, { w: size, h: size, alpha: alpha * 0.95 });
     });
-    // Layered Cleave arc: wide crimson trail + bright crimson body + razor white-gold inner edge
+    // Data-driven Cleave arc powered by wp.toEffectsConfig("cleave")
     const rr = sl.reach * (0.8 + 0.2 * prog);
-    drawArcStroke(ctx, h.x, h.y - 40, rr * 1.04, sweep - sl.half * 1.05, sweep + sl.half * 1.05, { color: "#c8102e", width: 11, alpha: alpha * 0.45 });
-    drawArcStroke(ctx, h.x, h.y - 40, rr, sweep - sl.half, sweep + sl.half, { color: "#ff3a5a", width: 5.5, alpha: alpha * 0.8 });
-    drawArcStroke(ctx, h.x, h.y - 40, rr * 0.95, sweep - sl.half * 0.92, sweep + sl.half * 0.98, { color: "#fff1c8", width: 2.2, alpha: alpha * 0.95 });
+    const pal = (sl.fx && sl.fx.colorOverLife) || ["#fff1c8", "#ff3a5a", "#c8102e"];
+    const rw = (sl.fx && sl.fx.ribbonWidth) || 5;
+    drawArcStroke(ctx, h.x, h.y - 40, rr * 1.04, sweep - sl.half * 1.05, sweep + sl.half * 1.05, { color: pal[2] || "#c8102e", width: rw * 1.8, alpha: alpha * 0.48 });
+    drawArcStroke(ctx, h.x, h.y - 40, rr, sweep - sl.half, sweep + sl.half, { color: pal[1] || "#ff3a5a", width: rw * 0.95, alpha: alpha * 0.84 });
+    drawArcStroke(ctx, h.x, h.y - 40, rr * 0.95, sweep - sl.half * 0.92, sweep + sl.half * 0.98, { color: pal[0] || "#fff1c8", width: Math.max(2.2, rw * 0.42), alpha: alpha * 0.96 });
   }
 }
 
@@ -1653,31 +1808,43 @@ function drawHud() {
 }
 
 function drawLevelUpOverlay() {
-  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(8,2,6,0.76)");
-  label("LEVEL " + state.level + " · CHOOSE AN UPGRADE", VIEW_W / 2, 82, 24, "#ffe39c");
-  label("PRESS 1 / 2 / 3 OR CLICK A CARD", VIEW_W / 2, 105, 13, "#d8bfa0");
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(8,2,6,0.78)");
+  label("LEVEL " + state.level + " · CHOOSE AN UPGRADE", VIEW_W / 2, 78, 24, "#ffe39c");
+  label("PRESS 1 / 2 / 3 OR CLICK A CARD", VIEW_W / 2, 101, 13, "#d8bfa0");
   for (let i = 0; i < state.cards.length; i++) {
     const u = state.cards[i], r = cardRect(i);
-    const lv = state.upgrades[u.id] || 0;
+    const isEvo = !!u.isEvolution;
     const hover = pointer.inside && pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h;
-    drawRect(ctx, r.x, r.y, r.w, r.h, hover ? "#2b0d19" : "#1a0710", 0.96);
-    drawStrokeRect(ctx, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, { color: hover ? "#fff0b8" : GOLD, width: 3 });
-    // Grok Imagine card portrait in a gold-framed art window (falls back to the old painted icon if missing)
+    drawRect(ctx, r.x, r.y, r.w, r.h, isEvo ? (hover ? "#3e1120" : "#280915") : (hover ? "#2b0d19" : "#1a0710"), 0.97);
+    drawStrokeRect(ctx, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, { color: isEvo ? "#ffe27a" : (hover ? "#fff0b8" : GOLD), width: isEvo ? 3.5 : 3 });
+    if (isEvo) drawStrokeRect(ctx, r.x + 5, r.y + 5, r.w - 10, r.h - 10, { color: "#ff3a6a", width: 1.5 });
     const ax = r.x + (r.w - CARD_ART_W) / 2, ay = r.y + 8;
-    const art = IMG[CARD_ART[u.id]];
+    const artKey = CARD_ART[u.targetId] || CARD_ART[u.id];
+    const art = IMG[artKey];
     drawRect(ctx, ax, ay, CARD_ART_W, CARD_ART_H, "#0c0307");
     if (art) drawSpriteFrame(ctx, art, cardAnimFrame(), CARD_STRIP_FW, CARD_STRIP_FH, ax + CARD_ART_W / 2, ay + CARD_ART_H / 2, { w: CARD_ART_W, h: CARD_ART_H });
-    else { const icon = IMG[u.icon]; if (icon) { const iw = icon.naturalWidth || icon.width || 1, ih = icon.naturalHeight || icon.height || 1; const sc = Math.min(82 / iw, 64 / ih); drawSprite(ctx, icon, r.x + r.w / 2, ay + CARD_ART_H / 2, { w: iw * sc, h: ih * sc }); } }
-    drawStrokeRect(ctx, ax - 1, ay - 1, CARD_ART_W + 2, CARD_ART_H + 2, { color: hover ? "#fff0b8" : GOLD, width: 2 });
-    // key badge (drawn over the art window corner)
-    drawRect(ctx, r.x + 11, r.y + 11, 28, 24, "#360d1c");
-    drawStrokeRect(ctx, r.x + 11, r.y + 11, 28, 24, { color: GOLD, width: 1.5 });
+    drawStrokeRect(ctx, ax - 1, ay - 1, CARD_ART_W + 2, CARD_ART_H + 2, { color: isEvo ? "#ffe27a" : (hover ? "#fff0b8" : GOLD), width: 2 });
+    // key badge
+    drawRect(ctx, r.x + 11, r.y + 11, 28, 24, isEvo ? "#6e1026" : "#360d1c");
+    drawStrokeRect(ctx, r.x + 11, r.y + 11, 28, 24, { color: isEvo ? "#ffe27a" : GOLD, width: 1.5 });
     label(String(i + 1), r.x + 25, r.y + 28, 14, "#ffe8b0");
-    label(u.name, r.x + r.w / 2, r.y + 212, 16, "#ffe6a8");
-    const badge = u.id === "elixir" ? "INSTANT" : (lv === 0 ? (u.kind === "weapon" ? "NEW WEAPON" : "NEW PASSIVE") : "LV " + lv + " -> " + (lv + 1));
-    label(badge, r.x + r.w / 2, r.y + 240, 12, "#ff7d8d");
-    drawRect(ctx, r.x + 14, r.y + 256, r.w - 28, 1, "rgba(201,162,74,0.45)");
-    label(u.desc(lv), r.x + r.w / 2, r.y + 282, 11, "#f0dfc8");
+    // Golden EVOLUTION READY! ribbon on evolution cards
+    if (isEvo) {
+      drawRect(ctx, r.x + r.w - 146, r.y + 11, 134, 22, "#7a1228", 0.96);
+      drawStrokeRect(ctx, r.x + r.w - 146, r.y + 11, 134, 22, { color: "#ffe27a", width: 1.5 });
+      label("EVOLUTION READY!", r.x + r.w - 79, r.y + 26, 10, "#fff2b0");
+    }
+    label(u.name, r.x + r.w / 2, r.y + 206, 15, isEvo ? "#fff0a8" : "#ffe6a8");
+    const badge = isEvo ? "EVOLVED WEAPON" : (u.kind === "fallback" ? "INSTANT HEAL" : (u.isNew ? (u.kind === "weapon" ? "NEW WEAPON" : "NEW PASSIVE") : "LV " + u.currentLevel + " -> " + u.nextLevel));
+    label(badge, r.x + r.w / 2, r.y + 228, 11, isEvo ? "#ffd166" : "#ff7d8d");
+    drawRect(ctx, r.x + 14, r.y + 240, r.w - 28, 1, isEvo ? "rgba(255,220,110,0.65)" : "rgba(201,162,74,0.45)");
+    const delta = u.deltaSummary || u.description || "";
+    label(delta.length > 34 ? delta.slice(0, 33) + "…" : delta, r.x + r.w / 2, r.y + 264, 10.5, "#f0dfc8");
+    const syn = u.synergyHint && u.synergyHint.badge ? u.synergyHint.badge : "";
+    if (syn) {
+      const ready = !!u.synergyHint.evolutionReady || isEvo;
+      label(syn, r.x + r.w / 2, r.y + 288, 10, ready ? "#ffe27a" : "#ff9fb2");
+    }
   }
 }
 
@@ -1932,6 +2099,11 @@ function updateBotSight() {
   DBG.metric("hp", Math.ceil(state.hero.hp) + "/" + state.hero.maxHp);
   DBG.metric("hitsToDie", prog.hitsToDie());
   DBG.metric("xp", state.xp + "/" + state.xpNext);
+  if (wp) {
+    const bs = wp.getBuildSummary();
+    DBG.metric("weapons", bs.weapons.map((w) => (w.evolved ? "*" : "") + w.id + ":" + w.level).join(" "));
+    DBG.metric("evolutions", bs.evolutionCount || 0);
+  }
   DBG.metric("pendingLevels", prog.pendingLevels);
   DBG.metric("level", state.level);
   DBG.metric("kills", state.kills);
@@ -2020,8 +2192,11 @@ if (typeof window !== "undefined") {
         enemyProjectiles: (state.enemyProjectiles || []).length,
         vfxStats: fx.getStats(),
         progression: prog ? prog.serialize() : null,
-        cards: state.cards.map((c) => c.id),
+        cards: state.cards.map((c) => c.targetId || c.id),
+        cardDetails: state.cards.map((c) => ({ id: c.targetId || c.id, kind: c.kind, isEvolution: !!c.isEvolution, badge: c.synergyHint && c.synergyHint.badge || null })),
         upgrades: { ...state.upgrades },
+        weaponBuild: wp ? wp.getBuildSummary() : null,
+        weaponStats: wp ? wp.getStats() : null,
       };
     },
     hash() { return hashHex(this.snapshot()); },
