@@ -1,0 +1,120 @@
+{
+  "schema": "newmann.smart-tile-biome.v1.2",
+  "biome": "glacial_cloister",
+  "tile_px": 128,
+  "gutter_px": 4,
+  "atlas_layout": "2x2",
+  "readability_budget": {
+    "floor_L_min": 18,
+    "floor_L_max": 32,
+    "floor_chroma_max": 20
+  },
+  "tiles": [
+    {
+      "id": "glacial_slate",
+      "source": "sources/glacial_slate.png",
+      "role": "floor",
+      "material": "stone",
+      "roughness": 0.84,
+      "emissive": 0,
+      "relief_strength": 4,
+      "sockets": {
+        "n": "stone",
+        "e": "stone",
+        "s": "stone",
+        "w": "stone"
+      },
+      "sim": {
+        "flammable": 0,
+        "conductivity": 0.05,
+        "friction": 0.9,
+        "footstep": "stone"
+      },
+      "target_mean_L": 22,
+      "mortar_height_floor": 0.15
+    },
+    {
+      "id": "glacial_runner",
+      "source": "sources/glacial_runner.png",
+      "role": "floor",
+      "material": "carpet",
+      "roughness": 0.85,
+      "emissive": 0,
+      "relief_strength": 2.6,
+      "sockets": {
+        "n": "carpet",
+        "e": "carpet",
+        "s": "carpet",
+        "w": "carpet"
+      },
+      "sim": {
+        "flammable": 0.4,
+        "conductivity": 0,
+        "friction": 0.95,
+        "footstep": "carpet"
+      },
+      "target_mean_L": 26,
+      "target_mean_chroma": 16.5,
+      "runner_trim": {
+        "width_texels": 2,
+        "target_L": 30.5,
+        "roughness": 0.45,
+        "sides": "outer runner edges (left edge of tile; right edge mirrored at runtime)"
+      }
+    },
+    {
+      "id": "glacial_basin",
+      "source": "sources/glacial_basin.png",
+      "role": "floor",
+      "material": "ice",
+      "roughness": 0.15,
+      "emissive": 0,
+      "relief_strength": 3.6,
+      "sockets": {
+        "n": "ice",
+        "e": "ice",
+        "s": "ice",
+        "w": "ice"
+      },
+      "sim": {
+        "flammable": 0,
+        "conductivity": 0.25,
+        "friction": 0.35,
+        "footstep": "ice",
+        "states": [
+          "ice",
+          "water",
+          "electrified_water"
+        ]
+      },
+      "target_mean_L": 28,
+      "target_mean_chroma": 10.5,
+      "anisotropic_scratches": true
+    },
+    {
+      "id": "glacial_pillar",
+      "source": "sources/glacial_pillar_base.png",
+      "role": "occluder",
+      "material": "stone",
+      "destructible": true,
+      "base_floor_id": "glacial_slate",
+      "roughness": 0.68,
+      "emissive": 0,
+      "relief_strength": 4.4,
+      "sockets": {
+        "n": "occluder",
+        "e": "occluder",
+        "s": "occluder",
+        "w": "occluder"
+      },
+      "sim": {
+        "flammable": 0,
+        "conductivity": 0.08,
+        "friction": 1,
+        "footstep": "stone",
+        "blocks_light": true
+      }
+    }
+  ],
+  "tuning": "v1.2.1"
+}

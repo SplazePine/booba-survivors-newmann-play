@@ -1,0 +1,125 @@
+{
+  "name": "enemy-imp",
+  "image": "enemy-imp.png",
+  "frameSize": 280,
+  "width": 280,
+  "height": 280,
+  "columns": 1,
+  "rows": 1,
+  "count": 1,
+  "scale": 1,
+  "assets": "sheet enemy-imp enemy-imp.png 280 280",
+  "clip": "clip idle sheet enemy-imp fps 10 loop\nframes 0",
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 10,
+      "mode": "loop"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "idle-1",
+      "source": 0,
+      "cell": null,
+      "x": 0,
+      "y": 0,
+      "w": 280,
+      "h": 280,
+      "sx": 0,
+      "sy": 0,
+      "sw": 280,
+      "sh": 280,
+      "trim": {
+        "x": 50,
+        "y": 75,
+        "w": 179,
+        "h": 204
+      },
+      "anchor": {
+        "x": 140,
+        "y": 279
+      },
+      "scale": 1,
+      "sourceSize": {
+        "w": 187,
+        "h": 210
+      },
+      "sourceBox": {
+        "x": 4,
+        "y": 3,
+        "w": 179,
+        "h": 204
+      }
+    }
+  ],
+  "critter": {
+    "tool": "critter-maker",
+    "version": "0.1.2-proposed",
+    "description": "Winged crimson demon imp, horns, bat wings, claws",
+    "attempt": 1,
+    "notes": [],
+    "hitbox": 0.79,
+    "hitboxes": [
+      {
+        "name": "idle-1",
+        "hitbox": 0.79
+      }
+    ],
+    "style": {
+      "status": "ok",
+      "warnings": []
+    },
+    "consistency": {
+      "status": "ok",
+      "warnings": []
+    },
+    "despilled": 67,
+    "holesCleared": 3479,
+    "kept": false,
+    "v12": {
+      "framing": {
+        "status": "ok",
+        "minTall": 1,
+        "frames": [
+          {
+            "frame": "idle-1",
+            "ok": true,
+            "reasons": [],
+            "tall": 1.139,
+            "touches": []
+          }
+        ]
+      },
+      "height": {
+        "target": 204,
+        "scales": [
+          0.21633
+        ],
+        "canvas": {
+          "width": 187,
+          "height": 210
+        },
+        "baseline": 206,
+        "heights": [
+          202
+        ]
+      },
+      "frames": {
+        "status": "ok",
+        "warnings": []
+      },
+      "facing": {},
+      "halo": 0,
+      "measured": {
+        "saturation": 0.6528,
+        "value": 0.2902
+      },
+      "suggest": null,
+      "fixed": null
+    }
+  }
+}

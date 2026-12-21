@@ -1,0 +1,10 @@
+{
+  "tool": "critter-maker",
+  "version": "0.1.2-proposed",
+  "name": "boss-matriarch",
+  "description": "Towering winged Vampire Matriarch mini-boss",
+  "attempts": 1,
+  "current": 1,
+  "notes": [],
+  "kept": false
+}

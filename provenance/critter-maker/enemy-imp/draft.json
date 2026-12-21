@@ -1,0 +1,10 @@
+{
+  "tool": "critter-maker",
+  "version": "0.1.2-proposed",
+  "name": "enemy-imp",
+  "description": "Winged crimson demon imp, horns, bat wings, claws",
+  "attempts": 1,
+  "current": 1,
+  "notes": [],
+  "kept": false
+}

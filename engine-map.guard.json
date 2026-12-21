@@ -1,0 +1,124 @@
+{
+  "game": "Booba Survivors (Newmann Engine starter)",
+  "glue": "glue",
+  "devTools": [
+    "tools/sprite-maker.js"
+  ],
+  "requireBookHashes": true,
+  "parts": [
+    {
+      "part": "1. Fixed-step game loop & seeded RNG",
+      "block": "splazeloop",
+      "version": "1.0",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/splazeloop.js",
+      "ourId": 1,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "2. Vector & scalar math library",
+      "block": "math-library",
+      "version": "1.1",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/math-library.js",
+      "ourId": 2,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "3. Action-mapped keyboard input",
+      "block": "input-system",
+      "version": "1.0",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/input-system.js",
+      "ourId": 3,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "4. Gameplay event bus",
+      "block": "event-system",
+      "version": "1.0",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/event-system.js",
+      "ourId": 4,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "5. Hit detection",
+      "block": "hit-check",
+      "version": "1.0",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/hit-check.js",
+      "ourId": 5,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "6. Knockback, hitstop & squash/stretch",
+      "block": "weight-impact",
+      "version": "1.0",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/weight-impact.js",
+      "ourId": 6,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "7. Particles, camera shake & hit flash",
+      "block": "effects-system",
+      "version": "1.0",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/effects-system.js",
+      "ourId": 7,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "8. 2D lighting",
+      "block": "lighting-system",
+      "version": "1.2",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/lighting-system.js",
+      "ourId": 8,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "9. Sprites, tiles, bars, shadows & popups (draw helpers)",
+      "block": "sprite-system",
+      "version": "2.6",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/sprite-system.js",
+      "ourId": 9,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "10. Follow camera",
+      "block": "sidescroll-camera",
+      "version": "1.1",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/sidescroll-camera.js",
+      "ourId": 10,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "11. Audio",
+      "block": "audio-system",
+      "version": "1.2",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/audio-system.js",
+      "ourId": 11,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "12. Toasts & UI text",
+      "block": "ui-system",
+      "version": "3.1",
+      "import": "vendor/newmann.js",
+      "engineFile": "vendor/ui-system-v3.1.js",
+      "ourId": 12,
+      "ourStatus": "ENGINE"
+    },
+    {
+      "part": "13. Art pipeline & asset provenance",
+      "status": "PIPELINE",
+      "provenance": "provenance.json",
+      "assetsDir": "assets"
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "name": "enemy-crawler",
+  "image": "enemy-crawler.png",
+  "frameSize": 300,
+  "width": 300,
+  "height": 300,
+  "columns": 1,
+  "rows": 1,
+  "count": 1,
+  "scale": 1,
+  "assets": "sheet enemy-crawler enemy-crawler.png 300 300",
+  "clip": "clip idle sheet enemy-crawler fps 10 loop\nframes 0",
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 10,
+      "mode": "loop"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "idle-1",
+      "source": 0,
+      "cell": null,
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 300,
+      "sx": 0,
+      "sy": 0,
+      "sw": 300,
+      "sh": 300,
+      "trim": {
+        "x": 102,
+        "y": 71,
+        "w": 96,
+        "h": 228
+      },
+      "anchor": {
+        "x": 150,
+        "y": 299
+      },
+      "scale": 1,
+      "sourceSize": {
+        "w": 104,
+        "h": 236
+      },
+      "sourceBox": {
+        "x": 4,
+        "y": 4,
+        "w": 96,
+        "h": 228
+      }
+    }
+  ],
+  "critter": {
+    "tool": "critter-maker",
+    "version": "0.1.2-proposed",
+    "description": "Pale ivory Bone Crawler skeletal horror",
+    "attempt": 1,
+    "notes": [],
+    "hitbox": 0.75,
+    "hitboxes": [
+      {
+        "name": "idle-1",
+        "hitbox": 0.75
+      }
+    ],
+    "style": {
+      "status": "warn",
+      "warnings": [
+        "saturation: saturation off the refs' band"
+      ]
+    },
+    "consistency": {
+      "status": "ok",
+      "warnings": []
+    },
+    "despilled": 57,
+    "holesCleared": 44522,
+    "kept": false,
+    "v12": {
+      "framing": {
+        "status": "ok",
+        "minTall": 1,
+        "frames": [
+          {
+            "frame": "idle-1",
+            "ok": true,
+            "reasons": [],
+            "tall": 2.366,
+            "touches": []
+          }
+        ]
+      },
+      "height": {
+        "target": 228,
+        "scales": [
+          0.21229
+        ],
+        "canvas": {
+          "width": 104,
+          "height": 236
+        },
+        "baseline": 232,
+        "heights": [
+          228
+        ]
+      },
+      "frames": {
+        "status": "ok",
+        "warnings": []
+      },
+      "facing": {},
+      "halo": 0,
+      "measured": {
+        "saturation": 0.3377,
+        "value": 0.3452
+      },
+      "suggest": {
+        "fix": {
+          "saturation": 1.373
+        },
+        "text": "saturation 0.34 -> 0.46"
+      },
+      "fixed": null
+    }
+  }
+}

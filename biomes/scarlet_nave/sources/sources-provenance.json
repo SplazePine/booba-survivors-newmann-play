@@ -1,0 +1,28 @@
+{
+  "nave_flagstone.png": {
+    "from": [
+      "assets/floor-scarlet-v2.png"
+    ],
+    "op": "Lanczos 256->128"
+  },
+  "nave_crimson_carpet.png": {
+    "from": [
+      "assets/carpet-scarlet.png"
+    ],
+    "op": "Lanczos 256->128"
+  },
+  "nave_cracked_water.png": {
+    "from": [
+      "assets/floor-scarlet-v2.png",
+      "assets/decal-frost-seal.png"
+    ],
+    "op": "derived: floor slab/mortar relief -> ice plates + hairline fissures; frost-seal luminance -> frost crystal filigree; cold blue-white grade"
+  },
+  "cathedral_pillar.png": {
+    "from": [
+      "assets/pillar-scarlet.png",
+      "assets/decal-rubble-scarlet.png"
+    ],
+    "op": "derived: octagonal plinth cut from its baked floor by geometric octagon mask; rubble decal stones composited underneath as organic rubble base; 256->128"
+  }
+}

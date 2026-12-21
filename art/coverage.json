@@ -753,6 +753,27 @@
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
+    },
+    "gothic-wall-cap": {
+      "file": "assets/gothic-wall-cap.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "gothic-wall-south": {
+      "file": "assets/gothic-wall-south.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "gothic-buttress-pier": {
+      "file": "assets/gothic-buttress-pier.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
     }
   }
 }

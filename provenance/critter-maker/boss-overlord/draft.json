@@ -1,0 +1,10 @@
+{
+  "tool": "critter-maker",
+  "version": "0.1.2-proposed",
+  "name": "boss-overlord",
+  "description": "Massive horned Abyssal Overlord final boss",
+  "attempts": 1,
+  "current": 1,
+  "notes": [],
+  "kept": false
+}

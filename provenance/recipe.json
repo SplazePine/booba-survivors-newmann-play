@@ -573,32 +573,32 @@
     {
       "id": "src.smartTileScarletAtlasA",
       "path": "sources/smart-tile-scarlet-atlas-a.png",
-      "sha256": "4533ca80f2d004ffb747965f5ef7bfaf0e3ac48524be0aa5b9c628decd2d5dd3"
+      "sha256": "35e319c9e8b6b1154777e24a6779480c537d74e243487ac2fc977a1834032ea5"
     },
     {
       "id": "src.smartTileScarletAtlasB",
       "path": "sources/smart-tile-scarlet-atlas-b.png",
-      "sha256": "fe48f0db6c2695f20408a730ed7ec7e17b0999d9de7755d7f2eeb8d4b7f0b56f"
+      "sha256": "e53aa63b743e1665d04dfad491068d73c6c6cc55db5f2db2c0010e30d4f59f2d"
     },
     {
       "id": "src.smartTileScarletOccluder",
       "path": "sources/smart-tile-scarlet-occluder.png",
-      "sha256": "efaca4d9da115f1a199543055cefe966f2e7a2be25b042417cfa7d4609e0e033"
+      "sha256": "28f482a960d58d947f158b150db6db67f62cc541cfa3f6dfdc26a708366ad0be"
     },
     {
       "id": "src.smartTileScarletPack",
       "path": "sources/smart-tile-scarlet-pack.json",
-      "sha256": "31720140af4d7f91a63b4a56086d75236e29e4d3bc997b47e056d73086012f0b"
+      "sha256": "9958ab18a4c3efeb9a15419ad87a9af0ab1b8e3ea52e57a9918c10613b502988"
     },
     {
       "id": "src.smartTileScarletReceipt",
       "path": "sources/smart-tile-scarlet-receipt.json",
-      "sha256": "cd13140613279a1861b74312a414c9a49e3d22957d78b9172b976f5fcaf496a8"
+      "sha256": "2163c5c6032429253b43f3e69c70416ab9c7d538940869ed72ffdad4848c0fe0"
     },
     {
       "id": "src.smartTileScarletLock",
       "path": "sources/smart-tile-scarlet.lock",
-      "sha256": "7c56280f92c790a07b024d9ef6c98238a1bb361e8a13cd45d154659bcce6e07a"
+      "sha256": "ff6f20510ef06b4d211818775267fc5b8ea3bdda28ebb17ca12e00238e19f713"
     },
     {
       "id": "src.sideJambGlacial",
@@ -797,6 +797,24 @@
       "path": "sources/wall-skirt-abyss-src.png",
       "sha256": "a3230bb02d3f3f88e97ed267b0ea6e4b2883b9a1093a32ee02ad031e99dda1c6",
       "description": "2x 64px dark craggy obsidian-slate stone abyss drop-off foundation skirt (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.gothicWallCap",
+      "path": "sources/gothic-wall-cap-src.png",
+      "sha256": "616a1d17358d2aecf02734cc5e50fcb6a20103e4e38f0685456e19465149d0e0",
+      "description": "64px carved dark charcoal-stone gothic wall top cap with beveled slabs and tarnished gold trim (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.gothicWallSouth",
+      "path": "sources/gothic-wall-south-src.png",
+      "sha256": "9e2671002359f509e21d5a3b52f247e219f9190e4241c8d31c8198532862522e",
+      "description": "64px tall 2.5D south-facing gothic blind-arch stone wall facade with carved ribs (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.gothicButtressPier",
+      "path": "sources/gothic-buttress-pier-src.png",
+      "sha256": "364a26e406496a8a6fa70c7b37b0833fb8b3b454dd8915a1ef4b6d39527156b0",
+      "description": "64x96px carved 2.5D gothic stone buttress pillar cut via Sprite Maker v1.2 cut-prop (Grok Imagine + Sprite Maker v1.2)"
     }
   ],
   "steps": [
@@ -2838,6 +2856,30 @@
         "src.wallSkirtAbyss"
       ],
       "out": "wallSkirtAbyss"
+    },
+    {
+      "id": "adopt.gothicWallCap",
+      "op": "adopt",
+      "in": [
+        "src.gothicWallCap"
+      ],
+      "out": "gothicWallCap"
+    },
+    {
+      "id": "adopt.gothicWallSouth",
+      "op": "adopt",
+      "in": [
+        "src.gothicWallSouth"
+      ],
+      "out": "gothicWallSouth"
+    },
+    {
+      "id": "adopt.gothicButtressPier",
+      "op": "adopt",
+      "in": [
+        "src.gothicButtressPier"
+      ],
+      "out": "gothicButtressPier"
     }
   ],
   "outputs": [
@@ -3363,37 +3405,37 @@
       "file": "assets/smart-tile/scarlet_nave/atlas_a.png",
       "from": "smartTileScarletAtlasA",
       "kind": "declared-source",
-      "sha256": "4533ca80f2d004ffb747965f5ef7bfaf0e3ac48524be0aa5b9c628decd2d5dd3"
+      "sha256": "35e319c9e8b6b1154777e24a6779480c537d74e243487ac2fc977a1834032ea5"
     },
     {
       "file": "assets/smart-tile/scarlet_nave/atlas_b.png",
       "from": "smartTileScarletAtlasB",
       "kind": "declared-source",
-      "sha256": "fe48f0db6c2695f20408a730ed7ec7e17b0999d9de7755d7f2eeb8d4b7f0b56f"
+      "sha256": "e53aa63b743e1665d04dfad491068d73c6c6cc55db5f2db2c0010e30d4f59f2d"
     },
     {
       "file": "assets/smart-tile/scarlet_nave/occluder_coverage.png",
       "from": "smartTileScarletOccluder",
       "kind": "declared-source",
-      "sha256": "efaca4d9da115f1a199543055cefe966f2e7a2be25b042417cfa7d4609e0e033"
+      "sha256": "28f482a960d58d947f158b150db6db67f62cc541cfa3f6dfdc26a708366ad0be"
     },
     {
       "file": "assets/smart-tile/scarlet_nave/pack.json",
       "from": "smartTileScarletPack",
       "kind": "declared-source",
-      "sha256": "31720140af4d7f91a63b4a56086d75236e29e4d3bc997b47e056d73086012f0b"
+      "sha256": "9958ab18a4c3efeb9a15419ad87a9af0ab1b8e3ea52e57a9918c10613b502988"
     },
     {
       "file": "assets/smart-tile/scarlet_nave/verification-receipt.json",
       "from": "smartTileScarletReceipt",
       "kind": "declared-source",
-      "sha256": "cd13140613279a1861b74312a414c9a49e3d22957d78b9172b976f5fcaf496a8"
+      "sha256": "2163c5c6032429253b43f3e69c70416ab9c7d538940869ed72ffdad4848c0fe0"
     },
     {
       "file": "assets/smart-tile/scarlet_nave/SmartTilePack.lock",
       "from": "smartTileScarletLock",
       "kind": "declared-source",
-      "sha256": "7c56280f92c790a07b024d9ef6c98238a1bb361e8a13cd45d154659bcce6e07a"
+      "sha256": "ff6f20510ef06b4d211818775267fc5b8ea3bdda28ebb17ca12e00238e19f713"
     },
     {
       "file": "assets/side-jamb-glacial.png",
@@ -3554,6 +3596,24 @@
       "from": "wallSkirtAbyss",
       "kind": "declared-source",
       "sha256": "a3230bb02d3f3f88e97ed267b0ea6e4b2883b9a1093a32ee02ad031e99dda1c6"
+    },
+    {
+      "file": "assets/gothic-wall-cap.png",
+      "from": "gothicWallCap",
+      "kind": "declared-source",
+      "sha256": "616a1d17358d2aecf02734cc5e50fcb6a20103e4e38f0685456e19465149d0e0"
+    },
+    {
+      "file": "assets/gothic-wall-south.png",
+      "from": "gothicWallSouth",
+      "kind": "declared-source",
+      "sha256": "9e2671002359f509e21d5a3b52f247e219f9190e4241c8d31c8198532862522e"
+    },
+    {
+      "file": "assets/gothic-buttress-pier.png",
+      "from": "gothicButtressPier",
+      "kind": "declared-source",
+      "sha256": "364a26e406496a8a6fa70c7b37b0833fb8b3b454dd8915a1ef4b6d39527156b0"
     }
   ],
   "listing": {

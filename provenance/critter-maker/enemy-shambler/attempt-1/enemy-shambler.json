@@ -1,0 +1,136 @@
+{
+  "name": "enemy-shambler",
+  "image": "enemy-shambler.png",
+  "frameSize": 280,
+  "width": 280,
+  "height": 280,
+  "columns": 1,
+  "rows": 1,
+  "count": 1,
+  "scale": 1,
+  "assets": "sheet enemy-shambler enemy-shambler.png 280 280",
+  "clip": "clip idle sheet enemy-shambler fps 10 loop\nframes 0",
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 10,
+      "mode": "loop"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "idle-1",
+      "source": 0,
+      "cell": null,
+      "x": 0,
+      "y": 0,
+      "w": 280,
+      "h": 280,
+      "sx": 0,
+      "sy": 0,
+      "sw": 280,
+      "sh": 280,
+      "trim": {
+        "x": 57,
+        "y": 27,
+        "w": 165,
+        "h": 252
+      },
+      "anchor": {
+        "x": 140,
+        "y": 279
+      },
+      "scale": 1,
+      "sourceSize": {
+        "w": 173,
+        "h": 259
+      },
+      "sourceBox": {
+        "x": 4,
+        "y": 3,
+        "w": 165,
+        "h": 252
+      }
+    }
+  ],
+  "critter": {
+    "tool": "critter-maker",
+    "version": "0.1.2-proposed",
+    "description": "Hulking undead obsidian knight shambler in cracked dark plate",
+    "attempt": 1,
+    "notes": [],
+    "hitbox": 0.97,
+    "hitboxes": [
+      {
+        "name": "idle-1",
+        "hitbox": 0.97
+      }
+    ],
+    "style": {
+      "status": "warn",
+      "warnings": [
+        "colours: fewer colours than the refs (flatter shading)",
+        "saturation: saturation off the refs' band",
+        "lines: much less dark outline than the refs",
+        "spread: much less light-to-dark shading than the refs"
+      ]
+    },
+    "consistency": {
+      "status": "ok",
+      "warnings": []
+    },
+    "despilled": 17,
+    "holesCleared": 8549,
+    "kept": false,
+    "v12": {
+      "framing": {
+        "status": "ok",
+        "minTall": 1,
+        "frames": [
+          {
+            "frame": "idle-1",
+            "ok": true,
+            "reasons": [],
+            "tall": 1.53,
+            "touches": []
+          }
+        ]
+      },
+      "height": {
+        "target": 252,
+        "scales": [
+          0.24115
+        ],
+        "canvas": {
+          "width": 173,
+          "height": 259
+        },
+        "baseline": 255,
+        "heights": [
+          251
+        ]
+      },
+      "frames": {
+        "status": "ok",
+        "warnings": []
+      },
+      "facing": {},
+      "halo": 0,
+      "measured": {
+        "saturation": 0.361,
+        "value": 0.1633
+      },
+      "suggest": {
+        "fix": {
+          "saturation": 1.285,
+          "value": 1.166
+        },
+        "text": "saturation 0.36 -> 0.46, value 0.16 -> 0.19"
+      },
+      "fixed": null
+    }
+  }
+}

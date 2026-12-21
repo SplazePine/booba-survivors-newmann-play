@@ -1,0 +1,58 @@
+{
+  "schema": "newmann.smart-tile-lock.v1.2",
+  "biome": "glacial_cloister",
+  "gutter_px": 4,
+  "readability_budget": {
+    "floor_L_min": 18,
+    "floor_L_max": 32,
+    "floor_chroma_max": 20
+  },
+  "compiler": {
+    "name": "tile_compiler.py",
+    "sha256": "48d2c2162992ac3516babc8705245d2b1194867a4c0f88e58dbf9a2d82fa1967",
+    "ai": false
+  },
+  "inputs": {
+    "biome.json": "3e52029eb8ce3fcec38d306611dba0f07a7aea383b39c1ec6aaaec67991c1d89"
+  },
+  "tiles": [
+    {
+      "id": "glacial_slate",
+      "source": "sources/glacial_slate.png",
+      "sha256": "8b8ac7f061ed09a22bd03c4f3c6178eaa1962a4c8fbccd0a69dd3b0398010fdb",
+      "role": "floor",
+      "material": "stone"
+    },
+    {
+      "id": "glacial_runner",
+      "source": "sources/glacial_runner.png",
+      "sha256": "3916e80d2ceceed44ca50fa560c84d1706e47dac377c934d007381fab8b91e7c",
+      "role": "floor",
+      "material": "carpet"
+    },
+    {
+      "id": "glacial_basin",
+      "source": "sources/glacial_basin.png",
+      "sha256": "f154b1f8c1734fd853bdd0cef6e5bdd949fb25eb4df1a74505fefde17d47fe9a",
+      "role": "floor",
+      "material": "ice"
+    },
+    {
+      "id": "glacial_pillar",
+      "source": "sources/glacial_pillar_base.png",
+      "sha256": "4e85535794bbeeb6a3ba6fd88fa3f9cbd5475fb1c8481c1bfebc17bbae021fb6",
+      "role": "occluder",
+      "material": "stone",
+      "destructible": true,
+      "base_floor_id": "glacial_slate"
+    }
+  ],
+  "outputs": {
+    "atlas_a.png": "d1f98686e6ac54a0a265c01cd73f7d85cbcd59b77fafe6b88e43a318f336de30",
+    "atlas_b.png": "b7547ec1e46d7d9aee8b84e6e01ac247e5f1737495ef48fd33218cc1dd260e56",
+    "occluder_coverage.png": "38540d566b8c4b405ce3cbeee5782a0ab705efba1c91ea399a265ac94f16f448",
+    "pack.json": "e2442eaf25937af3897600e9bc85441c2190c073e500329553cb1bb9e8a72d01",
+    "verification-receipt.json": "7f3f4d652abdeab97a72895681fde9bd3a8bfd903f444b492b032c1368e2c594"
+  },
+  "verdict": "PASS"
+}

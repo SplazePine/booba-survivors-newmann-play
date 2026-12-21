@@ -1,0 +1,125 @@
+{
+  "name": "boss-overlord",
+  "image": "boss-overlord.png",
+  "frameSize": 300,
+  "width": 300,
+  "height": 300,
+  "columns": 1,
+  "rows": 1,
+  "count": 1,
+  "scale": 1,
+  "assets": "sheet boss-overlord boss-overlord.png 300 300",
+  "clip": "clip idle sheet boss-overlord fps 10 loop\nframes 0",
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 10,
+      "mode": "loop"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "idle-1",
+      "source": 0,
+      "cell": null,
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 300,
+      "sx": 0,
+      "sy": 0,
+      "sw": 300,
+      "sh": 300,
+      "trim": {
+        "x": 47,
+        "y": 23,
+        "w": 205,
+        "h": 276
+      },
+      "anchor": {
+        "x": 150,
+        "y": 299
+      },
+      "scale": 1,
+      "sourceSize": {
+        "w": 213,
+        "h": 283
+      },
+      "sourceBox": {
+        "x": 4,
+        "y": 3,
+        "w": 205,
+        "h": 276
+      }
+    }
+  ],
+  "critter": {
+    "tool": "critter-maker",
+    "version": "0.1.2-proposed",
+    "description": "Massive horned Abyssal Overlord final boss",
+    "attempt": 1,
+    "notes": [],
+    "hitbox": 0.98,
+    "hitboxes": [
+      {
+        "name": "idle-1",
+        "hitbox": 0.98
+      }
+    ],
+    "style": {
+      "status": "ok",
+      "warnings": []
+    },
+    "consistency": {
+      "status": "ok",
+      "warnings": []
+    },
+    "despilled": 47,
+    "holesCleared": 23501,
+    "kept": false,
+    "v12": {
+      "framing": {
+        "status": "ok",
+        "minTall": 1,
+        "frames": [
+          {
+            "frame": "idle-1",
+            "ok": true,
+            "reasons": [],
+            "tall": 1.349,
+            "touches": []
+          }
+        ]
+      },
+      "height": {
+        "target": 276,
+        "scales": [
+          0.27435
+        ],
+        "canvas": {
+          "width": 213,
+          "height": 283
+        },
+        "baseline": 279,
+        "heights": [
+          275
+        ]
+      },
+      "frames": {
+        "status": "ok",
+        "warnings": []
+      },
+      "facing": {},
+      "halo": 0,
+      "measured": {
+        "saturation": 0.552,
+        "value": 0.2651
+      },
+      "suggest": null,
+      "fixed": null
+    }
+  }
+}

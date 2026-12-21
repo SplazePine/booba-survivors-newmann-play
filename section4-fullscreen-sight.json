@@ -1,0 +1,98 @@
+{
+  "ok": true,
+  "tool": "runtime-guard",
+  "version": "1.1.0-proposed",
+  "gameDir": "/workspace/newmann/games/booba-survivors",
+  "title": "booba-survivors",
+  "hasDebug": true,
+  "frames": 6,
+  "stride": 4,
+  "warmup": 12,
+  "width": 1488,
+  "height": 668,
+  "bytes": 798048,
+  "contactSheet": "/workspace/newmann/games/booba-survivors/section4-fullscreen-sight.png",
+  "telemetryOut": "/workspace/newmann/games/booba-survivors/section4-fullscreen-sight.json",
+  "frameMeta": [
+    {
+      "frameIndex": 0,
+      "tick": 12,
+      "fps": 60,
+      "onScreenCount": 0,
+      "offScreenCount": 0,
+      "paused": true
+    },
+    {
+      "frameIndex": 1,
+      "tick": 16,
+      "fps": 60,
+      "onScreenCount": 0,
+      "offScreenCount": 0,
+      "paused": true
+    },
+    {
+      "frameIndex": 2,
+      "tick": 20,
+      "fps": 60,
+      "onScreenCount": 0,
+      "offScreenCount": 0,
+      "paused": true
+    },
+    {
+      "frameIndex": 3,
+      "tick": 24,
+      "fps": 60,
+      "onScreenCount": 0,
+      "offScreenCount": 0,
+      "paused": true
+    },
+    {
+      "frameIndex": 4,
+      "tick": 28,
+      "fps": 60,
+      "onScreenCount": 0,
+      "offScreenCount": 0,
+      "paused": true
+    },
+    {
+      "frameIndex": 5,
+      "tick": 32,
+      "fps": 60,
+      "onScreenCount": 0,
+      "offScreenCount": 0,
+      "paused": true
+    }
+  ],
+  "summary": {
+    "ticks": 32,
+    "elapsedSec": 0.533,
+    "fpsMin": 60,
+    "fpsAvg": 60,
+    "maxOnScreen": 0,
+    "deadAirSec": 0,
+    "metricsSummary": {},
+    "engineCalls": {
+      "impact.hit": 0,
+      "fx.burst": 6,
+      "fx.shake": 0,
+      "hits.overlaps": 4,
+      "audio.play": 1,
+      "events.emit": 0,
+      "camera.follow": 37,
+      "lighting.update": 117,
+      "toasts.push": 1
+    }
+  },
+  "engineCalls": {
+    "impact.hit": 0,
+    "fx.burst": 6,
+    "fx.shake": 0,
+    "hits.overlaps": 4,
+    "audio.play": 1,
+    "events.emit": 0,
+    "camera.follow": 37,
+    "lighting.update": 117,
+    "toasts.push": 1
+  },
+  "elapsedMs": 2626
+}

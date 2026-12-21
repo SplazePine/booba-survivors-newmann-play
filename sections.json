@@ -1,0 +1,100 @@
+{
+  "tool": "section-gate",
+  "version": "1.0.0",
+  "status": "PROPOSED",
+  "sections": [
+    {
+      "id": 1,
+      "slug": "world-feel",
+      "name": "1. World & Feel",
+      "status": "complete",
+      "completedAt": "2026-12-19T16:23:58.261Z",
+      "checkSummary": {
+        "tool": "newmann check",
+        "verdict": "PASS",
+        "ok": true,
+        "runtime": {
+          "tool": "runtime-guard",
+          "version": "1.0.0",
+          "verdict": "PASS",
+          "ok": true,
+          "framesRun": 60,
+          "drawCalls": 12574,
+          "elapsedMs": 94,
+          "failures": 0
+        },
+        "static": {
+          "tool": "newmann-check-static",
+          "verdict": "PASS",
+          "ok": true
+        }
+      },
+      "note": "Section 1 World & Feel: Crimson Blade hero, gothic arena, movement, camera, lighting, HUD"
+    },
+    {
+      "id": 2,
+      "slug": "combat-juice",
+      "name": "2. Combat & Juice",
+      "status": "complete",
+      "completedAt": "2026-12-19T16:35:47.091Z",
+      "checkSummary": {
+        "tool": "newmann check",
+        "verdict": "PASS",
+        "ok": true,
+        "runtime": {
+          "tool": "runtime-guard",
+          "version": "1.0.0",
+          "verdict": "PASS",
+          "ok": true,
+          "framesRun": 60,
+          "drawCalls": 12721,
+          "elapsedMs": 111,
+          "failures": 0
+        },
+        "static": {
+          "tool": "newmann-check-static",
+          "verdict": "PASS",
+          "ok": true
+        }
+      },
+      "note": "Section 2 Combat & Juice: Crimson Cleave, Blood Sigil orbit, waveSpawner enemies, hitJuice, damage pops, SFX"
+    },
+    {
+      "id": 3,
+      "slug": "loop-progression",
+      "name": "3. Loop & Progression",
+      "status": "complete",
+      "completedAt": "2026-12-19T16:59:12.816Z",
+      "checkSummary": {
+        "tool": "newmann check",
+        "verdict": "PASS",
+        "ok": true,
+        "runtime": {
+          "tool": "runtime-guard",
+          "version": "1.0.0",
+          "verdict": "PASS",
+          "ok": true,
+          "framesRun": 60,
+          "drawCalls": 12730,
+          "elapsedMs": 118.1,
+          "failures": 0
+        },
+        "static": {
+          "tool": "newmann-check-static",
+          "verdict": "PASS",
+          "ok": true
+        }
+      },
+      "note": "Section 3 Loop & Progression: magneticPickup XP gems, 3-card level-ups, Scarlet Bolt, 3 rounds, mini-bosses, final boss, victory/defeat"
+    },
+    {
+      "id": 4,
+      "slug": "polish-ship",
+      "name": "4. Polish & Ship",
+      "status": "in-progress",
+      "completedAt": null,
+      "checkSummary": null,
+      "note": null
+    }
+  ]
+}

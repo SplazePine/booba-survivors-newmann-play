@@ -1,0 +1,26 @@
+{
+  "glacial_slate.png": {
+    "from": [
+      "Grok Imagine (built-in GenerateImage)"
+    ],
+    "op": "Lanczos 128x128"
+  },
+  "glacial_runner.png": {
+    "from": [
+      "Grok Imagine (built-in GenerateImage)"
+    ],
+    "op": "Lanczos 128x128"
+  },
+  "glacial_basin.png": {
+    "from": [
+      "Grok Imagine (built-in GenerateImage)"
+    ],
+    "op": "Lanczos 128x128"
+  },
+  "glacial_pillar_base.png": {
+    "from": [
+      "Grok Imagine (built-in GenerateImage)"
+    ],
+    "op": "Lanczos 128x128"
+  }
+}

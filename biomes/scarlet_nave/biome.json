@@ -1,0 +1,120 @@
+{
+  "schema": "newmann.smart-tile-biome.v1.2",
+  "biome": "scarlet_nave",
+  "tile_px": 128,
+  "gutter_px": 4,
+  "atlas_layout": "2x2",
+  "readability_budget": {
+    "floor_L_min": 18,
+    "floor_L_max": 32,
+    "floor_chroma_max": 20
+  },
+  "tiles": [
+    {
+      "id": "nave_flagstone",
+      "source": "sources/nave_flagstone.png",
+      "role": "floor",
+      "material": "stone",
+      "roughness": 0.83,
+      "emissive": 0.0,
+      "relief_strength": 4.2,
+      "sockets": {
+        "n": "stone",
+        "e": "stone",
+        "s": "stone",
+        "w": "stone"
+      },
+      "sim": {
+        "flammable": 0.0,
+        "conductivity": 0.05,
+        "friction": 0.9,
+        "footstep": "stone"
+      },
+      "target_mean_L": 22.0,
+      "mortar_height_floor": 0.15
+    },
+    {
+      "id": "nave_crimson_carpet",
+      "source": "sources/nave_crimson_carpet.png",
+      "role": "floor",
+      "material": "carpet",
+      "roughness": 0.85,
+      "emissive": 0.0,
+      "relief_strength": 2.6,
+      "sockets": {
+        "n": "carpet",
+        "e": "carpet",
+        "s": "carpet",
+        "w": "carpet"
+      },
+      "sim": {
+        "flammable": 0.7,
+        "conductivity": 0.0,
+        "friction": 0.95,
+        "footstep": "carpet"
+      },
+      "target_mean_L": 26.0,
+      "target_mean_chroma": 18.8,
+      "runner_trim": {
+        "width_texels": 2,
+        "target_L": 30.5,
+        "roughness": 0.45,
+        "sides": "outer runner edges (left edge of tile; right edge mirrored at runtime)"
+      }
+    },
+    {
+      "id": "nave_cracked_water",
+      "source": "sources/nave_cracked_water.png",
+      "role": "floor",
+      "material": "ice",
+      "roughness": 0.15,
+      "emissive": 0.0,
+      "relief_strength": 3.6,
+      "sockets": {
+        "n": "ice",
+        "e": "ice",
+        "s": "ice",
+        "w": "ice"
+      },
+      "sim": {
+        "flammable": 0.0,
+        "conductivity": 0.2,
+        "friction": 0.35,
+        "footstep": "ice",
+        "states": [
+          "ice",
+          "water",
+          "electrified_water"
+        ]
+      },
+      "target_mean_L": 28.0,
+      "target_mean_chroma": 9.0,
+      "anisotropic_scratches": true
+    },
+    {
+      "id": "cathedral_pillar",
+      "source": "sources/cathedral_pillar.png",
+      "role": "occluder",
+      "material": "stone",
+      "destructible": true,
+      "base_floor_id": "nave_flagstone",
+      "roughness": 0.7,
+      "emissive": 0.0,
+      "relief_strength": 4.5,
+      "sockets": {
+        "n": "occluder",
+        "e": "occluder",
+        "s": "occluder",
+        "w": "occluder"
+      },
+      "sim": {
+        "flammable": 0.0,
+        "conductivity": 0.05,
+        "friction": 1.0,
+        "footstep": "stone",
+        "blocks_light": true
+      }
+    }
+  ],
+  "tuning": "v1.2.1"
+}

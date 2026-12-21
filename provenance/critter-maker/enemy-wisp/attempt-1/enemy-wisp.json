@@ -1,0 +1,136 @@
+{
+  "name": "enemy-wisp",
+  "image": "enemy-wisp.png",
+  "frameSize": 280,
+  "width": 280,
+  "height": 280,
+  "columns": 1,
+  "rows": 1,
+  "count": 1,
+  "scale": 1,
+  "assets": "sheet enemy-wisp enemy-wisp.png 280 280",
+  "clip": "clip idle sheet enemy-wisp fps 10 loop\nframes 0",
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 10,
+      "mode": "loop"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "idle-1",
+      "source": 0,
+      "cell": null,
+      "x": 0,
+      "y": 0,
+      "w": 280,
+      "h": 280,
+      "sx": 0,
+      "sy": 0,
+      "sw": 280,
+      "sh": 280,
+      "trim": {
+        "x": 96,
+        "y": 51,
+        "w": 88,
+        "h": 228
+      },
+      "anchor": {
+        "x": 140,
+        "y": 279
+      },
+      "scale": 1,
+      "sourceSize": {
+        "w": 96,
+        "h": 233
+      },
+      "sourceBox": {
+        "x": 4,
+        "y": 4,
+        "w": 88,
+        "h": 228
+      }
+    }
+  ],
+  "critter": {
+    "tool": "critter-maker",
+    "version": "0.1.2-proposed",
+    "description": "Floating spectral violet-crimson gothic lantern wraith spirit",
+    "attempt": 1,
+    "notes": [],
+    "hitbox": 1,
+    "hitboxes": [
+      {
+        "name": "idle-1",
+        "hitbox": 1
+      }
+    ],
+    "style": {
+      "status": "warn",
+      "warnings": [
+        "colours: fewer colours than the refs (flatter shading)",
+        "saturation: saturation off the refs' band",
+        "lines: much less dark outline than the refs",
+        "spread: much less light-to-dark shading than the refs"
+      ]
+    },
+    "consistency": {
+      "status": "ok",
+      "warnings": []
+    },
+    "despilled": 26,
+    "holesCleared": 6473,
+    "kept": false,
+    "v12": {
+      "framing": {
+        "status": "ok",
+        "minTall": 1,
+        "frames": [
+          {
+            "frame": "idle-1",
+            "ok": true,
+            "reasons": [],
+            "tall": 2.577,
+            "touches": []
+          }
+        ]
+      },
+      "height": {
+        "target": 228,
+        "scales": [
+          0.20765
+        ],
+        "canvas": {
+          "width": 96,
+          "height": 233
+        },
+        "baseline": 229,
+        "heights": [
+          225
+        ]
+      },
+      "frames": {
+        "status": "ok",
+        "warnings": []
+      },
+      "facing": {},
+      "halo": 23,
+      "measured": {
+        "saturation": 0.4078,
+        "value": 0.1538
+      },
+      "suggest": {
+        "fix": {
+          "saturation": 1.137,
+          "value": 1.238
+        },
+        "text": "saturation 0.41 -> 0.46, value 0.15 -> 0.19"
+      },
+      "fixed": null
+    }
+  }
+}

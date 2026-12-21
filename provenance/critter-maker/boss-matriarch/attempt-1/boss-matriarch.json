@@ -1,0 +1,125 @@
+{
+  "name": "boss-matriarch",
+  "image": "boss-matriarch.png",
+  "frameSize": 300,
+  "width": 300,
+  "height": 300,
+  "columns": 1,
+  "rows": 1,
+  "count": 1,
+  "scale": 1,
+  "assets": "sheet boss-matriarch boss-matriarch.png 300 300",
+  "clip": "clip idle sheet boss-matriarch fps 10 loop\nframes 0",
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 10,
+      "mode": "loop"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "idle-1",
+      "source": 0,
+      "cell": null,
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 300,
+      "sx": 0,
+      "sy": 0,
+      "sw": 300,
+      "sh": 300,
+      "trim": {
+        "x": 82,
+        "y": 35,
+        "w": 135,
+        "h": 264
+      },
+      "anchor": {
+        "x": 150,
+        "y": 299
+      },
+      "scale": 1,
+      "sourceSize": {
+        "w": 143,
+        "h": 272
+      },
+      "sourceBox": {
+        "x": 4,
+        "y": 4,
+        "w": 135,
+        "h": 264
+      }
+    }
+  ],
+  "critter": {
+    "tool": "critter-maker",
+    "version": "0.1.2-proposed",
+    "description": "Towering winged Vampire Matriarch mini-boss",
+    "attempt": 1,
+    "notes": [],
+    "hitbox": 1,
+    "hitboxes": [
+      {
+        "name": "idle-1",
+        "hitbox": 1
+      }
+    ],
+    "style": {
+      "status": "ok",
+      "warnings": []
+    },
+    "consistency": {
+      "status": "ok",
+      "warnings": []
+    },
+    "despilled": 65,
+    "holesCleared": 24298,
+    "kept": false,
+    "v12": {
+      "framing": {
+        "status": "ok",
+        "minTall": 1,
+        "frames": [
+          {
+            "frame": "idle-1",
+            "ok": true,
+            "reasons": [],
+            "tall": 1.952,
+            "touches": []
+          }
+        ]
+      },
+      "height": {
+        "target": 264,
+        "scales": [
+          0.25047
+        ],
+        "canvas": {
+          "width": 143,
+          "height": 272
+        },
+        "baseline": 268,
+        "heights": [
+          264
+        ]
+      },
+      "frames": {
+        "status": "ok",
+        "warnings": []
+      },
+      "facing": {},
+      "halo": 0,
+      "measured": {
+        "saturation": 0.6156,
+        "value": 0.3409
+      },
+      "suggest": null,
+      "fixed": null
+    }
+  }
+}
