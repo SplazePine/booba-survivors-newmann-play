@@ -774,6 +774,34 @@
       "tool": "sprite-maker",
       "version": "1.2",
       "source": "grok-imagine"
+    },
+    "scarlet-plate-nw": {
+      "file": "assets/scarlet-plate-nw.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "scarlet-plate-ne": {
+      "file": "assets/scarlet-plate-ne.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "scarlet-plate-sw": {
+      "file": "assets/scarlet-plate-sw.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "scarlet-plate-se": {
+      "file": "assets/scarlet-plate-se.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
     }
   }
 }

@@ -46,3 +46,9 @@
 ## Smart Tile v1.2.1 Runtime Normal & Specular Tuning
 **Requested:** 2026-12-21 (during Scarlet Nave visual fidelity unification on Front Door v1.16).
 **Why:** vendor/smart-tile.js already uploads atlas_a and atlas_b with gl.LINEAR, but FLOOR_FRAG_SHADER has no runtime normalAmplitude or specularScale uniform options on createSmartTileBridge. Exposing { normalAmplitude, specularScale } would let games dial in smooth painted stone vs. crisp relief per biome without having to smooth source tiles and recompile packs.
+
+---
+
+## Smart Tile v1.2.1 Native Painted Room Plate / Lighting-Only Overlay Mode
+**Requested:** 2026-12-21 (during Scarlet Nave Hades/Bastion 2x2 Painted Room Plate upgrade on Front Door v1.16).
+**Why:** vendor/smart-tile.js currently composites WebGL2 Smart Tile output through combineAB(A, B, W) over a solid floor mask, requiring games that use high-resolution non-repeating painted room plates to blend via translucent floor plates + borderless SmartTilePack sources. Adding a native `{ roomPlate, overlayMode: 'lightingAndWear' }` option on `createSmartTileBridge` would let the WebGL2 shader multiply/screen dynamic 10+6 lights, Slot 2 animated caustics, and combat wear directly over a high-res painted room texture in a single GPU pass.

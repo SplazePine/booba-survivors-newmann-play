@@ -159,25 +159,25 @@
     {
       "id": "src.covenantThrall",
       "path": "sources/covenant-thrall.png",
-      "description": "Blood Thrall (fodder) \u2014 compact hunched Scarlet Covenant cultist acolyte",
+      "description": "Blood Thrall (fodder) — compact hunched Scarlet Covenant cultist acolyte",
       "sha256": "f86f3678f214d4eec8b4bdc6313f94c358f83561b95ca9fa57d51e68e9e604ee"
     },
     {
       "id": "src.covenantWarden",
       "path": "sources/covenant-warden.png",
-      "description": "Sanctum Warden (bruiser) \u2014 hulking broad-shouldered Scarlet Covenant cathedral knight",
+      "description": "Sanctum Warden (bruiser) — hulking broad-shouldered Scarlet Covenant cathedral knight",
       "sha256": "5db2e6260b37438d47a587e2ae0d0377bc4f30841c8f7af88a449ace12bb05c4"
     },
     {
       "id": "src.covenantHexer",
       "path": "sources/covenant-hexer.png",
-      "description": "Choir Hexer (ranged) \u2014 veiled levitating Scarlet Covenant blood-priestess",
+      "description": "Choir Hexer (ranged) — veiled levitating Scarlet Covenant blood-priestess",
       "sha256": "3f20324216b754bf839cf1a3127dba38efe3aec19367f29e1fbf02d25db769f3"
     },
     {
       "id": "src.covenantVowhunter",
       "path": "sources/covenant-vowhunter.png",
-      "description": "Vow-Hunter (dasher) \u2014 sleek hooded Scarlet Covenant inquisitor assassin",
+      "description": "Vow-Hunter (dasher) — sleek hooded Scarlet Covenant inquisitor assassin",
       "sha256": "690387991ee75310269f16c5c0a6b7c503b3115317b9e1bcc996c9d8de7a0cb9"
     },
     {
@@ -815,6 +815,30 @@
       "path": "sources/gothic-buttress-pier-src.png",
       "sha256": "364a26e406496a8a6fa70c7b37b0833fb8b3b454dd8915a1ef4b6d39527156b0",
       "description": "64x96px carved 2.5D gothic stone buttress pillar cut via Sprite Maker v1.2 cut-prop (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.scarletPlateNW",
+      "path": "sources/scarlet-plate-nw-src.png",
+      "sha256": "1e312f9ae78d23556944cbbd69e4344fbb3181f6600177b864f4cf43d7bab386",
+      "description": "2x painted gothic cathedral NW quadrant room plate (1024x819, Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.scarletPlateNE",
+      "path": "sources/scarlet-plate-ne-src.png",
+      "sha256": "fc9e605b3191c0c1e019322336d8316eb2a5009451ca9b57df3e6960cf21d6c3",
+      "description": "2x painted gothic cathedral NE quadrant room plate (1024x819, Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.scarletPlateSW",
+      "path": "sources/scarlet-plate-sw-src.png",
+      "sha256": "1448e874f12d7f52a56d973aaaa82f6ca6d81322d01e05b6a0819bdbcfcaa601",
+      "description": "2x painted gothic cathedral SW quadrant room plate (1024x819, Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.scarletPlateSE",
+      "path": "sources/scarlet-plate-se-src.png",
+      "sha256": "7eddb340ce61dd31e5930d1b000339d27f79de66b0860427f0c120a692148d97",
+      "description": "2x painted gothic cathedral SE quadrant room plate (1024x819, Grok Imagine + Sprite Maker v1.2)"
     }
   ],
   "steps": [
@@ -2880,6 +2904,38 @@
         "src.gothicButtressPier"
       ],
       "out": "gothicButtressPier"
+    },
+    {
+      "id": "adopt.scarletPlateNW",
+      "op": "adopt",
+      "in": [
+        "src.scarletPlateNW"
+      ],
+      "out": "scarletPlateNW"
+    },
+    {
+      "id": "adopt.scarletPlateNE",
+      "op": "adopt",
+      "in": [
+        "src.scarletPlateNE"
+      ],
+      "out": "scarletPlateNE"
+    },
+    {
+      "id": "adopt.scarletPlateSW",
+      "op": "adopt",
+      "in": [
+        "src.scarletPlateSW"
+      ],
+      "out": "scarletPlateSW"
+    },
+    {
+      "id": "adopt.scarletPlateSE",
+      "op": "adopt",
+      "in": [
+        "src.scarletPlateSE"
+      ],
+      "out": "scarletPlateSE"
     }
   ],
   "outputs": [
@@ -3614,6 +3670,30 @@
       "from": "gothicButtressPier",
       "kind": "declared-source",
       "sha256": "364a26e406496a8a6fa70c7b37b0833fb8b3b454dd8915a1ef4b6d39527156b0"
+    },
+    {
+      "file": "assets/scarlet-plate-nw.png",
+      "from": "scarletPlateNW",
+      "kind": "declared-source",
+      "sha256": "1e312f9ae78d23556944cbbd69e4344fbb3181f6600177b864f4cf43d7bab386"
+    },
+    {
+      "file": "assets/scarlet-plate-ne.png",
+      "from": "scarletPlateNE",
+      "kind": "declared-source",
+      "sha256": "fc9e605b3191c0c1e019322336d8316eb2a5009451ca9b57df3e6960cf21d6c3"
+    },
+    {
+      "file": "assets/scarlet-plate-sw.png",
+      "from": "scarletPlateSW",
+      "kind": "declared-source",
+      "sha256": "1448e874f12d7f52a56d973aaaa82f6ca6d81322d01e05b6a0819bdbcfcaa601"
+    },
+    {
+      "file": "assets/scarlet-plate-se.png",
+      "from": "scarletPlateSE",
+      "kind": "declared-source",
+      "sha256": "7eddb340ce61dd31e5930d1b000339d27f79de66b0860427f0c120a692148d97"
     }
   ],
   "listing": {
