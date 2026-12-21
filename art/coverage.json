@@ -694,12 +694,6 @@
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "gothic-chamfer-wall-2x": {
-      "file": "assets/gothic-chamfer-wall-2x.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
     "gothic-corner-buttress-2x": {
       "file": "assets/gothic-corner-buttress-2x.png",
       "kind": "declared-source",
@@ -732,6 +726,30 @@
     },
     "icon-sigil-2x": {
       "file": "assets/icon-sigil-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-cap-obsidian": {
+      "file": "assets/wall-cap-obsidian.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-facade-gothic": {
+      "file": "assets/wall-facade-gothic.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-pier-gothic": {
+      "file": "assets/wall-pier-gothic.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-skirt-abyss": {
+      "file": "assets/wall-skirt-abyss.png",
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"

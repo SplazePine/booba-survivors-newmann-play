@@ -739,12 +739,6 @@
       "description": "Swaying gothic hanging abyssal lantern with amber-gold flame & violet-cyan rim alpha cutout (Grok Imagine + Sprite Maker v1.2)"
     },
     {
-      "id": "src.gothicChamferWall2x",
-      "path": "sources/gothic-chamfer-wall-2x-src.png",
-      "sha256": "514cd9ad413fa584f83b67f91061ca0ddd0f6e9f6df88762113045f65b93d415",
-      "description": "2x supersampled 45-degree beveled obsidian-slate & brass gothic chamfer wall trim (Grok Imagine + Sprite Maker v1.2)"
-    },
-    {
       "id": "src.gothicCornerButtress2x",
       "path": "sources/gothic-corner-buttress-2x-src.png",
       "sha256": "b84e3fb3e41ca1cdfa49f99a4269dfce06cc48c445b1cd5c3db6771b9617b966",
@@ -779,6 +773,30 @@
       "path": "sources/icon-sigil-2x-src.png",
       "sha256": "f5047e3502521cee46171b5a375302ee1b47b273ea6a5c35cd0bfac4b526c807",
       "description": "2x painted gothic Arcane Sigil HUD weapon icon (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.wallCapObsidian",
+      "path": "sources/wall-cap-obsidian-src.png",
+      "sha256": "517837013440c207044b52d4baf06cc085dc53ad5a55ca319b866360b0b3fb6e",
+      "description": "Dark carved gothic obsidian-slate wall top cap L* 14-19 #1d1924 (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.wallFacadeGothic",
+      "path": "sources/wall-facade-gothic-src.png",
+      "sha256": "c7aaddff58744a419ab16619014632f62bc92a7faf52cc9dfe46430fce67cc40",
+      "description": "2x 2.5D south-facing carved gothic blind-arch obsidian-slate wall facade (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.wallPierGothic",
+      "path": "sources/wall-pier-gothic-src.png",
+      "sha256": "466d7de3fc376e08d9a61dcf93ee71ddf3171fe1e37452cbc2c59e10147fa68a",
+      "description": "2x orthographic 2x2 gothic buttress & doorway gate-pier with obsidian cap & crimson-gold trim (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.wallSkirtAbyss",
+      "path": "sources/wall-skirt-abyss-src.png",
+      "sha256": "a3230bb02d3f3f88e97ed267b0ea6e4b2883b9a1093a32ee02ad031e99dda1c6",
+      "description": "2x 64px dark craggy obsidian-slate stone abyss drop-off foundation skirt (Grok Imagine + Sprite Maker v1.2)"
     }
   ],
   "steps": [
@@ -2742,14 +2760,6 @@
       "out": "abyssLanternTwilight"
     },
     {
-      "id": "adopt.gothicChamferWall2x",
-      "op": "adopt",
-      "in": [
-        "src.gothicChamferWall2x"
-      ],
-      "out": "gothicChamferWall2x"
-    },
-    {
       "id": "adopt.gothicCornerButtress2x",
       "op": "adopt",
       "in": [
@@ -2796,6 +2806,38 @@
         "src.iconSigil2x"
       ],
       "out": "iconSigil2x"
+    },
+    {
+      "id": "adopt.wallCapObsidian",
+      "op": "adopt",
+      "in": [
+        "src.wallCapObsidian"
+      ],
+      "out": "wallCapObsidian"
+    },
+    {
+      "id": "adopt.wallFacadeGothic",
+      "op": "adopt",
+      "in": [
+        "src.wallFacadeGothic"
+      ],
+      "out": "wallFacadeGothic"
+    },
+    {
+      "id": "adopt.wallPierGothic",
+      "op": "adopt",
+      "in": [
+        "src.wallPierGothic"
+      ],
+      "out": "wallPierGothic"
+    },
+    {
+      "id": "adopt.wallSkirtAbyss",
+      "op": "adopt",
+      "in": [
+        "src.wallSkirtAbyss"
+      ],
+      "out": "wallSkirtAbyss"
     }
   ],
   "outputs": [
@@ -3454,12 +3496,6 @@
       "sha256": "189d75f5f706768271ab0b5df179d3b31297feef4d3cbd04fa4b7b0cc1aa4ff6"
     },
     {
-      "file": "assets/gothic-chamfer-wall-2x.png",
-      "from": "gothicChamferWall2x",
-      "kind": "declared-source",
-      "sha256": "514cd9ad413fa584f83b67f91061ca0ddd0f6e9f6df88762113045f65b93d415"
-    },
-    {
       "file": "assets/gothic-corner-buttress-2x.png",
       "from": "gothicCornerButtress2x",
       "kind": "declared-source",
@@ -3494,6 +3530,30 @@
       "from": "iconSigil2x",
       "kind": "declared-source",
       "sha256": "f5047e3502521cee46171b5a375302ee1b47b273ea6a5c35cd0bfac4b526c807"
+    },
+    {
+      "file": "assets/wall-cap-obsidian.png",
+      "from": "wallCapObsidian",
+      "kind": "declared-source",
+      "sha256": "517837013440c207044b52d4baf06cc085dc53ad5a55ca319b866360b0b3fb6e"
+    },
+    {
+      "file": "assets/wall-facade-gothic.png",
+      "from": "wallFacadeGothic",
+      "kind": "declared-source",
+      "sha256": "c7aaddff58744a419ab16619014632f62bc92a7faf52cc9dfe46430fce67cc40"
+    },
+    {
+      "file": "assets/wall-pier-gothic.png",
+      "from": "wallPierGothic",
+      "kind": "declared-source",
+      "sha256": "466d7de3fc376e08d9a61dcf93ee71ddf3171fe1e37452cbc2c59e10147fa68a"
+    },
+    {
+      "file": "assets/wall-skirt-abyss.png",
+      "from": "wallSkirtAbyss",
+      "kind": "declared-source",
+      "sha256": "a3230bb02d3f3f88e97ed267b0ea6e4b2883b9a1093a32ee02ad031e99dda1c6"
     }
   ],
   "listing": {

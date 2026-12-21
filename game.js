@@ -244,33 +244,29 @@ function applySunkenReliquaryLayout(dmap) {
     }
   };
 
-  // 1. Entry Vestibule (South): octagonal/chamfered safe spawn chamber
-  carveChamferRect(37, 56, 62, 73, 5);
+  // 1. Entry Vestibule (South): clean 90-degree orthogonal safe spawn chamber
+  carveChamferRect(37, 56, 62, 73, 0);
   // Wide north processional threshold into the Grand Nave
   carveChamferRect(44, 53, 55, 58, 0);
 
-  // 2. The Grand Nave (Center): vaulted processional hall with 45-degree chamfered corners & colonnade buttresses
-  carveChamferRect(32, 25, 67, 55, 5);
-  // 45-degree chamfered stone colonnade buttresses projecting along West & East nave walls (non-boxy gothic rhythm)
-  const addButtress = (x0, y0, x1, y1, side) => {
+  // 2. The Grand Nave (Center): clean 90-degree vaulted processional hall with protruding square gothic buttress piers
+  carveChamferRect(32, 25, 67, 55, 0);
+  // Protruding 90-degree square stone colonnade buttresses along West & East nave walls
+  const addButtress = (x0, y0, x1, y1) => {
     for (let gy = y0; gy <= y1; gy++) {
-      for (let gx = x0; gx <= x1; gx++) {
-        const edgeX = side === "west" ? (gx === x1) : (gx === x0);
-        if (edgeX && (gy === y0 || gy === y1)) continue; // 45-degree beveled inner shoulders
-        wallCell(gx, gy);
-      }
+      for (let gx = x0; gx <= x1; gx++) wallCell(gx, gy);
     }
   };
-  addButtress(32, 32, 35, 36, "west");
-  addButtress(32, 44, 35, 48, "west");
-  addButtress(64, 32, 67, 36, "east");
-  addButtress(64, 44, 67, 48, "east");
+  addButtress(32, 33, 34, 35);
+  addButtress(32, 45, 34, 47);
+  addButtress(65, 33, 67, 35);
+  addButtress(65, 45, 67, 47);
 
-  // 3. Flanking Side Chapels (West & East): chamfered vaulted chapels + recessed apse bays
-  carveChamferRect(8, 26, 27, 54, 5);
-  carveChamferRect(6, 36, 10, 44, 2);
-  carveChamferRect(72, 26, 91, 54, 5);
-  carveChamferRect(89, 36, 93, 44, 2);
+  // 3. Flanking Side Chapels (West & East): clean 90-degree orthogonal vaulted chapels + recessed apse bays
+  carveChamferRect(8, 26, 27, 54, 0);
+  carveChamferRect(6, 36, 10, 44, 0);
+  carveChamferRect(72, 26, 91, 54, 0);
+  carveChamferRect(89, 36, 93, 44, 0);
 
   // 6 true East-West doorways piercing the 4-cell gothic partition walls (gx 28..31 and gx 68..71)
   const ewDoorSpecs = [
@@ -1312,8 +1308,8 @@ const GLACIAL_CLOISTER_THEME = Object.freeze({
 });
 const SCARLET_NAVE_THEME = Object.freeze({
   bg: "#12070c",
-  wallFill: "#1a0a10",
-  wallRim: "#7d293e",
+  wallFill: "#1d1924",
+  wallRim: "#c9984f",
   floorPrimary: "#2e1620",
   floorSecondary: "#371b27",
   barricadeFill: "#b86b24",
@@ -1600,7 +1596,7 @@ const ABYSS_PARALLAX = Object.freeze({
 const ABYSS_ASTROLABE_OUTER_RAD_PER_SEC = 0.025;
 const ABYSS_ASTROLABE_INNER_RAD_PER_SEC = -0.04;
 const ABYSS_ASTROLABE_RAD_PER_SEC = ABYSS_ASTROLABE_OUTER_RAD_PER_SEC;
-const DROP_OFF_SKIRT_DEPTH_PX = 48;
+const DROP_OFF_SKIRT_DEPTH_PX = 64;
 
 const abyssFx = modules.effectsSystem.createEffects({
   maxParticles: 128,
@@ -1667,8 +1663,9 @@ const scarletAbyssState = {
   westFlanks: [],
   eastFlanks: [],
   northRims: [],
-  diagonalChamfers: [],
-  cornerButtresses: [],
+  southWallRuns: [],
+  innerWallBevels: [],
+  gothicButtressPiers: [],
   floorMedallions: [],
   stainedShafts: [],
   emberAcc: 0,
@@ -1694,8 +1691,9 @@ function initScarletParallaxAbyss(dmap) {
   scarletAbyssState.westFlanks = [];
   scarletAbyssState.eastFlanks = [];
   scarletAbyssState.northRims = [];
-  scarletAbyssState.diagonalChamfers = [];
-  scarletAbyssState.cornerButtresses = [];
+  scarletAbyssState.southWallRuns = [];
+  scarletAbyssState.innerWallBevels = [];
+  scarletAbyssState.gothicButtressPiers = [];
   scarletAbyssState.floorMedallions = [];
   scarletAbyssState.stainedShafts = [];
   scarletAbyssState.emberAcc = 0;
@@ -1797,40 +1795,65 @@ function initScarletParallaxAbyss(dmap) {
     const py = cy * ABYSS_PARALLAX.mist + (E.rng() - 0.5) * VIEW_H * 1.6;
     abyssFx.burst(presets[i % presets.length], px, py);
   }
-  // 45-degree diagonal chamfered wall runs & corner buttress piers (eliminates blocky staircase corners)
-  const usedDiag = new Uint8Array(cols * rows);
-  const dirs = [[1, 1, Math.PI * 0.25], [1, -1, -Math.PI * 0.25]];
-  for (const [dx, dy, ang] of dirs) {
-    for (let gy = 1; gy < rows - 1; gy++) {
-      for (let gx = 1; gx < cols - 1; gx++) {
-        if (kindAt(gx, gy) !== 2 || usedDiag[gy * cols + gx]) continue;
-        if (kindAt(gx + dx, gy + dy) !== 2) continue;
-        const sideA = kindAt(gx + dx, gy);
-        const sideB = kindAt(gx, gy + dy);
-        if (!((sideA === 1 && sideB === 0) || (sideA === 0 && sideB === 1))) continue;
-        let len = 1;
-        let cx0 = gx, cy0 = gy;
-        while (cx0 + dx >= 1 && cx0 + dx < cols - 1 && cy0 + dy >= 1 && cy0 + dy < rows - 1 && kindAt(cx0 + dx, cy0 + dy) === 2) {
-          const sA = kindAt(cx0 + dx, cy0);
-          const sB = kindAt(cx0, cy0 + dy);
-          if (!((sA === 1 && sB === 0) || (sA === 0 && sB === 1))) break;
-          usedDiag[cy0 * cols + cx0] = 1;
-          cx0 += dx; cy0 += dy;
-          len++;
-        }
-        usedDiag[cy0 * cols + cx0] = 1;
-        if (len >= 2) {
-          const mx = ((gx + cx0) * 0.5 + 0.5) * cs;
-          const my = ((gy + cy0) * 0.5 + 0.5) * cs;
-          const spanPx = Math.hypot((cx0 - gx) * cs, (cy0 - gy) * cs) + cs * 0.85;
-          scarletAbyssState.diagonalChamfers.push({ x: mx, y: my, len: spanPx, angle: ang });
-        }
+  // 1. Interior south-facing wall runs (for 54px carved gothic blind-arch facades + 22px dark AO grounding shadows)
+  for (let gy = 0; gy < rows - 1; gy++) {
+    let rStart = -1;
+    for (let gx = 0; gx <= cols; gx++) {
+      const isSouthFace = gx < cols && kindAt(gx, gy) === 2 && kindAt(gx, gy + 1) === 1;
+      if (isSouthFace && rStart < 0) rStart = gx;
+      if (!isSouthFace && rStart >= 0) {
+        scarletAbyssState.southWallRuns.push({ x: rStart * cs, y: (gy + 1) * cs, w: (gx - rStart) * cs, h: 54 });
+        rStart = -1;
       }
     }
   }
 
-  // Outer & inner corner buttress piers where two exposed wall faces meet
-  const buttressSet = new Set();
+  // 2. Crisp 2px burnished crimson-gold inner bevel runs along every wall-to-floor boundary edge
+  for (let gy = 0; gy < rows; gy++) {
+    let sStart = -1, nStart = -1;
+    for (let gx = 0; gx <= cols; gx++) {
+      const isS = gx < cols && kindAt(gx, gy) === 2 && kindAt(gx, gy + 1) === 1;
+      if (isS && sStart < 0) sStart = gx;
+      if (!isS && sStart >= 0) {
+        scarletAbyssState.innerWallBevels.push({ x: sStart * cs, y: (gy + 1) * cs - 2, w: (gx - sStart) * cs, h: 2, dir: "h" });
+        sStart = -1;
+      }
+      const isN = gx < cols && kindAt(gx, gy) === 2 && kindAt(gx, gy - 1) === 1;
+      if (isN && nStart < 0) nStart = gx;
+      if (!isN && nStart >= 0) {
+        scarletAbyssState.innerWallBevels.push({ x: nStart * cs, y: gy * cs, w: (gx - nStart) * cs, h: 2, dir: "h" });
+        nStart = -1;
+      }
+    }
+  }
+  for (let gx = 0; gx < cols; gx++) {
+    let eStart = -1, wStart = -1;
+    for (let gy = 0; gy <= rows; gy++) {
+      const isE = gy < rows && kindAt(gx, gy) === 2 && kindAt(gx + 1, gy) === 1;
+      if (isE && eStart < 0) eStart = gy;
+      if (!isE && eStart >= 0) {
+        scarletAbyssState.innerWallBevels.push({ x: (gx + 1) * cs - 2, y: eStart * cs, w: 2, h: (gy - eStart) * cs, dir: "v" });
+        eStart = -1;
+      }
+      const isW = gy < rows && kindAt(gx, gy) === 2 && kindAt(gx - 1, gy) === 1;
+      if (isW && wStart < 0) wStart = gy;
+      if (!isW && wStart >= 0) {
+        scarletAbyssState.innerWallBevels.push({ x: gx * cs, y: wStart * cs, w: 2, h: (gy - wStart) * cs, dir: "v" });
+        wStart = -1;
+      }
+    }
+  }
+
+  // 3. Protruding 2x2 square Gothic Buttress Piers at every 90-degree corner, wall termination & every 5-6 tiles along straight runs
+  const pierCells = [];
+  const tryAddPier = (wx, wy, w, h, hasSouthFloor) => {
+    for (const p of pierCells) {
+      if (Math.hypot(p.x - wx, p.y - wy) < cs * 3.4) return;
+    }
+    const p = { x: wx, y: wy, w, h, hasSouthFloor };
+    pierCells.push(p);
+    scarletAbyssState.gothicButtressPiers.push(p);
+  };
   for (let gy = 1; gy < rows - 1; gy++) {
     for (let gx = 1; gx < cols - 1; gx++) {
       if (kindAt(gx, gy) !== 2) continue;
@@ -1838,13 +1861,27 @@ function initScarletParallaxAbyss(dmap) {
       const w0 = kindAt(gx - 1, gy) === 0, e0 = kindAt(gx + 1, gy) === 0;
       const n1 = kindAt(gx, gy - 1) === 1, s1 = kindAt(gx, gy + 1) === 1;
       const w1 = kindAt(gx - 1, gy) === 1, e1 = kindAt(gx + 1, gy) === 1;
-      const isOuterCorner = (n0 && w0) || (n0 && e0) || (s0 && w0) || (s0 && e0);
-      const isInnerCorner = (n1 && w1) || (n1 && e1) || (s1 && w1) || (s1 && e1);
-      if (!isOuterCorner && !isInnerCorner) continue;
-      const key = Math.floor(gx / 2) + "," + Math.floor(gy / 2);
-      if (buttressSet.has(key)) continue;
-      buttressSet.add(key);
-      scarletAbyssState.cornerButtresses.push({ x: (gx + 0.5) * cs, y: (gy + 0.5) * cs, size: isOuterCorner ? 58 : 48 });
+      if ((n0 && w0) || (n0 && e0) || (s0 && w0) || (s0 && e0) || (n1 && w1) || (n1 && e1) || (s1 && w1) || (s1 && e1)) {
+        tryAddPier((gx + 0.5) * cs, (gy + 0.5) * cs, 74, 84, s1);
+      }
+    }
+  }
+  for (const run of scarletAbyssState.southWallRuns) {
+    if (run.w >= cs * 7) {
+      const step = 5 * cs;
+      for (let ox = step; ox <= run.w - step * 0.6; ox += step) {
+        tryAddPier(run.x + ox, run.y - cs * 0.45, 72, 82, true);
+      }
+    }
+  }
+  for (const fl of scarletAbyssState.westFlanks) {
+    if (fl.h >= cs * 7) {
+      for (let oy = cs * 5; oy <= fl.h - cs * 3; oy += cs * 5) tryAddPier(fl.x + cs * 0.35, fl.y + oy, 70, 80, false);
+    }
+  }
+  for (const fl of scarletAbyssState.eastFlanks) {
+    if (fl.h >= cs * 7) {
+      for (let oy = cs * 5; oy <= fl.h - cs * 3; oy += cs * 5) tryAddPier(fl.x - cs * 0.35, fl.y + oy, 70, 80, false);
     }
   }
 
@@ -2092,9 +2129,22 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
   if (typeof window !== "undefined") window.__scarletAbyss = scarletAbyssState.lastOffsets;
 }
 
+function drawSoftAOShadow(targetCtx, x, y, w, depthPx, baseAlpha) {
+  const bands = [
+    [0.00, 0.28, 1.00],
+    [0.28, 0.26, 0.68],
+    [0.54, 0.24, 0.36],
+    [0.78, 0.22, 0.14],
+  ];
+  for (const [o, h, mult] of bands) {
+    drawRect(targetCtx, Math.round(x), Math.round(y + depthPx * o), Math.round(w), Math.max(1, Math.ceil(depthPx * h)), "#06030a", baseAlpha * mult);
+  }
+}
+
 function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
-  if (!IMG.dropOffSkirtScarlet) return;
-  const pad = 80;
+  const skirtImg = IMG.wallSkirtAbyss || IMG.dropOffSkirtScarlet;
+  if (!skirtImg) return;
+  const pad = 110;
   const tileW = 160;
   for (const run of scarletAbyssState.southRuns) {
     if (run.x + run.w < visX - pad || run.x > visX + visW + pad || run.y + run.h < visY - pad || run.y > visY + visH + pad) continue;
@@ -2102,49 +2152,75 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
     const endX = run.x + run.w;
     while (x < endX) {
       const segW = Math.min(tileW, endX - x);
-      drawSprite(targetCtx, IMG.dropOffSkirtScarlet, Math.round(x + segW * 0.5), Math.round(run.y + run.h * 0.5), {
-        w: segW + 1,
+      drawSprite(targetCtx, skirtImg, Math.round(x + segW * 0.5), Math.round(run.y + run.h * 0.5), {
+        w: segW + 2,
         h: run.h,
         alpha: 0.99,
       });
       x += segW;
     }
-    // Crisp cool-cyan / moonlight bevel rim separating playable floor from the abyss (L* ~19 rendered)
-    drawRect(targetCtx, run.x, run.y, run.w, 3, "#7ce2ff", 0.72);
+    drawRect(targetCtx, run.x, run.y, run.w, 2, "#6298c4", 0.44);
+    drawRect(targetCtx, run.x, run.y + 2, run.w, 2, "#0d0a14", 0.90);
   }
   for (const fl of scarletAbyssState.westFlanks) {
     if (fl.x + fl.w < visX - pad || fl.x > visX + visW + pad || fl.y + fl.h < visY - pad || fl.y > visY + visH + pad) continue;
-    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#0d1628", 0.95);
-    drawRect(targetCtx, fl.x, fl.y, 2, fl.h, "#5cc0e0", 0.52);
+    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#120f1a", 0.96);
+    drawRect(targetCtx, fl.x, fl.y, 2, fl.h, "#5a8cb8", 0.42);
   }
   for (const fl of scarletAbyssState.eastFlanks) {
     if (fl.x + fl.w < visX - pad || fl.x > visX + visW + pad || fl.y + fl.h < visY - pad || fl.y > visY + visH + pad) continue;
-    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#080e1c", 0.96);
-    drawRect(targetCtx, fl.x + fl.w - 2, fl.y, 2, fl.h, "#040812", 0.72);
+    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#0c0a12", 0.97);
+    drawRect(targetCtx, fl.x + fl.w - 2, fl.y, 2, fl.h, "#050408", 0.80);
   }
   for (const nr of scarletAbyssState.northRims) {
     if (nr.x + nr.w < visX - pad || nr.x > visX + visW + pad || nr.y + nr.h < visY - pad || nr.y > visY + visH + pad) continue;
-    drawRect(targetCtx, nr.x, nr.y, nr.w, nr.h, "#64c6e4", 0.54);
+    drawRect(targetCtx, nr.x, nr.y, nr.w, nr.h, "#5c92be", 0.42);
   }
-  // Smooth 45-degree chamfered wall bevels + octagonal corner buttress piers (2x Grok Imagine plates)
-  if (IMG.gothicChamferWall2x) {
-    for (const ch of scarletAbyssState.diagonalChamfers) {
-      if (ch.x + ch.len < visX - pad || ch.x - ch.len > visX + visW + pad || ch.y + ch.len < visY - pad || ch.y - ch.len > visY + visH + pad) continue;
-      drawSprite(targetCtx, IMG.gothicChamferWall2x, Math.round(ch.x), Math.round(ch.y), {
-        w: Math.round(ch.len),
-        h: 44,
-        angle: ch.angle,
-        alpha: 0.96,
-      });
+
+  // Crisp 2px burnished crimson-gold inner bevel (#a84b3e / #c9984f) along all obsidian-slate wall top caps
+  for (const bv of scarletAbyssState.innerWallBevels) {
+    if (bv.x + bv.w < visX - pad || bv.x > visX + visW + pad || bv.y + bv.h < visY - pad || bv.y > visY + visH + pad) continue;
+    if (bv.dir === "h") {
+      drawRect(targetCtx, bv.x, bv.y, bv.w, 1.2, "#c9984f", 0.88);
+      drawRect(targetCtx, bv.x, bv.y + 1.1, bv.w, 1.1, "#a84b3e", 0.85);
+    } else {
+      drawRect(targetCtx, bv.x, bv.y, 1.2, bv.h, "#c9984f", 0.85);
+      drawRect(targetCtx, bv.x + 1.1, bv.y, 1.1, bv.h, "#a84b3e", 0.82);
     }
   }
-  if (IMG.gothicCornerButtress2x) {
-    for (const cb of scarletAbyssState.cornerButtresses) {
-      if (cb.x + cb.size < visX - pad || cb.x - cb.size > visX + visW + pad || cb.y + cb.size < visY - pad || cb.y - cb.size > visY + visH + pad) continue;
-      drawSprite(targetCtx, IMG.gothicCornerButtress2x, Math.round(cb.x), Math.round(cb.y), {
-        w: cb.size,
-        h: cb.size,
-        alpha: 0.96,
+
+  // Carved 2.5D south-facing gothic blind-arch wall facades (54px) + 22px dark AO grounding shadow (alpha 0.65)
+  if (IMG.wallFacadeGothic) {
+    for (const sr of scarletAbyssState.southWallRuns) {
+      if (sr.x + sr.w < visX - pad || sr.x > visX + visW + pad || sr.y + sr.h + 24 < visY - pad || sr.y > visY + visH + pad) continue;
+      drawSoftAOShadow(targetCtx, sr.x, sr.y + sr.h - 2, sr.w, 22, 0.65);
+      let x = sr.x;
+      const endX = sr.x + sr.w;
+      while (x < endX) {
+        const segW = Math.min(160, endX - x);
+        drawSprite(targetCtx, IMG.wallFacadeGothic, Math.round(x + segW * 0.5), Math.round(sr.y + sr.h * 0.5), {
+          w: segW + 1,
+          h: sr.h,
+          alpha: 0.99,
+        });
+        x += segW;
+      }
+      drawRect(targetCtx, sr.x, sr.y - 1, sr.w, 1.2, "#c9984f", 0.90);
+      drawRect(targetCtx, sr.x, sr.y + 0.2, sr.w, 1.1, "#a84b3e", 0.86);
+    }
+  }
+
+  // Protruding 2x2 square Gothic Buttress Piers at corners, wall terminations & every 5-6 tiles along straight walls
+  if (IMG.wallPierGothic) {
+    for (const p of scarletAbyssState.gothicButtressPiers) {
+      if (p.x + p.w < visX - pad || p.x - p.w > visX + visW + pad || p.y + p.h + 24 < visY - pad || p.y - p.h > visY + visH + pad) continue;
+      if (p.hasSouthFloor) {
+        drawSoftAOShadow(targetCtx, p.x - p.w * 0.48, p.y + p.h * 0.44, p.w * 0.96, 22, 0.65);
+      }
+      drawSprite(targetCtx, IMG.wallPierGothic, Math.round(p.x), Math.round(p.y), {
+        w: p.w,
+        h: p.h,
+        alpha: 0.99,
       });
     }
   }
@@ -2180,8 +2256,13 @@ function drawScarletFloorInlaysAndShafts(targetCtx, visX, visY, visW, visH) {
     const stStats = (scarletSmartTileBridge && typeof scarletSmartTileBridge.getStats === "function") ? scarletSmartTileBridge.getStats() : null;
     window.__scarletPainterly = {
       active: true,
-      chamferCount: scarletAbyssState.diagonalChamfers.length,
-      buttressCount: scarletAbyssState.cornerButtresses.length,
+      pierCount: scarletAbyssState.gothicButtressPiers.length,
+      southFacadeRuns: scarletAbyssState.southWallRuns.length,
+      innerBevelRuns: scarletAbyssState.innerWallBevels.length,
+      skirtDepthPx: DROP_OFF_SKIRT_DEPTH_PX,
+      aoDepthPx: 22,
+      aoAlpha: 0.65,
+      diagonalStickersRemoved: true,
       medallionCount: scarletAbyssState.floorMedallions.length,
       stainedShaftCount: scarletAbyssState.stainedShafts.length,
       shaftOpacity: 0.13,
@@ -2190,6 +2271,7 @@ function drawScarletFloorInlaysAndShafts(targetCtx, visX, visY, visW, visH) {
       webgl2FallbackCount: stStats ? (stStats.fallbackCount || 0) : 0,
       webgl2Ready: !!(scarletSmartTileBridge && scarletSmartTileBridge.isReady && scarletSmartTileBridge.isReady()),
     };
+    window.__scarletGothicWalls = window.__scarletPainterly;
   }
 }
 
@@ -2210,7 +2292,10 @@ const ART = {
   abyssAstrolabeRings: "./assets/abyss-astrolabe-rings.png",
   abyssChasmMist: "./assets/abyss-chasm-mist.png",
   dropOffSkirtScarlet: "./assets/drop-off-skirt-scarlet.png",
-  gothicChamferWall2x: "./assets/gothic-chamfer-wall-2x.png",
+  wallCapObsidian: "./assets/wall-cap-obsidian.png",
+  wallFacadeGothic: "./assets/wall-facade-gothic.png",
+  wallPierGothic: "./assets/wall-pier-gothic.png",
+  wallSkirtAbyss: "./assets/wall-skirt-abyss.png",
   gothicCornerButtress2x: "./assets/gothic-corner-buttress-2x.png",
   gothicArchPortal2x: "./assets/gothic-arch-portal-2x.png",
   gothicFloorMedallion2x: "./assets/gothic-floor-medallion-2x.png",
@@ -5623,8 +5708,8 @@ function dungeonSprites() {
   const decals = [IMG.decalMosaicScarlet, IMG.decalRubbleScarlet].filter(Boolean);
   return {
     floorSprite: IMG.floor,
-    wallSprite: IMG.wallScarlet || IMG.floor,
-    wallFacadeSprite: IMG.wallFacadeScarlet || null,
+    wallSprite: (!isGlacialCloisterDungeon() && IMG.wallCapObsidian) ? IMG.wallCapObsidian : (IMG.wallScarlet || IMG.floor),
+    wallFacadeSprite: (!isGlacialCloisterDungeon() && IMG.wallFacadeGothic) ? IMG.wallFacadeGothic : (IMG.wallFacadeScarlet || null),
     barricadeSprite: IMG.barricadeScarlet || null,
     floorDecalSprites: decals,
     poiSprite: IMG.poiReliquaryScarlet || null,
@@ -5635,9 +5720,9 @@ function dungeonSprites() {
     borderTrimSprite: IMG.borderTrimScarlet || null,
     carpetSprite: IMG.carpetScarlet || null,
     daisSprite: IMG.daisScarlet || null,
-    wallNorthSprite: IMG.wallNorthScarlet || null,
-    wallSideSprite: IMG.wallSideScarlet || null,
-    wallCornerSprite: IMG.wallCornerScarlet || null,
+    wallNorthSprite: (!isGlacialCloisterDungeon() && IMG.wallCapObsidian) ? IMG.wallCapObsidian : (IMG.wallNorthScarlet || null),
+    wallSideSprite: (!isGlacialCloisterDungeon() && IMG.wallCapObsidian) ? IMG.wallCapObsidian : (IMG.wallSideScarlet || null),
+    wallCornerSprite: (!isGlacialCloisterDungeon() && IMG.wallCapObsidian) ? IMG.wallCapObsidian : (IMG.wallCornerScarlet || null),
     // survivors-map-v1.4: bespoke wall sconce (sprites.sconceSprite) replaces the lo-fi sconce dashes.
     sconceSprite: IMG.wallSconceScarlet || null,
     poiSpritesByKind: {
@@ -5753,11 +5838,14 @@ function drawReliquaryDoorways(vx, vy, vw, vh) {
       const postH = Math.round(cs * 1.48);
       const topBaseY = d.y - d.spanH * 0.5 + 8;
       const botBaseY = d.y + d.spanH * 0.5 + 8;
-      if (jambImg) {
-        drawDecal(ctx, IMG.shadow, d.x, topBaseY - 2, postW + 14, 18, 0.72);
-        drawSprite(ctx, jambImg, d.x, topBaseY, { w: postW, h: postH, anchorY: 1 });
-        drawDecal(ctx, IMG.shadow, d.x, botBaseY - 2, postW + 14, 18, 0.72);
-        drawSprite(ctx, jambImg, d.x, botBaseY, { w: postW, h: postH, anchorY: 1 });
+      const pierImg = (!isGlacialCloisterDungeon() && IMG.wallPierGothic) ? IMG.wallPierGothic : jambImg;
+      if (pierImg) {
+        const pw = (!isGlacialCloisterDungeon() && IMG.wallPierGothic) ? 62 : postW;
+        const ph = (!isGlacialCloisterDungeon() && IMG.wallPierGothic) ? 72 : postH;
+        drawSoftAOShadow(ctx, d.x - pw * 0.48, topBaseY - 4, pw * 0.96, 22, 0.65);
+        drawSprite(ctx, pierImg, d.x, topBaseY, { w: pw, h: ph, anchorY: 1 });
+        drawSoftAOShadow(ctx, d.x - pw * 0.48, botBaseY - 4, pw * 0.96, 22, 0.65);
+        drawSprite(ctx, pierImg, d.x, botBaseY, { w: pw, h: ph, anchorY: 1 });
       }
     } else if ((IMG.gothicArchPortal2x || IMG.archLintelScarlet) && !isGlacialCloisterDungeon()) {
       const portalImg = IMG.gothicArchPortal2x || IMG.archLintelScarlet;
@@ -6539,7 +6627,7 @@ function render() {
       const stSprites = dungeonSprites();
       const stMaskSprites = stSprites ? {
         ...stSprites,
-        ...((relq || useScarletChasm) ? { wallSprite: null, wallCapSprite: IMG.wallScarlet || null } : {}),
+        ...((relq || useScarletChasm) ? { wallSprite: null, wallCapSprite: (!isGlacialCloisterDungeon() && IMG.wallCapObsidian) ? IMG.wallCapObsidian : (IMG.wallScarlet || null) } : {}),
         floorSprite: null,
         stoneFloorSprite: null,
         cavernFloorSprite: null,
@@ -6631,7 +6719,7 @@ function render() {
         if (useScarletChasm) {
           withTransform(ctx, -worldTx, -worldTy, 0, 1, 1, () => drawScarletParallaxAbyss(ctx, camX, camY, false));
         }
-        const fbSprites = useScarletChasm ? { ...dungeonSprites(), wallSprite: null, wallCapSprite: IMG.wallScarlet || null } : dungeonSprites();
+        const fbSprites = useScarletChasm ? { ...dungeonSprites(), wallSprite: null, wallCapSprite: IMG.wallCapObsidian || IMG.wallScarlet || null } : dungeonSprites();
         state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
           theme: useScarletChasm ? { ...activeDungeonTheme(), wallFill: "rgba(0,0,0,0)" } : activeDungeonTheme(),
           elapsedSec: state.t,
