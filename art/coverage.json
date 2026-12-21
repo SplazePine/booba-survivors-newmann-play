@@ -639,6 +639,36 @@
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
+    },
+    "abyss-chasm-base": {
+      "file": "assets/abyss-chasm-base.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "abyss-cathedral-spires": {
+      "file": "assets/abyss-cathedral-spires.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "abyss-astrolabe-rings": {
+      "file": "assets/abyss-astrolabe-rings.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "abyss-chasm-mist": {
+      "file": "assets/abyss-chasm-mist.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "drop-off-skirt-scarlet": {
+      "file": "assets/drop-off-skirt-scarlet.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
     }
   }
 }

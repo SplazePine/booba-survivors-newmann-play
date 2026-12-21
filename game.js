@@ -1584,6 +1584,312 @@ const DBG = E.debug;
 const SAVE = E.save;
 const { ctx, input, camera: cam, fx, loop, lighting, canvas, toasts } = E;
 
+// ============================================================================
+// THE SUNKEN BLOOD-RELIQUARY CHASM — 4-Layer Parallax Abyss + 2.5D Drop-Off Skirt
+// (Engine Front Door v1.16: Sprite System v2.6 + Effects System v2, zero raw ctx calls)
+// ============================================================================
+const ABYSS_PARALLAX = Object.freeze({
+  base: 0.05,
+  spires: 0.14,
+  astrolabe: 0.24,
+  mist: 0.38,
+});
+const ABYSS_ASTROLABE_RAD_PER_SEC = 0.02;
+const DROP_OFF_SKIRT_DEPTH_PX = 44;
+
+const abyssFx = modules.effectsSystem.createEffects({
+  maxParticles: 96,
+  seed: SEED + 913,
+  presets: {
+    chasmEmber: {
+      count: 1,
+      speed: [8, 20],
+      angle: [-Math.PI * 0.62, -Math.PI * 0.38],
+      life: [3.2, 5.6],
+      size: [3.5, 6.2],
+      grow: 0.55,
+      gravity: -7,
+      drag: 0.25,
+      alpha: 0.46,
+      shape: "circle",
+      colorOverLife: ["#621c26", "#46131c", "#26090f"],
+    },
+  },
+});
+
+const scarletAbyssState = {
+  mapId: null,
+  southRuns: [],
+  westFlanks: [],
+  eastFlanks: [],
+  northRims: [],
+  emberAcc: 0,
+  lastOffsets: {
+    camX: 0, camY: 0,
+    l0x: 0, l0y: 0,
+    l1x: 0, l1y: 0,
+    l2x: 0, l2y: 0,
+    l3x: 0, l3y: 0,
+    astrolabeAngle: 0,
+    activeEmbers: 0,
+    skirtSegments: 0,
+    active: false,
+  },
+};
+
+function isScarletChasmActive() {
+  return isCrimsonDungeon() && !isGlacialCloisterDungeon();
+}
+
+function initScarletParallaxAbyss(dmap) {
+  scarletAbyssState.southRuns = [];
+  scarletAbyssState.westFlanks = [];
+  scarletAbyssState.eastFlanks = [];
+  scarletAbyssState.northRims = [];
+  scarletAbyssState.emberAcc = 0;
+  scarletAbyssState.mapId = dmap || null;
+  abyssFx.clear();
+  if (!dmap) return;
+
+  const cs = dmap.cellSize || 40;
+  const cols = dmap.cols || Math.max(1, Math.round((dmap.width || 4000) / cs));
+  const rows = dmap.rows || Math.max(1, Math.round((dmap.height || 3200) / cs));
+  const walk = new Uint8Array(cols * rows);
+  const fz = typeof dmap.getFloorZones === "function" ? dmap.getFloorZones() : null;
+  for (let gy = 0; gy < rows; gy++) {
+    const wy = (gy + 0.5) * cs;
+    const rowOff = gy * cols;
+    for (let gx = 0; gx < cols; gx++) {
+      const wx = (gx + 0.5) * cs;
+      const isW = typeof dmap.isWalkable === "function"
+        ? dmap.isWalkable(wx, wy)
+        : (fz && fz.zones ? fz.zones[rowOff + gx] > 0 : false);
+      if (isW) walk[rowOff + gx] = 1;
+    }
+  }
+  const kind = new Uint8Array(cols * rows);
+  for (let gy = 0; gy < rows; gy++) {
+    const rowOff = gy * cols;
+    for (let gx = 0; gx < cols; gx++) {
+      const idx = rowOff + gx;
+      if (walk[idx] === 1) {
+        kind[idx] = 1;
+      } else {
+        const nF = gy > 0 && walk[idx - cols] === 1;
+        const sF = gy + 1 < rows && walk[idx + cols] === 1;
+        const wF = gx > 0 && walk[idx - 1] === 1;
+        const eF = gx + 1 < cols && walk[idx + 1] === 1;
+        if (nF || sF || wF || eF) kind[idx] = 2;
+      }
+    }
+  }
+  const kindAt = (gx, gy) => (gx < 0 || gy < 0 || gx >= cols || gy >= rows) ? 0 : kind[gy * cols + gx];
+
+  for (let gy = 0; gy < rows; gy++) {
+    let runStart = -1;
+    for (let gx = 0; gx <= cols; gx++) {
+      const exposed = gx < cols && kindAt(gx, gy) === 2 && kindAt(gx, gy + 1) === 0;
+      if (exposed && runStart < 0) runStart = gx;
+      if (!exposed && runStart >= 0) {
+        scarletAbyssState.southRuns.push({
+          x: runStart * cs,
+          y: (gy + 1) * cs - 2,
+          w: (gx - runStart) * cs,
+          h: DROP_OFF_SKIRT_DEPTH_PX,
+        });
+        runStart = -1;
+      }
+    }
+  }
+
+  for (let gy = 0; gy < rows; gy++) {
+    let runStart = -1;
+    for (let gx = 0; gx <= cols; gx++) {
+      const exposed = gx < cols && kindAt(gx, gy) === 2 && kindAt(gx, gy - 1) === 0;
+      if (exposed && runStart < 0) runStart = gx;
+      if (!exposed && runStart >= 0) {
+        scarletAbyssState.northRims.push({
+          x: runStart * cs,
+          y: gy * cs - 2,
+          w: (gx - runStart) * cs,
+          h: 3,
+        });
+        runStart = -1;
+      }
+    }
+  }
+
+  for (let gx = 0; gx < cols; gx++) {
+    let wStart = -1, eStart = -1;
+    for (let gy = 0; gy <= rows; gy++) {
+      const wExp = gy < rows && kindAt(gx, gy) === 2 && kindAt(gx - 1, gy) === 0;
+      if (wExp && wStart < 0) wStart = gy;
+      if (!wExp && wStart >= 0) {
+        scarletAbyssState.westFlanks.push({ x: gx * cs - 5, y: wStart * cs, w: 6, h: (gy - wStart) * cs });
+        wStart = -1;
+      }
+      const eExp = gy < rows && kindAt(gx, gy) === 2 && kindAt(gx + 1, gy) === 0;
+      if (eExp && eStart < 0) eStart = gy;
+      if (!eExp && eStart >= 0) {
+        scarletAbyssState.eastFlanks.push({ x: (gx + 1) * cs - 1, y: eStart * cs, w: 6, h: (gy - eStart) * cs });
+        eStart = -1;
+      }
+    }
+  }
+
+  const cx = (dmap.width || 4000) * 0.5;
+  const cy = (dmap.height || 3200) * 0.65;
+  for (let i = 0; i < 28; i++) {
+    const px = cx * ABYSS_PARALLAX.mist + (E.rng() - 0.5) * VIEW_W * 1.6;
+    const py = cy * ABYSS_PARALLAX.mist + (E.rng() - 0.5) * VIEW_H * 1.6;
+    abyssFx.burst("chasmEmber", px, py);
+  }
+  abyssFx.step(0.5);
+  scarletAbyssState.lastOffsets.skirtSegments =
+    scarletAbyssState.southRuns.length + scarletAbyssState.westFlanks.length + scarletAbyssState.eastFlanks.length;
+}
+
+function stepScarletParallaxAbyss(dt) {
+  if (!isScarletChasmActive()) return;
+  if (scarletAbyssState.mapId !== state.dungeonMap) initScarletParallaxAbyss(state.dungeonMap);
+  const camX = Math.round(viewX()), camY = Math.round(viewY());
+  const p3x = Math.round(camX * ABYSS_PARALLAX.mist);
+  const p3y = Math.round(camY * ABYSS_PARALLAX.mist);
+  scarletAbyssState.emberAcc += dt * 4.5;
+  while (scarletAbyssState.emberAcc >= 1) {
+    scarletAbyssState.emberAcc -= 1;
+    abyssFx.burst("chasmEmber", p3x + E.rng() * VIEW_W, p3y + VIEW_H * (0.2 + E.rng() * 0.85));
+  }
+  abyssFx.step(dt);
+}
+
+function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
+  const dmap = state.dungeonMap;
+  if (!dmap) return;
+  if (scarletAbyssState.mapId !== dmap) initScarletParallaxAbyss(dmap);
+  const mapCx = (dmap.width || 4000) * 0.5 - VIEW_W * 0.5;
+  const mapCy = (dmap.height || 3200) * 0.5 - VIEW_H * 0.5;
+  const relX = ovMode ? 0 : (camX - mapCx);
+  const relY = ovMode ? 0 : (camY - mapCy);
+
+  // Layer 0 — Deep Crimson Abyss Base (Parallax 0.05x, strictly L* 3-7)
+  const l0x = ovMode ? 0 : Math.round(-relX * ABYSS_PARALLAX.base);
+  const l0y = ovMode ? 0 : Math.round(-relY * ABYSS_PARALLAX.base);
+  drawRect(targetCtx, 0, 0, VIEW_W, VIEW_H, "#080406", 1);
+  if (IMG.abyssChasmBase) {
+    const bw = VIEW_W + 260, bh = VIEW_H + 180;
+    const cx0 = Math.round(VIEW_W * 0.5 + clamp(l0x, -120, 120));
+    const cy0 = Math.round(VIEW_H * 0.5 + clamp(l0y, -80, 80));
+    drawSprite(targetCtx, IMG.abyssChasmBase, cx0, cy0, { w: bw, h: bh, alpha: 1 });
+  }
+
+  // Layer 1 — Distant Sunken Cathedral Spires & Inverted Arches (Parallax 0.14x, strictly L* 6-10)
+  const l1x = ovMode ? 0 : Math.round(camX * ABYSS_PARALLAX.spires);
+  const l1y = ovMode ? 0 : Math.round(camY * ABYSS_PARALLAX.spires);
+  if (IMG.abyssCathedralSpires) {
+    const tw = ovMode ? 360 : 512;
+    const th = ovMode ? 360 : 512;
+    const oy = ((l1y % th) + th) % th;
+    let rowIdx = Math.floor(l1y / th);
+    for (let y = -oy - th * 0.5; y < VIEW_H + th; y += th) {
+      const stagger = (rowIdx & 1) ? Math.round(tw * 0.5) : 0;
+      const sx0 = ((l1x + stagger) % tw + tw) % tw;
+      for (let x = -sx0 - tw * 0.5; x < VIEW_W + tw; x += tw) {
+        drawSprite(targetCtx, IMG.abyssCathedralSpires, Math.round(x + tw * 0.5), Math.round(y + th * 0.5), { w: tw + 24, h: th + 24, alpha: 0.90 });
+      }
+      rowIdx++;
+    }
+  }
+
+  // Layer 2 — Giant Slowly Rotating Astrolabe / Blood-Sigil Rings (Parallax 0.24x, 0.02 rad/s, L* 8-12, alpha ~0.16)
+  const l2x = ovMode ? 0 : Math.round(-relX * ABYSS_PARALLAX.astrolabe);
+  const l2y = ovMode ? 0 : Math.round(-relY * ABYSS_PARALLAX.astrolabe);
+  const astroAngle = state.t * ABYSS_ASTROLABE_RAD_PER_SEC;
+  if (IMG.abyssAstrolabeRings) {
+    const mainR = ovMode ? 740 : 820;
+    const sideR = ovMode ? 480 : 620;
+    const ringCenters = [
+      { cx: Math.round(VIEW_W * 0.5 + l2x), cy: Math.round(VIEW_H * 0.5 + l2y), size: mainR, angle: astroAngle, alpha: 0.24 },
+      { cx: Math.round(VIEW_W * 0.5 + l2x - 620), cy: Math.round(VIEW_H * 0.5 + l2y + 220), size: sideR, angle: -astroAngle * 0.85, alpha: 0.20 },
+      { cx: Math.round(VIEW_W * 0.5 + l2x + 620), cy: Math.round(VIEW_H * 0.5 + l2y - 220), size: sideR, angle: -astroAngle * 0.85, alpha: 0.20 },
+    ];
+    for (const rc of ringCenters) {
+      if (rc.cx + rc.size < -120 || rc.cx - rc.size > VIEW_W + 120 || rc.cy + rc.size < -120 || rc.cy - rc.size > VIEW_H + 120) continue;
+      withTransform(targetCtx, rc.cx, rc.cy, 0, 1.0, 0.72, () => {
+        drawSprite(targetCtx, IMG.abyssAstrolabeRings, 0, 0, { w: rc.size, h: rc.size, angle: rc.angle, alpha: rc.alpha });
+      });
+    }
+  }
+
+  // Layer 3 — Drifting Chasm Mist & Rising Ritual Embers (Parallax 0.38x, strictly muted L* <= 14)
+  const l3x = ovMode ? Math.round(state.t * 10) : Math.round(camX * ABYSS_PARALLAX.mist + state.t * 12);
+  const l3y = ovMode ? Math.round(-state.t * 4) : Math.round(camY * ABYSS_PARALLAX.mist - state.t * 5);
+  if (IMG.abyssChasmMist) {
+    const mw = 540, mh = 540;
+    const mx = ((l3x % mw) + mw) % mw;
+    const my = ((l3y % mh) + mh) % mh;
+    for (let y = -my - mh * 0.5; y < VIEW_H + mh; y += mh) {
+      for (let x = -mx - mw * 0.5; x < VIEW_W + mw; x += mw) {
+        drawSprite(targetCtx, IMG.abyssChasmMist, Math.round(x + mw * 0.5), Math.round(y + mh * 0.5), { w: mw + 32, h: mh + 32, alpha: 0.32 });
+      }
+    }
+  }
+  const fxOffX = ovMode ? Math.round((dmap.width * 0.5) * ABYSS_PARALLAX.mist - VIEW_W * 0.5) : Math.round(camX * ABYSS_PARALLAX.mist);
+  const fxOffY = ovMode ? Math.round((dmap.height * 0.5) * ABYSS_PARALLAX.mist - VIEW_H * 0.5) : Math.round(camY * ABYSS_PARALLAX.mist);
+  withTransform(targetCtx, -fxOffX, -fxOffY, 0, 1, 1, () => {
+    abyssFx.drawWorld(targetCtx);
+  });
+
+  const fxStats = abyssFx.getStats();
+  scarletAbyssState.lastOffsets = {
+    camX, camY,
+    l0x, l0y,
+    l1x, l1y,
+    l2x, l2y,
+    l3x, l3y,
+    astrolabeAngle: +astroAngle.toFixed(5),
+    activeEmbers: fxStats.activeParticles || 0,
+    skirtSegments: scarletAbyssState.southRuns.length + scarletAbyssState.westFlanks.length + scarletAbyssState.eastFlanks.length,
+    active: true,
+  };
+  if (typeof window !== "undefined") window.__scarletAbyss = scarletAbyssState.lastOffsets;
+}
+
+function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
+  if (!IMG.dropOffSkirtScarlet) return;
+  const pad = 80;
+  const tileW = 160;
+  for (const run of scarletAbyssState.southRuns) {
+    if (run.x + run.w < visX - pad || run.x > visX + visW + pad || run.y + run.h < visY - pad || run.y > visY + visH + pad) continue;
+    let x = run.x;
+    const endX = run.x + run.w;
+    while (x < endX) {
+      const segW = Math.min(tileW, endX - x);
+      drawSprite(targetCtx, IMG.dropOffSkirtScarlet, Math.round(x + segW * 0.5), Math.round(run.y + run.h * 0.5), {
+        w: segW + 1,
+        h: run.h,
+        alpha: 0.98,
+      });
+      x += segW;
+    }
+    drawRect(targetCtx, run.x, run.y, run.w, 2, "#8f4b5e", 0.55);
+  }
+  for (const fl of scarletAbyssState.westFlanks) {
+    if (fl.x + fl.w < visX - pad || fl.x > visX + visW + pad || fl.y + fl.h < visY - pad || fl.y > visY + visH + pad) continue;
+    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#22141a", 0.92);
+    drawRect(targetCtx, fl.x, fl.y, 2, fl.h, "#6f3c4c", 0.45);
+  }
+  for (const fl of scarletAbyssState.eastFlanks) {
+    if (fl.x + fl.w < visX - pad || fl.x > visX + visW + pad || fl.y + fl.h < visY - pad || fl.y > visY + visH + pad) continue;
+    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#180d12", 0.94);
+    drawRect(targetCtx, fl.x + fl.w - 2, fl.y, 2, fl.h, "#0c0508", 0.65);
+  }
+  for (const nr of scarletAbyssState.northRims) {
+    if (nr.x + nr.w < visX - pad || nr.x > visX + visW + pad || nr.y + nr.h < visY - pad || nr.y > visY + visH + pad) continue;
+    drawRect(targetCtx, nr.x, nr.y, nr.w, nr.h, "#7d4556", 0.48);
+  }
+}
+
 const ART = {
   floor: "./assets/floor-tile.png",
   wallScarlet: "./assets/wall-scarlet.png",
@@ -1595,6 +1901,12 @@ const ART = {
   decalRubbleScarlet: "./assets/decal-rubble-scarlet.png",
   // Engine Front Door v1.11 / survivors-map-v1.3 pre-rendered 2.5D architecture (Sprite Maker v1.2, built-in image generator).
   abyssScarlet: "./assets/abyss-scarlet.png",
+  // Sunken Blood-Reliquary Chasm: 4-layer parallax abyss + 2.5D vertical stone drop-off skirt (Grok Imagine + Sprite Maker v1.2)
+  abyssChasmBase: "./assets/abyss-chasm-base.png",
+  abyssCathedralSpires: "./assets/abyss-cathedral-spires.png",
+  abyssAstrolabeRings: "./assets/abyss-astrolabe-rings.png",
+  abyssChasmMist: "./assets/abyss-chasm-mist.png",
+  dropOffSkirtScarlet: "./assets/drop-off-skirt-scarlet.png",
   floorScarletV2: "./assets/floor-scarlet-v2.png",
   borderTrimScarlet: "./assets/border-trim-scarlet.png",
   carpetScarlet: "./assets/carpet-scarlet.png",
@@ -5786,12 +6098,14 @@ function render() {
   const ovScale = ovTilePx / (state.dungeonMap ? (state.dungeonMap.cellSize || 40) : 40);
   const ovOffX = ovMode ? Math.round((VIEW_W - state.dungeonMap.cols * ovTilePx) * 0.5) : 0;
   const ovOffY = ovMode ? Math.round((VIEW_H - state.dungeonMap.rows * ovTilePx) * 0.5) : 0;
+  const useScarletChasm = isScarletChasmActive();
+  const abyssTick = useScarletChasm ? Math.floor(state.t * 10) : 0;
   if (useScarletSmartTile) {
     withTransform(ctx, ovMode ? 0 : shake.x, ovMode ? 0 : shake.y, 0, 1, 1, () => {
       const stSprites = dungeonSprites();
       const stMaskSprites = stSprites ? {
         ...stSprites,
-        ...(relq ? { wallSprite: null, wallCapSprite: IMG.wallScarlet || null } : {}),
+        ...((relq || useScarletChasm) ? { wallSprite: null, wallCapSprite: IMG.wallScarlet || null } : {}),
         floorSprite: null,
         stoneFloorSprite: null,
         cavernFloorSprite: null,
@@ -5800,8 +6114,8 @@ function render() {
         borderTrimSprite: null,
       } : null;
       const stView = ovMode
-        ? { x: -ovOffX, y: -ovOffY, w: VIEW_W, h: VIEW_H, tilePx: ovTilePx, cacheKey: "ov," + ovTilePx + "," + (state.barricadesBroken || 0) + "," + (state.poisCollected || 0) }
-        : { x: camX, y: camY, w: VIEW_W, h: VIEW_H, tilePx: state.dungeonMap.cellSize || 40, cacheKey: camX + "," + camY + "," + (state.barricadesBroken || 0) + "," + (state.poisCollected || 0) };
+        ? { x: -ovOffX, y: -ovOffY, w: VIEW_W, h: VIEW_H, tilePx: ovTilePx, cacheKey: "ov," + ovTilePx + "," + (state.barricadesBroken || 0) + "," + (state.poisCollected || 0) + "," + abyssTick }
+        : { x: camX, y: camY, w: VIEW_W, h: VIEW_H, tilePx: state.dungeonMap.cellSize || 40, cacheKey: camX + "," + camY + "," + (state.barricadesBroken || 0) + "," + (state.poisCollected || 0) + "," + abyssTick };
       scarletSmartTileBridge.draw(
         ctx,
         stView,
@@ -5809,15 +6123,18 @@ function render() {
           const tx = ovMode ? ovOffX : -camX;
           const ty = ovMode ? ovOffY : -camY;
           const ts = ovMode ? ovScale : 1;
+          if (useScarletChasm) drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode);
           withTransform(targetCtx, tx, ty, 0, ts, ts, () => {
             const useSmartMask = typeof floorColor === "string";
             const mapCam = ovMode ? { x: 0, y: 0, w: state.dungeonMap.width, h: state.dungeonMap.height } : { x: camX, y: camY, w: VIEW_W, h: VIEW_H };
+            if (useScarletChasm) drawScarletDropOffSkirt(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
+            const baseTheme = useScarletChasm ? { ...dTheme, wallFill: "rgba(0,0,0,0)" } : dTheme;
             state.dungeonMap.drawMap(targetCtx, mapCam, {
-              theme: useSmartMask ? { ...dTheme, floorPrimary: floorColor, floorSecondary: floorColor } : dTheme,
+              theme: useSmartMask ? { ...baseTheme, floorPrimary: floorColor, floorSecondary: floorColor } : baseTheme,
               elapsedSec: state.t,
               wallFacadeHeight: 34,
               wallAutoTile: true,
-              abyss: true,
+              abyss: !useScarletChasm,
               abyssParallax: ovMode ? 0 : 0.35,
               floorZones: !useSmartMask,
               floorVariation: !useSmartMask,
@@ -5833,7 +6150,7 @@ function render() {
               floorDim: useSmartMask ? 0 : 0.2,
               carpetDim: useSmartMask ? 0 : 0.22,
               wallAOHeight: 18,
-              voidVignette: true,
+              voidVignette: !useScarletChasm,
               decalDensity: relq ? 0 : 1.0,
               poiScale: 1.25,
               poiGlow: true,
@@ -5876,13 +6193,18 @@ function render() {
   withTransform(ctx, worldTx, worldTy, 0, worldTs, worldTs, () => {
     if (isCrimsonDungeon()) {
       if (!useScarletSmartTile) {
+        if (useScarletChasm) {
+          withTransform(ctx, -worldTx, -worldTy, 0, 1, 1, () => drawScarletParallaxAbyss(ctx, camX, camY, false));
+          drawScarletDropOffSkirt(ctx, camX, camY, VIEW_W, VIEW_H);
+        }
+        const fbSprites = useScarletChasm ? { ...dungeonSprites(), wallSprite: null, wallCapSprite: IMG.wallScarlet || null } : dungeonSprites();
         state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
-          theme: activeDungeonTheme(),
+          theme: useScarletChasm ? { ...activeDungeonTheme(), wallFill: "rgba(0,0,0,0)" } : activeDungeonTheme(),
           elapsedSec: state.t,
           wallFacadeHeight: 34,
           wallAutoTile: true,
           // Layer 1: parallax abyss below the cathedral
-          abyss: true,
+          abyss: !useScarletChasm,
           abyssParallax: 0.35,
           // Layer 2: multi-zone floors (stone variants, border trim, carpet runner, dais)
           floorZones: true,
@@ -5899,11 +6221,11 @@ function render() {
           floorDim: 0.2,
           carpetDim: 0.22,
           wallAOHeight: 18,
-          voidVignette: true,
+          voidVignette: !useScarletChasm,
           decalDensity: 1.0,
           poiScale: 1.25,
           poiGlow: true,
-          sprites: dungeonSprites(),
+          sprites: fbSprites,
         });
       }
       drawReliquarySconces(visX, visY, visW, visH);
@@ -6178,6 +6500,7 @@ if (typeof window !== "undefined") {
       return { selectedWaifu, runWaifu: state.runWaifu, stage: currentStageId() };
     },
     meshDeformer() { return { ...meshDeformerStats, presets: MESH_PRESETS }; },
+    scarletAbyss() { return { ...scarletAbyssState.lastOffsets, parallax: ABYSS_PARALLAX, skirtDepthPx: DROP_OFF_SKIRT_DEPTH_PX, southRuns: scarletAbyssState.southRuns.length, westFlanks: scarletAbyssState.westFlanks.length, eastFlanks: scarletAbyssState.eastFlanks.length, northRims: scarletAbyssState.northRims.length }; },
     ambientCritters() { return Array.isArray(state && state.ambientCritters) ? state.ambientCritters.map((c) => ({ id: c.id, kind: c.kind, x: Math.round(c.x), y: Math.round(c.y) })) : []; },
     dungeonMap() { return state && state.dungeonMap ? state.dungeonMap : null; },
     analyzer() { return dungeonAnalyzer; },
