@@ -4,7 +4,8 @@ import {
   createEngine, clamp, lerp, dist, norm,
   clearFrame, drawTiledFloor, drawSprite, drawSpriteFrame, drawDecal, drawBar, drawRect, drawArcStroke, drawStrokeRect, drawEllipseStroke, drawScreenFlash, withTransform, nameTag, sortByY,
   breatheScale, drawPopups,
-  stepBehaviors, hopBob, chase, orbit, flashDecay, despawnAfter,
+  stepBehaviors, hopBob, chase, orbit, patrol, flashDecay, despawnAfter,
+  createPitchChain,
   hitJuice, stepHitJuice, hitTarget, waveSpawner, magneticPickup,
   createSceneManager, createScene, createSave, createUI3,
   modules,
@@ -20,6 +21,10 @@ import {
   loadAssets, hashHex,
   // Engine Front Door v1.15: Smart Tile System v1.2.1 (WebGL2 Dual-Grid floor + combat wear + A/B combine bridge)
   loadSmartTilePack, createSmartTileBridge,
+  // Engine Front Door v1.16: Sprite Mesh Deformer v1 (Reference Fidelity Lock + Foot-Plant Lock + winding guard + UV inset)
+  createMeshGrid, resetMesh, applyJellyBounce, applyBendSway, applyHitRecoil, applySwingFollowThrough,
+  clampDisplacement, computeMaxDisplacement, lockFootPlant, measureFootPlant, checkMeshWinding, preventFoldOver,
+  drawDeformedSprite, MESH_PRESETS,
 } from "./vendor/newmann.js";
 
 const VIEW_W = 960, VIEW_H = 540;
@@ -37,28 +42,69 @@ const SEED = Number(params.get("seed") || 42);
 let fastMode = params.get("fast") === "1";
 const AUTOSTART = params.get("autostart") === "1";
 // Chapter II & III: ?waifu=vespera starts on Vespera, ?waifu=drya starts on Drya (all 3 unlocked from the start); omitted keeps Crimson.
+const STAGE_RAW = String(params.get("stage") || "").toLowerCase();
 const WAIFU_RAW = String(params.get("waifu") || "").toLowerCase();
-const WAIFU_PARAM = WAIFU_RAW === "vespera" ? 1 : (WAIFU_RAW === "drya" ? 2 : 0);
+const WAIFU_PARAM = WAIFU_RAW === "vespera" || STAGE_RAW === "glacial" || STAGE_RAW === "cloister" ? 1 : (WAIFU_RAW === "drya" ? 2 : 0);
 let selectedWaifu = WAIFU_PARAM; // persists across reset() so Title selection carries into the run
 function isVespera() { return !!state && state.runWaifu === "vespera"; }
 function isDrya() { return !!state && state.runWaifu === "drya"; }
 // Stage 2: The Glacial Cloister is Vespera's stage; Stage 3: The Overgrown Conservatory ambient for Drya.
 function isCloister() { if (!state) return false; return state.mode === "title" ? state.selectedWaifu === 1 : state.runWaifu === "vespera"; }
 function isConservatory() { if (!state) return false; return state.mode === "title" ? state.selectedWaifu === 2 : state.runWaifu === "drya"; }
-// Chapter I (Front Door v1.8): Crimson plays on the Jaquayed classic-dungeon Scarlet Nave map; Vespera & Drya remain untouched.
-let dungeonAnalyzer = null; // Front Door v1.9 run analyzer for Crimson's Scarlet Nave (null for Vespera / Drya)
+// Engine Front Door v1.16: Crimson (The Sunken Reliquary / Scarlet Nave) & Vespera (Vespera's Glacial Cloister) run on Survivors Map v1.4 + Smart Tile v1.2.1.
+let dungeonAnalyzer = null;
 function dungeonEnemyRadius(e) { return e && Number.isFinite(e.r) && e.r > 0 ? e.r : 18; }
-const STAGE_RAW = String(params.get("stage") || "").toLowerCase();
 let selectedCrimsonStage = (STAGE_RAW === "scarlet_nave" || STAGE_RAW === "nave") ? "scarlet_nave" : "reliquary";
 let smartTileOverview = params.get("stoverview") === "1";
-function isCrimsonDungeon() { return !!state && state.runWaifu === "crimson" && !!state.dungeonMap; }
-function isSunkenReliquary() { return isCrimsonDungeon() && state.crimsonStage === "reliquary"; }
+function isGlacialCloisterDungeon() { return !!state && state.runWaifu === "vespera" && !!state.dungeonMap; }
+function isCrimsonDungeon() { return !!state && (state.runWaifu === "crimson" || state.runWaifu === "vespera") && !!state.dungeonMap; }
+function isSunkenReliquary() { return !!state && state.runWaifu === "crimson" && !!state.dungeonMap && state.crimsonStage === "reliquary"; }
+function isHandcraftedDungeon() { return isSunkenReliquary() || isGlacialCloisterDungeon(); }
 function crimsonStageLabel(id) { return (id || selectedCrimsonStage) === "reliquary" ? "THE SUNKEN RELIQUARY" : "THE SCARLET NAVE"; }
+function currentStageId() { return isGlacialCloisterDungeon() ? "glacial_cloister" : (isSunkenReliquary() ? "reliquary" : (isCrimsonDungeon() ? "scarlet_nave" : (isDrya() ? "conservatory" : "cloister"))); }
 
-// ---- Engine Front Door v1.15: Smart Tile System v1.2.1 (Scarlet Nave floor renderer) ----
+// ---- Engine Front Door v1.15/v1.16: Smart Tile System v1.2.1 (Scarlet Nave + Glacial Cloister packs) ----
 const SMART_TILE_PACK_URL = "./assets/smart-tile/scarlet_nave";
+const GLACIAL_TILE_PACK_URL = "./assets/smart-tile/glacial_cloister";
 let scarletSmartTilePack = null;
+let glacialSmartTilePack = null;
+let glacialSmartTileLoadError = null;
 let scarletSmartTileBridge = null;
+function activeSmartTilePack() { return isGlacialCloisterDungeon() ? glacialSmartTilePack : scarletSmartTilePack; }
+function activeDungeonTheme() { return isGlacialCloisterDungeon() ? GLACIAL_CLOISTER_THEME : SCARLET_NAVE_THEME; }
+
+// ---- Engine Front Door v1.16: Sprite Mesh Deformer v1 (hero 12x18, boss 8x12, enemies/props 4x6) ----
+const HERO_DEFORM_MESH = createMeshGrid(MESH_PRESETS.hero.cols, MESH_PRESETS.hero.rows);
+const BOSS_DEFORM_MESH = createMeshGrid(MESH_PRESETS.boss.cols, MESH_PRESETS.boss.rows);
+const ENEMY_DEFORM_MESH = createMeshGrid(MESH_PRESETS.prop.cols, MESH_PRESETS.prop.rows);
+const PROP_DEFORM_MESH = createMeshGrid(MESH_PRESETS.prop.cols, MESH_PRESETS.prop.rows);
+const MESH_DEFORM_MAX_ENEMIES_PER_FRAME = 14;
+let meshDeformEnemiesThisFrame = 0;
+const meshDeformerStats = {
+  heroDraws: 0,
+  bossDraws: 0,
+  enemyDraws: 0,
+  propDraws: 0,
+  foldedTriangles: 0,
+  maxFootDrift: 0,
+  maxDisplacement: 0,
+  hitRecoils: 0,
+  swings: 0,
+};
+function guardAndRecordMesh(mesh) {
+  clampDisplacement(mesh, 0.35);
+  lockFootPlant(mesh, { anchorV: 1 });
+  const fold = preventFoldOver(mesh);
+  if (fold && fold.fixed) lockFootPlant(mesh, { anchorV: 1 });
+  const winding = checkMeshWinding(mesh);
+  if (winding && winding.folded > 0) meshDeformerStats.foldedTriangles += winding.folded;
+  const fp = measureFootPlant(mesh, { anchorV: 1 });
+  if (fp && fp.maxDrift > meshDeformerStats.maxFootDrift) meshDeformerStats.maxFootDrift = fp.maxDrift;
+  const md = computeMaxDisplacement(mesh);
+  if (Number.isFinite(md) && md > meshDeformerStats.maxDisplacement) meshDeformerStats.maxDisplacement = md;
+}
+// Audio System v1.3: rapid-pickup pitch chain for XP gems
+const gemPitchChain = createPitchChain({ windowSec: 0.9, stepSemitones: 1.0, maxSteps: 10 });
 // The Smart Tile renderer keeps its 128x128 RGBA8 wear buffer private and stampWear can only add, so the
 // slow natural wear fade hooks the buffer at creation: the renderer uploads its zero-initialised wearCpu
 // array once with texImage2D(RGBA8, 128, 128); we keep that array reference (the renderer mutates it in
@@ -408,6 +454,261 @@ function applySunkenReliquaryLayout(dmap) {
   return dmap;
 }
 
+// Handcrafted 4-chamber 4000x3200 Glacial Cloister for Vespera (100x80 @ 40px cells):
+// South Entry Courtyard (unobstructed spawn dais, flanked by planted-sway frost banners & 2 low braziers),
+// Central Cloister Nave (Slot 1 frost-trimmed ceremonial runner + 45-deg chamfered colonnades + 10 Slot 3 destructible ice-capped pillars),
+// East & West Reliquary Bays (6 true 2.5D upright icy side-jamb portals + 4 large Slot 2 tactical frozen basins = 96 cells),
+// North Sanctum Dais (elevated circular boss dais framed by 6 tall icy gothic pillars & 18px wall-base AO).
+function applyGlacialCloisterLayout(dmap) {
+  if (!dmap || !dmap._internal || !dmap._internal.grid || !dmap._internal.cellTypes) return dmap;
+  const cols = dmap.cols, rows = dmap.rows, cs = dmap.cellSize || 40;
+  const grid = dmap._internal.grid;
+  const cellTypes = dmap._internal.cellTypes;
+  const fz = typeof dmap.getFloorZones === "function" ? dmap.getFloorZones() : null;
+  const zones = fz ? fz.zones : null;
+
+  grid.fill(0);
+  cellTypes.fill(0);
+  if (zones) zones.fill(0);
+
+  const carveCell = (gx, gy) => {
+    if (gx < 2 || gy < 2 || gx >= cols - 2 || gy >= rows - 2) return;
+    const i = gy * cols + gx;
+    grid[i] = 1;
+    cellTypes[i] = 2; // CELL_FLOOR_STONE
+  };
+  const wallCell = (gx, gy) => {
+    if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return;
+    const i = gy * cols + gx;
+    grid[i] = 0;
+    cellTypes[i] = 0;
+  };
+  const carveChamferRect = (x0, y0, x1, y1, ch) => {
+    for (let gy = y0; gy <= y1; gy++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        const dL = gx - x0, dR = x1 - gx, dT = gy - y0, dB = y1 - gy;
+        if (dL + dT < ch || dR + dT < ch || dL + dB < ch || dR + dB < ch) continue;
+        carveCell(gx, gy);
+      }
+    }
+  };
+  const carveEllipse = (cx, cy, rx, ry) => {
+    const x0 = Math.floor(cx - rx - 1), x1 = Math.ceil(cx + rx + 1);
+    const y0 = Math.floor(cy - ry - 1), y1 = Math.ceil(cy + ry + 1);
+    for (let gy = y0; gy <= y1; gy++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        const dx = (gx - cx) / rx, dy = (gy - cy) / ry;
+        if (dx * dx + dy * dy <= 1.0) carveCell(gx, gy);
+      }
+    }
+  };
+
+  // 1. South Entry Courtyard: chamfered octagonal safe spawn courtyard with recessed lateral alcoves
+  carveChamferRect(36, 57, 63, 74, 5);
+  carveChamferRect(44, 54, 55, 58, 0);
+
+  // 2. Central Cloister Nave: wide vaulted hall with 45-degree chamfered walls & colonnade piers
+  carveChamferRect(31, 25, 68, 55, 5);
+  const addButtress = (x0, y0, x1, y1, side) => {
+    for (let gy = y0; gy <= y1; gy++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        const edgeX = side === "west" ? (gx === x1) : (gx === x0);
+        if (edgeX && (gy === y0 || gy === y1)) continue;
+        wallCell(gx, gy);
+      }
+    }
+  };
+  addButtress(31, 32, 34, 36, "west");
+  addButtress(31, 44, 34, 48, "west");
+  addButtress(65, 32, 68, 36, "east");
+  addButtress(65, 44, 68, 48, "east");
+
+  // 3. East & West Reliquary Bays: vaulted side chapels with safe outer apse alcoves
+  carveChamferRect(7, 25, 26, 55, 5);
+  carveChamferRect(5, 36, 9, 44, 2);
+  carveChamferRect(73, 25, 92, 55, 5);
+  carveChamferRect(90, 36, 94, 44, 2);
+
+  // 6 true East-West doorways piercing the 4-cell icy partition walls (gx 27..30 and gx 69..72)
+  const ewDoorSpecs = [
+    { id: "gdoor_w_north", gx0: 26, gx1: 31, gy0: 28, gy1: 31, jx: 29, label: "West North Reliquary Portal" },
+    { id: "gdoor_w_main",  gx0: 26, gx1: 31, gy0: 38, gy1: 42, jx: 29, label: "West Main Cloister Portal" },
+    { id: "gdoor_w_south", gx0: 26, gx1: 31, gy0: 49, gy1: 52, jx: 29, label: "West South Reliquary Portal" },
+    { id: "gdoor_e_north", gx0: 68, gx1: 73, gy0: 28, gy1: 31, jx: 71, label: "East North Reliquary Portal" },
+    { id: "gdoor_e_main",  gx0: 68, gx1: 73, gy0: 38, gy1: 42, jx: 71, label: "East Main Cloister Portal" },
+    { id: "gdoor_e_south", gx0: 68, gx1: 73, gy0: 49, gy1: 52, jx: 71, label: "East South Reliquary Portal" },
+  ];
+  for (const d of ewDoorSpecs) carveChamferRect(d.gx0, d.gy0, d.gx1, d.gy1, 0);
+
+  // 4. North Sanctum Dais: grand elliptical boss arena
+  carveEllipse(49.5, 14.5, 16.0, 9.5);
+  carveChamferRect(44, 21, 55, 26, 0);
+
+  // Floor zones: Perimeter stone (1), Glacial Slate (0), Frost-Trimmed Runner (2), Elevated Dais (3)
+  if (zones) {
+    for (let gy = 1; gy < rows - 1; gy++) {
+      for (let gx = 1; gx < cols - 1; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] !== 1) continue;
+        const nearWall = grid[i - 1] === 0 || grid[i + 1] === 0 || grid[i - cols] === 0 || grid[i + cols] === 0;
+        zones[i] = nearWall ? 1 : 0;
+      }
+    }
+    // Central Cloister Nave Slot 1 ceremonial runner spine (gx 48..51, gy 20..61)
+    for (let gy = 20; gy <= 61; gy++) {
+      for (let gx = 48; gx <= 51; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] === 1) zones[i] = 2;
+      }
+    }
+    // Transept runner arms into East & West Reliquary Bays (gy 39..41, gx 23..76)
+    for (let gy = 39; gy <= 41; gy++) {
+      for (let gx = 23; gx <= 76; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] === 1) zones[i] = 2;
+      }
+    }
+    // South Entry Courtyard unobstructed spawn dais (49.5, 65.5)
+    for (let gy = 61; gy <= 70; gy++) {
+      for (let gx = 45; gx <= 54; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] === 1 && Math.hypot(gx - 49.5, gy - 65.5) <= 3.4) zones[i] = 3;
+      }
+    }
+    // North Sanctum Dais elevated circular boss arena (49.5, 14.5)
+    for (let gy = 9; gy <= 20; gy++) {
+      for (let gx = 44; gx <= 55; gx++) {
+        const i = gy * cols + gx;
+        const d = Math.hypot(gx - 49.5, gy - 14.5);
+        if (grid[i] === 1 && d <= 4.6) zones[i] = d <= 3.0 ? 2 : 3;
+      }
+    }
+  }
+
+  // Slot 3 Destructible Ice-Capped Pillars: 10 symmetrical 2x2 pillars (40 cells, flat-index-safe)
+  const glPillarSpecs = [
+    { id: "gl_pil_sw1", gx: 42, gy: 50 },
+    { id: "gl_pil_se1", gx: 56, gy: 50 },
+    { id: "gl_pil_sw2", gx: 42, gy: 44 },
+    { id: "gl_pil_se2", gx: 56, gy: 44 },
+    { id: "gl_pil_nw1", gx: 42, gy: 35 },
+    { id: "gl_pil_ne1", gx: 56, gy: 35 },
+    { id: "gl_pil_nw2", gx: 42, gy: 29 },
+    { id: "gl_pil_ne2", gx: 56, gy: 29 },
+    { id: "gl_pil_sanctum_w", gx: 42, gy: 22 },
+    { id: "gl_pil_sanctum_e", gx: 56, gy: 22 },
+  ];
+  const newBarricades = [];
+  for (const p of glPillarSpecs) {
+    const cells = [];
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = (p.gy + dy) * cols + (p.gx + dx);
+        grid[idx] = 0;
+        cellTypes[idx] = CELL_BARRICADE;
+        cells.push(idx);
+      }
+    }
+    newBarricades.push({
+      id: p.id,
+      x: (p.gx + 1) * cs,
+      y: (p.gy + 1) * cs,
+      width: 2 * cs,
+      height: 2 * cs,
+      cells,
+      broken: false,
+      hp: 45,
+      maxHp: 45,
+      floorType: 2,
+      label: "ICE-CAPPED PILLAR",
+    });
+  }
+  dmap.barricades.splice(0, dmap.barricades.length, ...newBarricades);
+
+  const newChambers = [
+    { id: "entry_courtyard", role: "start", style: "stone", x: 50 * cs, y: 65.5 * cs, anchorX: 50 * cs, anchorY: 65.5 * cs, radius: 340, bounds: { minGx: 36, maxGx: 63, minGy: 57, maxGy: 74 } },
+    { id: "cloister_nave", role: "hub", style: "stone", x: 50 * cs, y: 40 * cs, anchorX: 50 * cs, anchorY: 40 * cs, radius: 540, bounds: { minGx: 31, maxGx: 68, minGy: 25, maxGy: 55 } },
+    { id: "west_reliquary_bay", role: "side", style: "stone", x: 17 * cs, y: 40 * cs, anchorX: 17 * cs, anchorY: 40 * cs, radius: 390, bounds: { minGx: 5, maxGx: 26, minGy: 25, maxGy: 55 } },
+    { id: "east_reliquary_bay", role: "side", style: "stone", x: 83 * cs, y: 40 * cs, anchorX: 83 * cs, anchorY: 40 * cs, radius: 390, bounds: { minGx: 73, maxGx: 94, minGy: 25, maxGy: 55 } },
+    { id: "north_sanctum_dais", role: "boss", style: "stone", x: 50 * cs, y: 14.5 * cs, anchorX: 50 * cs, anchorY: 14.5 * cs, radius: 440, bounds: { minGx: 33, maxGx: 66, minGy: 5, maxGy: 24 } },
+  ];
+  dmap.chambers.splice(0, dmap.chambers.length, ...newChambers);
+  dmap.start.x = 50 * cs;
+  dmap.start.y = 65.5 * cs;
+  dmap.bossDen.x = 50 * cs;
+  dmap.bossDen.y = 14.5 * cs;
+  dmap.bossDen.chamberId = "north_sanctum_dais";
+  dmap.bossDen.label = "NORTH SANCTUM DAIS";
+
+  const newPois = [
+    { id: "poi_boss_altar", kind: "boss_altar", label: "THRONE OF THE MIRROR QUEEN", x: 50 * cs, y: 14.5 * cs, radius: 52, collected: false, lightColor: "#7ee8ff" },
+    { id: "poi_shrine_west", kind: "shrine", label: "FROZEN SHRINE (HASTE)", x: 9.5 * cs, y: 40.5 * cs, radius: 44, collected: false, lightColor: "#6fd8ff" },
+    { id: "poi_shrine_east", kind: "shrine", label: "FROZEN SHRINE (FURY)", x: 90.5 * cs, y: 40.5 * cs, radius: 44, collected: false, lightColor: "#6fd8ff" },
+    { id: "poi_hatchery_chest", kind: "relic_chest", label: "WEST GLACIAL RELIQUARY", x: 21.5 * cs, y: 28.5 * cs, radius: 44, collected: false, lightColor: "#9fe8ff" },
+    { id: "poi_evolution_chest", kind: "evolution_chest", label: "EAST GLACIAL RELIQUARY", x: 78.5 * cs, y: 28.5 * cs, radius: 44, collected: false, lightColor: "#9fe8ff" },
+  ];
+  dmap.pois.splice(0, dmap.pois.length, ...newPois);
+
+  dmap.landmarks.splice(0, dmap.landmarks.length,
+    { id: "lm_courtyard", kind: "start_hearth", chamberId: "entry_courtyard", x: 50 * cs, y: 65.5 * cs, label: "SOUTH ENTRY COURTYARD" },
+    { id: "lm_cloister_nave", kind: "nave_crossing", chamberId: "cloister_nave", x: 50 * cs, y: 40.5 * cs, label: "CENTRAL CLOISTER NAVE" },
+    { id: "lm_north_sanctum", kind: "boss_sanctum", chamberId: "north_sanctum_dais", x: 50 * cs, y: 14.5 * cs, label: "NORTH SANCTUM DAIS" }
+  );
+
+  // 6 true 2.5D upright icy side-jamb E-W doorways + 2 N-S arches
+  dmap._reliquaryDoorways = [
+    ...ewDoorSpecs.map((d) => ({
+      id: d.id,
+      label: d.label,
+      orientation: "vertical",
+      x: d.jx * cs,
+      y: ((d.gy0 + d.gy1 + 1) * 0.5) * cs,
+      spanH: (d.gy1 - d.gy0 + 1) * cs,
+    })),
+    { id: "garch_courtyard_north", label: "Cloister Nave South Arch", orientation: "horizontal", x: 50 * cs, y: 55.5 * cs, spanW: 12 * cs },
+    { id: "garch_sanctum_south", label: "North Sanctum Arch", orientation: "horizontal", x: 50 * cs, y: 24.5 * cs, spanW: 12 * cs },
+  ];
+
+  // North-wall sconces for split-budget persistent room lights (slots 0-9)
+  const glSconces = [];
+  let scSeq = 0;
+  for (let gy = 4; gy < rows - 3; gy++) {
+    let lastX = -9999;
+    for (let gx = 6; gx < cols - 6; gx++) {
+      const i = gy * cols + gx;
+      if (grid[i] !== 0 || cellTypes[i] !== 0) continue;
+      if (grid[i + cols] !== 1) continue;
+      if (grid[i - 1] !== 0 || grid[i + 1] !== 0) continue;
+      const wx = (gx + 0.5) * cs;
+      if (wx - lastX < cs * 7) continue;
+      lastX = wx;
+      glSconces.push({
+        id: "gl_sconce_" + (++scSeq),
+        kind: "wall_sconce",
+        x: wx,
+        y: (gy + 0.82) * cs,
+        flickerPhase: scSeq * 1.13,
+        lightRadius: 230,
+        color: "#6ad8ff",
+      });
+    }
+  }
+  dmap._reliquarySconces = glSconces;
+  dmap._reliquary = true;
+  dmap._glacial = true;
+
+  // Trigger native recomputeSDF() & flow invalidation via a 0-cell dummy barricade, then remove it.
+  const dummyId = "__glacial_sdf_sync";
+  dmap.barricades.push({ id: dummyId, x: dmap.start.x, y: dmap.start.y, cells: [], broken: false, hp: 1, maxHp: 1 });
+  dmap.breakBarricade(dummyId);
+  const dIdx = dmap.barricades.findIndex((b) => b.id === dummyId);
+  if (dIdx >= 0) dmap.barricades.splice(dIdx, 1);
+  const fg = typeof dmap.getFogState === "function" ? dmap.getFogState() : null;
+  if (fg && fg.fogGrid) fg.fogGrid.fill(0);
+  if (typeof dmap.clearRenderCache === "function") dmap.clearRenderCache();
+  return dmap;
+}
+
 function seedScarletRitualBasins(dmap, fz, cols, rows, tileIds, barricadeMask) {
   const cs = dmap.cellSize || 40;
   const frost = [];
@@ -482,7 +783,8 @@ function initScarletSmartTileBridge(dmap) {
   smartTileWearDecayUploads = 0;
   smartTileWearLevel = 0;
   smartTileCombatFlashSeq = 0;
-  if (!dmap || !scarletSmartTilePack) return null;
+  const pack = activeSmartTilePack();
+  if (!dmap || !pack) return null;
   const fz = typeof dmap.getFloorZones === "function" ? dmap.getFloorZones() : null;
   const cols = fz ? fz.cols : Math.max(1, Math.round(dmap.width / (dmap.cellSize || 40)));
   const rows = fz ? fz.rows : Math.max(1, Math.round(dmap.height / (dmap.cellSize || 40)));
@@ -490,7 +792,7 @@ function initScarletSmartTileBridge(dmap) {
   const bridge = createSmartTileBridge({
     width: VIEW_W,
     height: VIEW_H,
-    packData: scarletSmartTilePack,
+    packData: pack,
     mapWidth: cols,
     mapHeight: rows,
     caEnabled: true,
@@ -974,7 +1276,7 @@ function collectSmartTileLights(vx, vy) {
 if (typeof Image !== "undefined" && typeof fetch === "function") {
   loadSmartTilePack(SMART_TILE_PACK_URL, { loadLock: true }).then((pack) => {
     scarletSmartTilePack = pack;
-    if (isCrimsonDungeon() && !scarletSmartTileBridge) {
+    if (isCrimsonDungeon() && !isGlacialCloisterDungeon() && !scarletSmartTileBridge) {
       initScarletSmartTileBridge(state.dungeonMap);
       if (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) {
         lighting.ambient("#1c0812", 0.22);
@@ -983,7 +1285,28 @@ if (typeof Image !== "undefined" && typeof fetch === "function") {
   }).catch((err) => {
     scarletSmartTileLoadError = err ? String(err.message || err) : "load error";
   });
+  loadSmartTilePack(GLACIAL_TILE_PACK_URL, { loadLock: true }).then((pack) => {
+    glacialSmartTilePack = pack;
+    if (isGlacialCloisterDungeon() && !scarletSmartTileBridge) {
+      initScarletSmartTileBridge(state.dungeonMap);
+      if (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) {
+        lighting.ambient("#091626", 0.22);
+      }
+    }
+  }).catch((err) => {
+    glacialSmartTileLoadError = err ? String(err.message || err) : "load error";
+  });
 }
+const GLACIAL_CLOISTER_THEME = Object.freeze({
+  bg: "#070e18",
+  wallFill: "#0c1828",
+  wallRim: "#8fd8f2",
+  floorPrimary: "#162436",
+  floorSecondary: "#1c2e44",
+  barricadeFill: "#4a89b8",
+  fogFill: "rgba(5, 11, 20, 0.88)",
+  landmarkGlow: "#7ee8ff",
+});
 const SCARLET_NAVE_THEME = Object.freeze({
   bg: "#12070c",
   wallFill: "#1a0a10",
@@ -1283,6 +1606,8 @@ const ART = {
   chandelierScarlet: "./assets/chandelier-scarlet.png",
   // Engine Front Door v1.14 / survivors-map-v1.4 visual overhaul (Sprite Maker v1.2, built-in image generator).
   sideJambScarlet: "./assets/side-jamb-scarlet.png",
+  sideJambGlacial: "./assets/side-jamb-glacial.png",
+  bannerGlacial: "./assets/banner-glacial.png",
   wallSconceScarlet: "./assets/wall-sconce-scarlet.png",
   hero: "./assets/hero.png",
   shadow: "./assets/shadow.png",
@@ -1541,7 +1866,39 @@ function buildDungeonLandmarks(dmap) {
   }
   return list;
 }
+function buildGlacialCloisterLandmarks() {
+  const cs = (state && state.dungeonMap && state.dungeonMap.cellSize) || 40;
+  return [
+    // South Entry Courtyard: unobstructed spawn dais flanked by 2 low frost lanterns & 4 planted-sway frost banners
+    { kind: "brazier", x: 44.5 * cs, y: 63.5 * cs },
+    { kind: "brazier", x: 55.5 * cs, y: 63.5 * cs },
+    { kind: "banner", x: 42.5 * cs, y: 61.0 * cs },
+    { kind: "banner", x: 57.5 * cs, y: 61.0 * cs },
+    { kind: "banner", x: 42.5 * cs, y: 69.5 * cs },
+    { kind: "banner", x: 57.5 * cs, y: 69.5 * cs },
+    // Central Cloister Nave flanking banners & lanterns
+    { kind: "banner", x: 37.5 * cs, y: 40.5 * cs },
+    { kind: "banner", x: 62.5 * cs, y: 40.5 * cs },
+    { kind: "brazier", x: 38.5 * cs, y: 52.0 * cs },
+    { kind: "brazier", x: 61.5 * cs, y: 52.0 * cs },
+    { kind: "brazier", x: 38.5 * cs, y: 28.5 * cs },
+    { kind: "brazier", x: 61.5 * cs, y: 28.5 * cs },
+    // East & West Reliquary Bay lanterns
+    { kind: "brazier", x: 17.5 * cs, y: 40.5 * cs },
+    { kind: "brazier", x: 82.5 * cs, y: 40.5 * cs },
+    // North Sanctum Dais: 6 tall Y-sorted icy gothic pillars + 2 braziers
+    { kind: "brazier", x: 42.5 * cs, y: 17.5 * cs },
+    { kind: "brazier", x: 57.5 * cs, y: 17.5 * cs },
+    { kind: "gothicPillar", x: 41.0 * cs, y: 12.0 * cs },
+    { kind: "gothicPillar", x: 59.0 * cs, y: 12.0 * cs },
+    { kind: "gothicPillar", x: 38.0 * cs, y: 16.5 * cs },
+    { kind: "gothicPillar", x: 62.0 * cs, y: 16.5 * cs },
+    { kind: "gothicPillar", x: 44.0 * cs, y: 20.5 * cs },
+    { kind: "gothicPillar", x: 56.0 * cs, y: 20.5 * cs },
+  ];
+}
 function stageLandmarks() {
+  if (isGlacialCloisterDungeon()) return buildGlacialCloisterLandmarks();
   if (isCrimsonDungeon()) return buildDungeonLandmarks(state.dungeonMap);
   return isCloister() ? buildCloisterLandmarks() : (isConservatory() ? buildConservatoryLandmarks() : buildLandmarks());
 }
@@ -2178,6 +2535,13 @@ function iceLanceDetonate(b, pal) {
   }
 }
 function castIceNova(h, N, reach, dmg, delayIdx) {
+  h.swingT = 0.001; h.swingDir = h.facing || 1; meshDeformerStats.swings++;
+  if (isCrimsonDungeon()) {
+    triggerSmartTileFire(h.x, h.y - 20, reach * 0.85, "iceNova");
+    triggerSmartTileShock(h.x, h.y - 20, reach * 0.95, "iceNova");
+    queueSmartTileWear(h.x, h.y - 16, Math.min(130, reach * 0.72), 0.25, 0.78, 0.70, "sigil");
+    spawnSmartTileCombatFlash(h.x, h.y - 20, { color: [0.55, 0.92, 1.0], radius: 140, intensity: 1.35, life: 0.18, priority: 2 });
+  }
   const pal = N.fx.colorOverLife;
   const lw = Math.max(2, N.fx.ribbonWidth);
   fx.shockwave(h.x, h.y - 30, { startRadius: Math.max(10, reach * (delayIdx ? 0.42 : 0.22)), endRadius: reach, lifeSec: 0.42, lineWidth: lw, colorOverLife: pal, blend: "lighter" });
@@ -2219,6 +2583,7 @@ function stepVesperaWeapons(dt) {
         const spread = L.evolved ? (i === 0 ? -0.07 : 0.07) : (L.count > 1 ? (i - (L.count - 1) / 2) * 0.14 : 0);
         spawnIceLance(h, baseAim + spread, L, L.evolved);
       }
+      h.swingT = 0.001; h.swingDir = h.facing || 1; meshDeformerStats.swings++;
       fx.burst("frostspark", h.x, h.y - 40, { count: 4, blend: "lighter" });
       if (E.audio) E.audio.play("bolt", { vol: 0.6 });
     } else {
@@ -3204,6 +3569,9 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
 
 function hurtHeroDirect(dmg, iframeSec, by, fromX, fromY, isHeavy) {
   const h = state.hero;
+  h.recoilT = 0.001;
+  h.recoilDir = Number.isFinite(fromX) ? (h.x >= fromX ? 1 : -1) : -h.facing;
+  meshDeformerStats.hitRecoils++;
   if (h.hp <= 0 || state.mode !== "play") return;
   const shieldMul = (state.activeSimp && state.activeSimp.type.id === "shield") ? 0.75 : 1;
   const dr = prog.takeDamage(Math.max(1, Math.round(dmg * shieldMul)), { iframeSec: iframeSec === undefined ? HERO_IFRAMES : iframeSec });
@@ -4057,7 +4425,7 @@ function stepCombat(dt) {
   if (state.gems.length > 0) {
     magneticPickup(pPos, state.gems, {
       pullRadius: pullR, collectRadius: 26, accel: state.vacuumT > 0 ? 2800 : 1400, maxSpeed: maxSpd, curve: "smooth", dt, removeCollected: true,
-      onCollect: (g) => { const xpAmt = fastMode ? g.xp * 3 : g.xp; gainXp(xpAmt); ev("pickup", { xp: xpAmt, level: state.level }); if (g._pooled && isCrimsonDungeon() && state.naveV113 && state.naveV113.gemPool) state.naveV113.gemPool.release(g); if (E.audio) E.audio.play("gem", { vol: 0.45 }); },
+      onCollect: (g) => { const xpAmt = fastMode ? g.xp * 3 : g.xp; gainXp(xpAmt); ev("pickup", { xp: xpAmt, level: state.level }); if (g._pooled && isCrimsonDungeon() && state.naveV113 && state.naveV113.gemPool) state.naveV113.gemPool.release(g); if (E.audio) { const pitch = gemPitchChain ? gemPitchChain.next(state.t) : 1; E.audio.play("gem", { vol: 0.45, rate: pitch }); } },
     });
   }
   if (state.heals.length > 0) {
@@ -4145,7 +4513,25 @@ function drawEnemy(e) {
   const sq = E.impact ? (E.impact.state(e) && E.impact.state(e).squash) : null;
   const sx = sq ? sq.sx : 1, sy = sq ? sq.sy : 1;
   withTransform(ctx, e.x, e.y, 0, e.facing * sx, sy, () => {
-    drawSprite(ctx, IMG[e.sprite], 0, bob, { w: e.w, h: e.h, anchorY: 1, flash: e.flash > 0 ? 1 + e.flash * 2.2 : undefined });
+    const eImg = IMG[e.sprite];
+    const useMesh = eImg && isCrimsonDungeon() && (e.isBoss || e.isElite || meshDeformEnemiesThisFrame < MESH_DEFORM_MAX_ENEMIES_PER_FRAME);
+    if (useMesh) {
+      const m = (e.isBoss || e.isElite) ? BOSS_DEFORM_MESH : ENEMY_DEFORM_MESH;
+      resetMesh(m);
+      applyJellyBounce(m, { phase: state.t * (e.isBoss ? 2.2 : 3.4) + (e.x * 0.02), amplitude: e.isBoss ? 0.042 : 0.028, decay: 0, anchorY: 1 });
+      if (e.recoilT > 0 && e.recoilT < 0.38) {
+        applyHitRecoil(m, { dirX: e.recoilDir || 1, intensity: e.isBoss ? 0.55 : 0.8, phase: e.recoilT, anchorY: 1 });
+      }
+      guardAndRecordMesh(m);
+      drawDeformedSprite(ctx, eImg, m, { x: -e.w * 0.5, y: bob - e.h, w: e.w, h: e.h }, {
+        uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true,
+        flash: e.flash > 0 ? clamp(e.flash * 0.85, 0, 0.9) : 0,
+      });
+      if (e.isBoss || e.isElite) meshDeformerStats.bossDraws++;
+      else { meshDeformerStats.enemyDraws++; meshDeformEnemiesThisFrame++; }
+    } else {
+      drawSprite(ctx, eImg, 0, bob, { w: e.w, h: e.h, anchorY: 1, flash: e.flash > 0 ? 1 + e.flash * 2.2 : undefined });
+    }
   });
   if (!e.isBoss && e.hp < e.maxHp && e.hurtT > 0) {
     drawBar(ctx, e.x, e.y - e.h - 10 + bob, e.w * 0.85, 5, e.hp / e.maxHp, { anchorX: 0.5, bg: "rgba(8,3,5,0.8)", fill: "#e8263f" });
@@ -4239,34 +4625,39 @@ function reset() {
   state.activeSimp = null;
   state.dungeonSconces = [];
   state.naveV113 = null;
-  if (initialBootMode !== "title" && state.runWaifu === "crimson") {
+  state.ambientCritters = [];
+  if (initialBootMode !== "title" && (state.runWaifu === "crimson" || state.runWaifu === "vespera")) {
+    const isGl = state.runWaifu === "vespera";
     const dmap = createSurvivorsMap({
       preset: "classic-dungeon",
-      seed: SEED + 101,
+      seed: SEED + (isGl ? 202 : 101),
       width: 4000,
       height: 3200,
       cellSize: 40,
-      // survivors-map-v1.2 (2026-12-20): Splaze asked for every column removed (no column art, no column shadows, no column collision cells).
       pillars: false,
       rockIslands: false,
-      // survivors-map-v1.3 (Front Door v1.11): architectural room templates (nave, cruciform, octagonal sanctum, alcove hall).
       roomStyle: "architectural",
       idlePingSec: 16,
       sconceSpacingCells: 5,
-      // Front Door v1.9 (survivors-map-v1.1): Scarlet Nave lore labels instead of preset defaults.
-      poiLabels: {
+      poiLabels: isGl ? {
+        poi_hatchery_chest: "WEST GLACIAL RELIQUARY",
+        poi_evolution_chest: "EAST GLACIAL RELIQUARY",
+        poi_shrine_north: "FROZEN SHRINE (HASTE)",
+        poi_shrine_south: "FROZEN SHRINE (FURY)",
+        shrine: "FROZEN SHRINE",
+      } : {
         poi_hatchery_chest: "COVENANT RELIQUARY",
         poi_evolution_chest: "CRIMSON RELIQUARY",
         poi_shrine_north: "CAPTIVE SIMP (HASTE)",
         poi_shrine_south: "CAPTIVE SIMP (FURY)",
         shrine: "CAPTIVE SIMP",
       },
-      bossDenLabel: "SANCTUM OF THE ABBOT",
+      bossDenLabel: isGl ? "NORTH SANCTUM DAIS" : "SANCTUM OF THE ABBOT",
     });
-    if (state.crimsonStage === "reliquary") applySunkenReliquaryLayout(dmap);
+    if (isGl) applyGlacialCloisterLayout(dmap);
+    else if (state.crimsonStage === "reliquary") applySunkenReliquaryLayout(dmap);
     state.dungeonMap = dmap;
     initScarletSmartTileBridge(dmap);
-    // Front Door v1.9: headless run self-analysis + Bot Sight (?cam=1) 7-layer map overlay (Crimson dungeon only).
     dungeonAnalyzer = dmap.createRunAnalyzer({ snagWindowSec: 1.2, playerRadius: 18, ignoreStates: DEFAULT_IGNORE_STATES, stationaryRoles: DEFAULT_STATIONARY_ROLES });
     if (E.botSight && typeof E.botSight.attachMap === "function") {
       E.botSight.attachMap(dmap, dungeonAnalyzer, {
@@ -4279,6 +4670,30 @@ function reset() {
     dmap.updateFlowField(state.hero.x, state.hero.y);
     dmap.revealFog(state.hero.x, state.hero.y, 440, 0);
     state.naveV113 = initScarletNaveV113();
+    // Non-combat ambient alcove critters driven by vendored Entity Behaviors (patrol + hopBob)
+    if (isGl) {
+      const cs = dmap.cellSize || 40;
+      const alcoveSpecs = [
+        { id: "wisp_sw1", pts: [{ x: 40 * cs, y: 69 * cs }, { x: 43 * cs, y: 67 * cs }, { x: 41 * cs, y: 71 * cs }] },
+        { id: "wisp_se1", pts: [{ x: 59 * cs, y: 69 * cs }, { x: 56 * cs, y: 67 * cs }, { x: 58 * cs, y: 71 * cs }] },
+        { id: "wisp_w_apse1", pts: [{ x: 8 * cs, y: 38 * cs }, { x: 10 * cs, y: 42 * cs }, { x: 7.5 * cs, y: 40 * cs }] },
+        { id: "wisp_w_apse2", pts: [{ x: 12 * cs, y: 29 * cs }, { x: 15 * cs, y: 31 * cs }, { x: 11 * cs, y: 32 * cs }] },
+        { id: "wisp_e_apse1", pts: [{ x: 91 * cs, y: 38 * cs }, { x: 89 * cs, y: 42 * cs }, { x: 92 * cs, y: 40 * cs }] },
+        { id: "wisp_e_apse2", pts: [{ x: 87 * cs, y: 29 * cs }, { x: 84 * cs, y: 31 * cs }, { x: 88 * cs, y: 32 * cs }] },
+      ];
+      state.ambientCritters = alcoveSpecs.map((sp, idx) => ({
+        id: sp.id,
+        kind: "frost_wisp",
+        x: sp.pts[0].x,
+        y: sp.pts[0].y,
+        bobOffset: 0,
+        phase: idx * 1.1,
+        behaviors: [
+          patrol({ waypoints: sp.pts, speed: 34 + (idx % 3) * 6, mode: "loop", waitTime: 0.4, arriveRadius: 6 }),
+          hopBob({ rate: 4.5 + (idx % 2) * 0.8, height: 6, mode: "sine" }),
+        ],
+      }));
+    }
   }
   applyStageLights();
   cam.jumpTo(state.hero.x, state.hero.y);
@@ -4490,6 +4905,16 @@ function step(dt) {
       }
     }
   }
+  if (state.hero) {
+    if (state.hero.recoilT > 0) { state.hero.recoilT += dt; if (state.hero.recoilT > 0.45) state.hero.recoilT = 0; }
+    if (state.hero.swingT > 0) { state.hero.swingT += dt; if (state.hero.swingT > 0.50) state.hero.swingT = 0; }
+  }
+  for (const e of state.enemies) {
+    if (e.recoilT > 0) { e.recoilT += dt; if (e.recoilT > 0.40) e.recoilT = 0; }
+  }
+  if (Array.isArray(state.ambientCritters) && state.ambientCritters.length) {
+    stepBehaviors(state.ambientCritters, dt, null);
+  }
   if (dungeonAnalyzer && isCrimsonDungeon()) {
     dungeonAnalyzer.sample({
       dt, elapsedSec: state.t,
@@ -4640,19 +5065,39 @@ function drawLandmark(l) {
     }
     const pulse = 0.78 + 0.14 * Math.sin(state.t * 1.8 + l.x * 0.01);
     drawDecal(ctx, IMG.rune, l.x, l.y, l.w, l.h, pulse);
+  } else if (l.kind === "banner") {
+    drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 64, 22, 0.78);
+    const bImg = IMG.bannerGlacial || IMG.lantern;
+    if (bImg) {
+      resetMesh(PROP_DEFORM_MESH);
+      applyBendSway(PROP_DEFORM_MESH, { time: state.t, phase: l.x * 0.013 + l.y * 0.007, amplitude: 0.065, frequency: 1.35, anchorY: 1 });
+      guardAndRecordMesh(PROP_DEFORM_MESH);
+      const bw = 60, bh = 112;
+      drawDeformedSprite(ctx, bImg, PROP_DEFORM_MESH, { x: l.x - bw * 0.5, y: l.y - bh, w: bw, h: bh }, { uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true });
+      meshDeformerStats.propDraws++;
+    }
   } else if (l.kind === "brazier") {
     drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 84, 30, 0.8);
-    if (clo) drawSprite(ctx, IMG.lantern, l.x, l.y, { w: 74, h: 104, anchorY: 1 });
-    else if (con && IMG.sporeLantern) drawSprite(ctx, IMG.sporeLantern, l.x, l.y, { w: 70, h: 108, anchorY: 1 });
-    else drawSprite(ctx, IMG.brazier, l.x, l.y, { w: 78, h: 104, anchorY: 1 });
+    const bImg = clo ? IMG.lantern : (con && IMG.sporeLantern ? IMG.sporeLantern : IMG.brazier);
+    const bw = clo ? 74 : (con ? 70 : 78), bh = clo ? 104 : (con ? 108 : 104);
+    if (bImg && isHandcraftedDungeon()) {
+      resetMesh(PROP_DEFORM_MESH);
+      applyBendSway(PROP_DEFORM_MESH, { time: state.t, phase: l.x * 0.011, amplitude: 0.024, frequency: 1.25, anchorY: 1 });
+      guardAndRecordMesh(PROP_DEFORM_MESH);
+      drawDeformedSprite(ctx, bImg, PROP_DEFORM_MESH, { x: l.x - bw * 0.5, y: l.y - bh, w: bw, h: bh }, { uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true });
+      meshDeformerStats.propDraws++;
+    } else if (bImg) {
+      drawSprite(ctx, bImg, l.x, l.y, { w: bw, h: bh, anchorY: 1 });
+    }
   } else if (l.kind === "gothicPillar") {
     drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 76, 26, 0.82);
-    if (IMG.sideJambScarlet) drawSprite(ctx, IMG.sideJambScarlet, l.x, l.y + 4, { w: 54, h: 124, anchorY: 1 });
+    const jambImg = isGlacialCloisterDungeon() && IMG.sideJambGlacial ? IMG.sideJambGlacial : IMG.sideJambScarlet;
+    if (jambImg) drawSprite(ctx, jambImg, l.x, l.y + 4, { w: 54, h: 124, anchorY: 1 });
   }
 }
 
 function drawReliquarySconces(vx, vy, vw, vh) {
-  if (!isSunkenReliquary() || !IMG.wallSconceScarlet || !Array.isArray(state.dungeonSconces)) return;
+  if (!isHandcraftedDungeon() || !IMG.wallSconceScarlet || !Array.isArray(state.dungeonSconces)) return;
   for (const sc of state.dungeonSconces) {
     if (sc.x + 60 < vx || sc.x - 60 > vx + vw || sc.y + 60 < vy || sc.y - 60 > vy + vh) continue;
     drawSprite(ctx, IMG.wallSconceScarlet, sc.x, sc.y, { w: 28, h: 42 });
@@ -4660,26 +5105,27 @@ function drawReliquarySconces(vx, vy, vw, vh) {
 }
 
 function drawReliquaryDoorways(vx, vy, vw, vh) {
-  if (!isSunkenReliquary() || !state.dungeonMap || !Array.isArray(state.dungeonMap._reliquaryDoorways)) return;
+  if (!isHandcraftedDungeon() || !state.dungeonMap || !Array.isArray(state.dungeonMap._reliquaryDoorways)) return;
   const cs = state.dungeonMap.cellSize || 40;
+  const jambImg = isGlacialCloisterDungeon() && IMG.sideJambGlacial ? IMG.sideJambGlacial : IMG.sideJambScarlet;
   for (const d of state.dungeonMap._reliquaryDoorways) {
     const pad = Math.max(d.spanH || 0, d.spanW || 0) * 0.6 + cs;
     if (d.x + pad < vx || d.x - pad > vx + vw || d.y + pad < vy || d.y - pad > vy + vh) continue;
     if (d.orientation === "vertical") {
       // True 2.5D upright stone side-jamb doorway (never rotated N-S arches)
       const threshW = Math.round(cs * 0.9);
-      drawRect(ctx, d.x - threshW * 0.5, d.y - d.spanH * 0.5, threshW, d.spanH, "#080305", 0.28);
+      drawRect(ctx, d.x - threshW * 0.5, d.y - d.spanH * 0.5, threshW, d.spanH, isGlacialCloisterDungeon() ? "#040c18" : "#080305", 0.28);
       const postW = Math.round(cs * 0.96);
-      const postH = Math.round(cs * 1.45);
+      const postH = Math.round(cs * 1.48);
       const topBaseY = d.y - d.spanH * 0.5 + 8;
       const botBaseY = d.y + d.spanH * 0.5 + 8;
-      if (IMG.sideJambScarlet) {
+      if (jambImg) {
         drawDecal(ctx, IMG.shadow, d.x, topBaseY - 2, postW + 14, 18, 0.72);
-        drawSprite(ctx, IMG.sideJambScarlet, d.x, topBaseY, { w: postW, h: postH, anchorY: 1 });
+        drawSprite(ctx, jambImg, d.x, topBaseY, { w: postW, h: postH, anchorY: 1 });
         drawDecal(ctx, IMG.shadow, d.x, botBaseY - 2, postW + 14, 18, 0.72);
-        drawSprite(ctx, IMG.sideJambScarlet, d.x, botBaseY, { w: postW, h: postH, anchorY: 1 });
+        drawSprite(ctx, jambImg, d.x, botBaseY, { w: postW, h: postH, anchorY: 1 });
       }
-    } else if (IMG.archLintelScarlet) {
+    } else if (IMG.archLintelScarlet && !isGlacialCloisterDungeon()) {
       const w = d.spanW + cs * 0.8;
       const h = Math.round(Math.max(cs * 1.0, w * 0.20));
       drawSprite(ctx, IMG.archLintelScarlet, d.x, d.y - h * 0.12, { w, h });
@@ -4703,8 +5149,26 @@ function drawHero() {
   drawDecal(ctx, IMG.shadow, h.x, h.y + 2, shW, 24, 0.9);
   drawDecal(ctx, IMG.aura, h.x, h.y + 2, 92, 34, 0.55 + 0.15 * Math.sin(state.t * 2.4));
   const blink = h.inv > 0 && Math.floor(h.inv * 18) % 2 === 0 ? 0.45 : 1;
+  const dw = HERO_H * aspect / breath, dh = HERO_H * breath * squash;
   withTransform(ctx, h.x, h.y, h.lean, h.facing, 1, () => {
-    drawSprite(ctx, heroImg, 0, bob, { w: HERO_H * aspect / breath, h: HERO_H * breath * squash, anchorY: 1, alpha: blink });
+    if (heroImg && isCrimsonDungeon()) {
+      resetMesh(HERO_DEFORM_MESH);
+      applyJellyBounce(HERO_DEFORM_MESH, { phase: state.t * 2.8, amplitude: 0.032 * (0.4 + 0.6 * idle), decay: 0, anchorY: 1 });
+      applyBendSway(HERO_DEFORM_MESH, { time: state.t, amplitude: 0.018 + 0.014 * h.moveBlend, frequency: 1.8, anchorY: 1 });
+      if (h.swingT > 0 && h.swingT < 0.48) {
+        applySwingFollowThrough(HERO_DEFORM_MESH, { dirX: h.swingDir || 1, intensity: 0.72, phase: h.swingT, anchorY: 1 });
+      }
+      if (h.recoilT > 0 && h.recoilT < 0.42) {
+        applyHitRecoil(HERO_DEFORM_MESH, { dirX: h.recoilDir || -1, intensity: 0.85, phase: h.recoilT, anchorY: 1 });
+      }
+      guardAndRecordMesh(HERO_DEFORM_MESH);
+      drawDeformedSprite(ctx, heroImg, HERO_DEFORM_MESH, { x: -dw * 0.5, y: bob - dh, w: dw, h: dh }, {
+        uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true, alpha: blink,
+      });
+      meshDeformerStats.heroDraws++;
+    } else {
+      drawSprite(ctx, heroImg, 0, bob, { w: dw, h: dh, anchorY: 1, alpha: blink });
+    }
   });
   drawBar(ctx, h.x, h.y + 21, 64, 7, h.hp / h.maxHp, { anchorX: 0.5, bg: "rgba(10,4,6,0.8)", fill: isVespera() ? "#3f8fe8" : (isDrya() ? "#28d668" : "#d81f3f") });
   drawRect(ctx, h.x - 32, h.y + 21, 64, 1, GOLD_DIM);
@@ -4850,7 +5314,7 @@ function drawHud() {
     dm.drawMinimap(ctx, { x: mmX, y: mmY, w: mmW, h: mmH, playerPos: state.hero });
     drawStrokeRect(ctx, mmX - 4, mmY - 4, mmW + 8, mmH + 8, { color: GOLD_DIM, width: 1.5 });
     const pct = Math.round(dm.getExplorationRatio() * 100);
-    labelRight((isSunkenReliquary() ? "SUNKEN RELIQUARY" : "SCARLET NAVE") + " · " + pct + "%", mmX + mmW + 2, mmY + mmH + 15, 10, "#f2d49b");
+    labelRight((isSunkenReliquary() ? "SUNKEN RELIQUARY" : (isGlacialCloisterDungeon() ? "GLACIAL CLOISTER" : (isSunkenReliquary() ? "SUNKEN RELIQUARY" : "SCARLET NAVE")) + "") + " · " + pct + "%", mmX + mmW + 2, mmY + mmH + 15, 10, "#f2d49b");
     const pings = dm.getGuidancePings(state.hero, state.t);
     for (const pg of pings) {
       const cx = VIEW_W / 2, cy = VIEW_H / 2;
@@ -5312,7 +5776,9 @@ function render() {
   const vx = viewX(), vy = viewY();
   // integer-aligned camera so the combineAB mask cache and the live Smart Tile / 2D passes never disagree by 1 px
   const camX = Math.round(vx), camY = Math.round(vy);
-  const relq = isSunkenReliquary();
+  meshDeformEnemiesThisFrame = 0;
+  const relq = isHandcraftedDungeon();
+  const dTheme = activeDungeonTheme();
   const useScarletSmartTile = isCrimsonDungeon() && !!scarletSmartTileBridge && scarletSmartTileBridge.isReady();
   const ovMode = smartTileOverview && useScarletSmartTile;
   const ovTilePx = 7;
@@ -5346,7 +5812,7 @@ function render() {
             const useSmartMask = typeof floorColor === "string";
             const mapCam = ovMode ? { x: 0, y: 0, w: state.dungeonMap.width, h: state.dungeonMap.height } : { x: camX, y: camY, w: VIEW_W, h: VIEW_H };
             state.dungeonMap.drawMap(targetCtx, mapCam, {
-              theme: useSmartMask ? { ...SCARLET_NAVE_THEME, floorPrimary: floorColor, floorSecondary: floorColor } : SCARLET_NAVE_THEME,
+              theme: useSmartMask ? { ...dTheme, floorPrimary: floorColor, floorSecondary: floorColor } : dTheme,
               elapsedSec: state.t,
               wallFacadeHeight: 34,
               wallAutoTile: true,
@@ -5377,13 +5843,19 @@ function render() {
         },
         {
           lights: ovMode
-            ? [
+            ? (isGlacialCloisterDungeon() ? [
+                { x: 50 * 40, y: 65 * 40, radius: 560, intensity: 1.35, color: [0.58, 0.88, 1.0], z: 120 },
+                { x: 50 * 40, y: 40 * 40, radius: 700, intensity: 1.40, color: [0.64, 0.90, 1.0], z: 140 },
+                { x: 50 * 40, y: 15 * 40, radius: 580, intensity: 1.45, color: [0.52, 0.82, 1.0], z: 120 },
+                { x: 17 * 40, y: 40 * 40, radius: 540, intensity: 1.30, color: [0.46, 0.86, 1.0], z: 120 },
+                { x: 83 * 40, y: 40 * 40, radius: 540, intensity: 1.30, color: [0.46, 0.86, 1.0], z: 120 },
+              ] : [
                 { x: 50 * 40, y: 65 * 40, radius: 520, intensity: 1.35, color: [1.0, 0.56, 0.32], z: 120 },
                 { x: 50 * 40, y: 40 * 40, radius: 680, intensity: 1.40, color: [1.0, 0.54, 0.36], z: 140 },
                 { x: 50 * 40, y: 15 * 40, radius: 560, intensity: 1.45, color: [1.0, 0.45, 0.42], z: 120 },
                 { x: 18 * 40, y: 40 * 40, radius: 520, intensity: 1.25, color: [0.65, 0.85, 1.0], z: 120 },
                 { x: 82 * 40, y: 40 * 40, radius: 520, intensity: 1.25, color: [0.65, 0.85, 1.0], z: 120 },
-              ]
+              ])
             : collectSmartTileLights(camX, camY),
           time: state.t,
           mode: 2,
@@ -5404,7 +5876,7 @@ function render() {
     if (isCrimsonDungeon()) {
       if (!useScarletSmartTile) {
         state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
-          theme: SCARLET_NAVE_THEME,
+          theme: activeDungeonTheme(),
           elapsedSec: state.t,
           wallFacadeHeight: 34,
           wallAutoTile: true,
@@ -5437,6 +5909,14 @@ function render() {
       for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
       drawJuiceGround();
       drawDungeonWorldProps(visX, visY);
+      if (Array.isArray(state.ambientCritters) && state.ambientCritters.length) {
+        for (const cr of state.ambientCritters) {
+          const cy = cr.y - 10 + (cr.bobOffset || 0);
+          drawDecal(ctx, IMG.shadow, cr.x, cr.y + 4, 22, 8, 0.45);
+          drawDecal(ctx, IMG.aura, cr.x, cy, 34, 34, 0.42 + 0.15 * Math.sin(state.t * 3.1 + cr.phase));
+          if (IMG.gemBlue) drawSprite(ctx, IMG.gemBlue, cr.x, cy, { w: 16, h: 20, alpha: 0.92 });
+        }
+      }
     } else {
       drawTiledFloor(ctx, isCloister() && IMG.floorCloister ? IMG.floorCloister : (isConservatory() && IMG.floorConservatory ? IMG.floorConservatory : IMG.floor), vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
       for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
@@ -5471,11 +5951,11 @@ function render() {
     if (isCrimsonDungeon() && typeof state.dungeonMap.drawMapForeground === "function") {
       state.dungeonMap.drawMapForeground(ctx, { x: visX, y: visY, w: visW, h: visH }, {
         // Phase 3 fix: foreground South-wall lip uses the warm Scarlet Nave theme (wallRim #7d293e) instead of the classic-dungeon slate fallback.
-        theme: SCARLET_NAVE_THEME,
+        theme: activeDungeonTheme(),
         sprites: {
           archLintelSprite: IMG.archLintelScarlet || null,
           chandelierSprite: relq ? null : (IMG.chandelierScarlet || null),
-          sideJambSprite: IMG.sideJambScarlet || null,
+          sideJambSprite: (isGlacialCloisterDungeon() && IMG.sideJambGlacial) ? IMG.sideJambGlacial : (IMG.sideJambScarlet || null),
         },
         archLintels: !relq,
         // survivors-map-v1.4 draws N-S doorway arches with archLintelSprite and E-W doorways with upright
@@ -5689,13 +6169,23 @@ if (typeof window !== "undefined") {
         ...(isVespera() ? { waifu: "vespera", selectedWaifu: state.selectedWaifu } : (isDrya() ? { waifu: "drya", selectedWaifu: state.selectedWaifu } : (isCrimsonDungeon() ? { dungeonMap: { preset: state.dungeonMap.preset, seed: state.dungeonMap.seed, explorationRatio: Math.round(state.dungeonMap.getExplorationRatio() * 1000) / 1000, poisCollected: state.poisCollected || 0, barricadesBroken: state.barricadesBroken || 0, stuckEnemyRatio: Math.round(state.dungeonMap.getStats().stuckRatio * 1000) / 1000 } } : {}))),
       };
     },
+    selectWaifu(idx) {
+      const i = clamp(Number(idx) | 0, 0, 2);
+      selectedWaifu = i;
+      if (state) state.selectedWaifu = i;
+      startRun();
+      return { selectedWaifu, runWaifu: state.runWaifu, stage: currentStageId() };
+    },
+    meshDeformer() { return { ...meshDeformerStats, presets: MESH_PRESETS }; },
+    ambientCritters() { return Array.isArray(state && state.ambientCritters) ? state.ambientCritters.map((c) => ({ id: c.id, kind: c.kind, x: Math.round(c.x), y: Math.round(c.y) })) : []; },
     dungeonMap() { return state && state.dungeonMap ? state.dungeonMap : null; },
     analyzer() { return dungeonAnalyzer; },
     verifyMap() { return state && state.dungeonMap ? verifySurvivorsMap(state.dungeonMap) : null; },
     smartTile() {
       return {
-        packLoaded: !!scarletSmartTilePack,
-        loadError: scarletSmartTileLoadError,
+        packLoaded: !!activeSmartTilePack(),
+        glacialPackLoaded: !!glacialSmartTilePack,
+        loadError: isGlacialCloisterDungeon() ? glacialSmartTileLoadError : scarletSmartTileLoadError,
         ready: !!(scarletSmartTileBridge && scarletSmartTileBridge.isReady()),
         debugMode: smartTileDebugMode,
         wearStamps: smartTileWearStamps,
@@ -5758,9 +6248,9 @@ if (typeof window !== "undefined") {
     stage() {
       const dm = state ? state.dungeonMap : null;
       return {
-        id: state ? (state.crimsonStage || selectedCrimsonStage) : selectedCrimsonStage,
-        label: crimsonStageLabel(state ? state.crimsonStage : selectedCrimsonStage),
-        isReliquary: isSunkenReliquary(),
+        id: isGlacialCloisterDungeon() ? "glacial_cloister" : (state ? (state.crimsonStage || selectedCrimsonStage) : selectedCrimsonStage),
+        label: isGlacialCloisterDungeon() ? "VESPERA'S GLACIAL CLOISTER" : crimsonStageLabel(state ? state.crimsonStage : selectedCrimsonStage),
+        isReliquary: isSunkenReliquary(), isGlacialCloister: isGlacialCloisterDungeon(),
         chambers: dm && Array.isArray(dm.chambers) ? dm.chambers.map((c) => ({ id: c.id, role: c.role, x: c.x, y: c.y, bounds: c.bounds })) : [],
         doorways: dm && Array.isArray(dm._reliquaryDoorways) ? dm._reliquaryDoorways.slice() : [],
         basins: smartTileBasins.map((b) => ({ id: b.id, label: b.label, gx0: b.gx0, gy0: b.gy0, w: b.w, h: b.h, cells: b.cells.length, cx: b.cx, cy: b.cy })),

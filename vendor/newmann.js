@@ -35,8 +35,9 @@ import * as animationSystem from "./animation-system.js";
 import * as combatMastery from "./combat-mastery.js";
 import * as spatialGrid from "./spatial-grid.js";
 import * as smartTile from "./smart-tile.js";
+import * as spriteMeshDeformer from "./sprite-mesh-deformer.js";
 
-export const FRONTDOOR_VERSION = "1.15.0-proposed";
+export const FRONTDOOR_VERSION = "1.16.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -386,4 +387,17 @@ export {
   createCellularAutomata, createSmartTileRenderer, combineAB, createSmartTileBridge,
 } from "./smart-tile.js";
 
-export default { createEngine, modules, smartTile, clamp, lerp: splazeloop.lerp, dist, norm, FRONTDOOR_VERSION };
+// ---- v1.16: Sprite Mesh Deformer v1 upgraded (sprite-mesh-deformer-v1-20261221) ----
+// Vendored byte-for-byte as vendor/sprite-mesh-deformer.js. Namespace spriteMeshDeformer plus every named export
+// (none collide with existing front door names; the deformer's own default export stays inside the namespace).
+export { spriteMeshDeformer };
+export {
+  createMeshGrid, resetMesh, cloneMesh, applyJellyBounce, applyLiquidSlosh, applyBendSway, applyTurn25D,
+  applyCageOffsets, clampDisplacement, computeMaxDisplacement, computeMeshBounds, lockFootPlant, measureFootPlant,
+  checkMeshWinding, preventFoldOver, drawDeformedSprite, createPresetDriver, createSpriteMeshDeformer,
+  applyHitRecoil, applySwingFollowThrough, MESH_PRESETS, getScratchCanvasInfo,
+  SPRITE_MESH_DEFORMER_VERSION, DEFAULT_MAX_DISPLACEMENT, DEFAULT_BLEED_PX,
+} from "./sprite-mesh-deformer.js";
+
+export default { createEngine, modules, smartTile, spriteMeshDeformer, clamp, lerp: splazeloop.lerp, dist, norm, FRONTDOOR_VERSION };
+

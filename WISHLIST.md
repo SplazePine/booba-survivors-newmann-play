@@ -1,0 +1,42 @@
+# Booba Survivors — Newmann Engine Wishlist
+
+## 1. Dungeon & Map Self-Analysis Tool (`survivors-map` Bot Sight + Headless Run Analyzer)
+**Requested:** 2026-12-20 (after shipping Chapter I Crimson on Engine Front Door v1.8 `survivors-map-v1` `classic-dungeon`).
+**Why:** Moving off flat open arenas onto Jaquayed dungeons and braided caverns introduces corridor feel, chokepoint crowding, wall-snagging, flow-field eddies, spawn distribution, and POI/shortcut pacing that cannot be judged by `0 errors` alone. We need the same visual + headless self-analysis rigor that Bot Sight (`?cam=1`) brought to combat.
+
+### A. Visual Bot-Sight Overlay (`?cam=1` / `map.drawDebugOverlay(ctx, camera, opts)`)
+- **Live Flow-Field Vector Grid:** Directional arrows sampled every 1–2 cells, color-coded by distance gradient, to spot dead zones, eddies, or stale cells after barricade breaks.
+- **SDF Clearance / Pinch-Point Heatmap:** Contour bands flagging tight clearances (`< 2.2x` player radius or `< 2.5x` brute/boss radius) where large units can wedge.
+- **Enemy Snag / Stuck Tracker:** Live warning rings over any enemy with net displacement `< 15%` of `speed * dt` over `1.0–1.5s` outside melee range, plus persistent snag hotspot markers `(x, y, cell, role, wallNormal)`.
+- **Spawn-Point Inspector:** Recent `resolveSpawnPoint()` accepted (green) vs. rejected/fallback (yellow/red) markers with player-distance & viewport checks.
+- **Chokepoint & Crowd-Density Overlay:** Cell-level saturation heat showing whether enemies flank across Jaquayed loops or funnel into one single-file choke.
+- **POI & Barricade Telemetry:** Trigger radii, guidance-ping timers, barricade HP/state, and live shortest-path distance before/after breaking shortcut barricades.
+- **Compact Diagnostic HUD Strip:** `explored%`, `enemiesInWall`, `stuckRatio`, `flowRebuilds/s`, `spawnFallbackRate`, `chokepointPeakDensity`, `wallSlideRatio`, `poisCollected/total`.
+
+### B. Headless Self-Analysis & Scoring API (`map.createRunAnalyzer()` / `verifySurvivorsMap` extensions)
+- Structured JSON + compact summary pass/fail report for Playwright/CI:
+  1. **Hard Geometry Safety:** `enemiesInWalls === 0`, `playerInWalls === 0`, `wallSpawnClips === 0`.
+  2. **Navigation & Snag Feel:** `stuckEnemyRatio < 0.02`, `maxStuckDurationSec`, `wallSlideRatio`, top-5 snag `(x, y)` hotspots.
+  3. **Jaquaying & Shortcut Effectiveness:** Multi-corridor flank count (`>= 2` distinct approach vectors during waves) and `shortcutGainRatio` when barricades break.
+  4. **Chokepoint Fairness & Kiting Space:** `avgLocalWalkableRadius` and `cornerTrapEvents` (`< 60°` escape arc) during Rings 3–6.
+  5. **Exploration & POI Pacing:** Time to first POI, `explored%` at Ring 3 / Ring 6, Boss Den reachability, guidance-ping firings.
+  6. **Spawn Distribution Fairness:** `spawnFallbackRate`, off-screen %, and distance-band histogram.
+- Optional top-down run-summary heatmap export (player path, death heat, snag hotspots, explored fog) for fast visual review.
+
+## 2. `survivors-map` Visual & Lore Upgrades (from Live Scarlet Nave Playtest)
+1. **Textured Sprite-Tiling Hooks in `map.drawMap(ctx, camera, { sprites, theme })`:** Allow passing Sprite Maker floor tiles, wall/trim sprites, ornate breakable barricade sprites, and POI/pillar sprites so `game.js` stays `draw=0` while dungeons match our high-res gothic art instead of flat solid color blocks.
+2. **Customizable Per-Chapter POI & Boss Den Labels:** Allow `poiLabels` and `bossDenLabel` in `createSurvivorsMap()` options so `classic-dungeon` doesn't show Mud Burrow's default `"HATCHERY RELIC CHEST"` in Crimson's Scarlet Nave (or Vespera's Cloister / Drya's Conservatory).
+
+
+## Status update — Engine Front Door v1.9 (`survivors-map-v1.1`) wired into Crimson (local audit, 2026-12-20, not deployed)
+- **Delivered & verified (engine side):** per-chapter `poiLabels` / `bossDenLabel` (Crimson now shows COVENANT RELIQUARY, CRIMSON RELIQUARY, BLOOD ALTAR OF HASTE / MIGHT, SANCTUM OF THE ABBOT), textured `drawMap` sprite hooks (Crimson floor + walls use the adopted gothic `floor-tile.png`), `computeEnemyStep` anti-snag navigation, `createRunAnalyzer` + `renderSummaryHeatmap`, `benchmarkSurvivorsMapSeeds` (classic-dungeon / hybrid-ruin / mud-burrow 10/10 seeds pass).
+- **Engine gap found — Bot Sight map overlay placement:** `E.debug.attachMap` draws `map.drawDebugOverlay` inside `E.debug.draw`, which runs in screen space, and passes `engine.camera.x/y` (the camera CENTER) as the top-left. In Booba Survivors the automatic overlay lands off-view. `game.js` also calls `DBG.drawOverlay`, which keeps the original unwrapped `draw`. Workaround in game: Crimson calls `DBG.draw` and additionally draws `map.drawDebugOverlay` inside the world camera transform when `?cam=1`. Ask Systems Specialist to make the attachMap hook accept a camera top-left / screen-vs-world option and wrap `drawOverlay` too.
+- **Overlay readability:** the diagnostic HUD strip is drawn at the top of the view and is hidden behind the game HUD + Bot Sight log panel; spawn pins / snag markers / POI markers only show when present in view.
+- **Gameplay findings from self-analysis (route-dependent, grade varied PASS / WARN / FAIL across repeat runs):** stuck-enemy ratio 1.3%–5.1% (warn > 2%), max stuck duration up to 3.6–6.1 s, recurring snag hotspots around cells (33–35, 57–59) and (26, 59); corner-trap events 0–10; one earlier run logged 59 enemy-in-wall samples (later runs 0). Player never collected a POI or broke a barricade in the ~35–42 s scripted kiting runs (explored ~23–25%, guidance pings fire 750–1450 times), so POI/shortcut pacing is still unmeasured.
+- **Still open:** dedicated wall / barricade / pillar textures (none adopted yet; pillar.png and brazier.png are tall props), textured minimap, and extending maps to Vespera / Drya (still flat arenas).
+
+## Status update — Columns removed (survivors-map-v1.2 `pillars: false` / `rockIslands: false`, 2026-12-20)
+- **Shipped by Systems Specialist:** `createSurvivorsMap(config)` now accepts `pillars: false` and `rockIslands: false` (survivors-map-v1.2 re-sealed, Front Door v1.10). Re-vendored `vendor/survivors-map.js` book-identical.
+- **Integrated:** Crimson's Scarlet Nave passes `pillars: false, rockIslands: false`; all column landmarks on every stage (Scarlet Nave dungeon columns, Glacial Cloister obelisks, Overgrown Conservatory briar columns, legacy arena rings) and the column drawing branch, column tile sprite and foreground column cap were removed. Unused column PNGs stay in `assets/` for provenance.
+
+- **Smart Critters v1.3 (`ambient-critters.js`) in Engine Front Door:** `book/smart-critters-v1.3-ambient-20261213/generic/ambient-critters.js` is not yet vendored in Engine Front Door v1.16 (32 files). Vespera's Glacial Cloister currently drives its 6 non-combat alcove frost-wisp critters via vendored `vendor/entity-behaviors.js` (`patrol` + `hopBob`). Vendor `ambient-critters.js` into Front Door v1.17 for terrain-aware wander/flee/perch critters.

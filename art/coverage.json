@@ -1,0 +1,644 @@
+{
+  "version": "1.0",
+  "game": "booba-survivors",
+  "note": "All 98 Sprite Maker v1.2 generated art slots for Booba Survivors (Crimson Scarlet Nave v1.14 + survivors-map-v1.4, incl. side-jamb-scarlet and wall-sconce-scarlet; Vespera Glacial Cloister, Drya Overgrown Conservatory). Zero procedural fallbacks, zero paid xAI API calls.",
+  "strict": true,
+  "slots": {
+    "abyss-scarlet": {
+      "file": "assets/abyss-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "arch-lintel-scarlet": {
+      "file": "assets/arch-lintel-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "aura-ring": {
+      "file": "assets/aura-ring.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "barricade-scarlet": {
+      "file": "assets/barricade-scarlet.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "blighted-acolyte": {
+      "file": "assets/blighted-acolyte.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "blighted-alchemist": {
+      "file": "assets/blighted-alchemist.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "blighted-hulk": {
+      "file": "assets/blighted-hulk.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "blighted-husk": {
+      "file": "assets/blighted-husk.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "blighted-stalker": {
+      "file": "assets/blighted-stalker.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "blood-sigil": {
+      "file": "assets/blood-sigil.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "border-trim-scarlet": {
+      "file": "assets/border-trim-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "boss-matriarch": {
+      "file": "assets/boss-matriarch.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "boss-mirror-queen": {
+      "file": "assets/boss-mirror-queen.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "boss-overlord": {
+      "file": "assets/boss-overlord.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "boss-rot-mother": {
+      "file": "assets/boss-rot-mother.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "brazier": {
+      "file": "assets/brazier.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-bolt-strip": {
+      "file": "assets/card-bolt-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-cleave-strip": {
+      "file": "assets/card-cleave-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-elixir-strip": {
+      "file": "assets/card-elixir-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-evo-barrage-strip": {
+      "file": "assets/card-evo-barrage-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-evo-briar-strip": {
+      "file": "assets/card-evo-briar-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-evo-canopy-strip": {
+      "file": "assets/card-evo-canopy-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-evo-cataclysm-strip": {
+      "file": "assets/card-evo-cataclysm-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-evo-crown-strip": {
+      "file": "assets/card-evo-crown-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-evo-halo-strip": {
+      "file": "assets/card-evo-halo-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-evo-nova-strip": {
+      "file": "assets/card-evo-nova-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-evo-winter-strip": {
+      "file": "assets/card-evo-winter-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-evo-worldroot-strip": {
+      "file": "assets/card-evo-worldroot-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-haste-strip": {
+      "file": "assets/card-haste-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-heart-strip": {
+      "file": "assets/card-heart-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-ice-haste-strip": {
+      "file": "assets/card-ice-haste-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-ice-heart-strip": {
+      "file": "assets/card-ice-heart-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-ice-lance-strip": {
+      "file": "assets/card-ice-lance-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-ice-magnet-strip": {
+      "file": "assets/card-ice-magnet-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-ice-nova-strip": {
+      "file": "assets/card-ice-nova-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-ice-ring-strip": {
+      "file": "assets/card-ice-ring-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-magnet-strip": {
+      "file": "assets/card-magnet-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-nature-growth-strip": {
+      "file": "assets/card-nature-growth-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-nature-sap-strip": {
+      "file": "assets/card-nature-sap-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-nature-seeds-strip": {
+      "file": "assets/card-nature-seeds-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-nature-spores-strip": {
+      "file": "assets/card-nature-spores-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-nature-vines-strip": {
+      "file": "assets/card-nature-vines-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-nature-whip-strip": {
+      "file": "assets/card-nature-whip-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "card-sigil-strip": {
+      "file": "assets/card-sigil-strip.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "carpet-scarlet": {
+      "file": "assets/carpet-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "chandelier-scarlet": {
+      "file": "assets/chandelier-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "conclave-golem": {
+      "file": "assets/conclave-golem.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "conclave-seer": {
+      "file": "assets/conclave-seer.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "conclave-shardslayer": {
+      "file": "assets/conclave-shardslayer.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "conclave-thrall": {
+      "file": "assets/conclave-thrall.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "conclave-warden": {
+      "file": "assets/conclave-warden.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "covenant-hexer": {
+      "file": "assets/covenant-hexer.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "covenant-thrall": {
+      "file": "assets/covenant-thrall.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "covenant-vowhunter": {
+      "file": "assets/covenant-vowhunter.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "covenant-warden": {
+      "file": "assets/covenant-warden.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "dais-scarlet": {
+      "file": "assets/dais-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "decal-frost-seal": {
+      "file": "assets/decal-frost-seal.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "decal-mosaic-scarlet": {
+      "file": "assets/decal-mosaic-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "decal-root-seal": {
+      "file": "assets/decal-root-seal.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "decal-rubble-scarlet": {
+      "file": "assets/decal-rubble-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "enemy-crawler": {
+      "file": "assets/enemy-crawler.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "enemy-gourd": {
+      "file": "assets/enemy-gourd.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "enemy-imp": {
+      "file": "assets/enemy-imp.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "enemy-shambler": {
+      "file": "assets/enemy-shambler.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "enemy-wisp": {
+      "file": "assets/enemy-wisp.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "floor-cloister": {
+      "file": "assets/floor-cloister.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "floor-conservatory": {
+      "file": "assets/floor-conservatory.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "floor-scarlet-v2": {
+      "file": "assets/floor-scarlet-v2.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "floor-tile": {
+      "file": "assets/floor-tile.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "heal-chalice": {
+      "file": "assets/heal-chalice.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "hero-drya": {
+      "file": "assets/hero-drya.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "hero-vespera": {
+      "file": "assets/hero-vespera.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "hero": {
+      "file": "assets/hero.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "pillar-scarlet": {
+      "file": "assets/pillar-scarlet.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "pillar": {
+      "file": "assets/pillar.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "poi-reliquary-scarlet": {
+      "file": "assets/poi-reliquary-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "poi-simp-scarlet": {
+      "file": "assets/poi-simp-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "prop-briar-pillar": {
+      "file": "assets/prop-briar-pillar.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "prop-lantern": {
+      "file": "assets/prop-lantern.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "prop-obelisk": {
+      "file": "assets/prop-obelisk.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "prop-spore-lantern": {
+      "file": "assets/prop-spore-lantern.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "rune-circle": {
+      "file": "assets/rune-circle.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "scarlet-bolt": {
+      "file": "assets/scarlet-bolt.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "shadow": {
+      "file": "assets/shadow.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "slash-arc": {
+      "file": "assets/slash-arc.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "waifu-crimson-select": {
+      "file": "assets/waifu-crimson-select.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "waifu-drya-select": {
+      "file": "assets/waifu-drya-select.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "waifu-vespera-select": {
+      "file": "assets/waifu-vespera-select.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-corner-scarlet": {
+      "file": "assets/wall-corner-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-facade-scarlet": {
+      "file": "assets/wall-facade-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-north-scarlet": {
+      "file": "assets/wall-north-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-scarlet": {
+      "file": "assets/wall-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-side-scarlet": {
+      "file": "assets/wall-side-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "xp-gem-gold": {
+      "file": "assets/xp-gem-gold.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "xp-gem-green": {
+      "file": "assets/xp-gem-green.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "xp-gem-purple": {
+      "file": "assets/xp-gem-purple.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "side-jamb-scarlet": {
+      "file": "assets/side-jamb-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-sconce-scarlet": {
+      "file": "assets/wall-sconce-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "smart-tile-scarlet-atlas-a": {
+      "file": "assets/smart-tile/scarlet_nave/atlas_a.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "smart-tile-scarlet-atlas-b": {
+      "file": "assets/smart-tile/scarlet_nave/atlas_b.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "smart-tile-scarlet-occluder": {
+      "file": "assets/smart-tile/scarlet_nave/occluder_coverage.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "side-jamb-glacial": {
+      "file": "assets/side-jamb-glacial.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "banner-glacial": {
+      "file": "assets/banner-glacial.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "smart-tile-glacial-atlas-a": {
+      "file": "assets/smart-tile/glacial_cloister/atlas_a.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "smart-tile-glacial-atlas-b": {
+      "file": "assets/smart-tile/glacial_cloister/atlas_b.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "smart-tile-glacial-occluder": {
+      "file": "assets/smart-tile/glacial_cloister/occluder_coverage.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    }
+  }
+}
