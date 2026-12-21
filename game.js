@@ -48,7 +48,12 @@ function isConservatory() { if (!state) return false; return state.mode === "tit
 // Chapter I (Front Door v1.8): Crimson plays on the Jaquayed classic-dungeon Scarlet Nave map; Vespera & Drya remain untouched.
 let dungeonAnalyzer = null; // Front Door v1.9 run analyzer for Crimson's Scarlet Nave (null for Vespera / Drya)
 function dungeonEnemyRadius(e) { return e && Number.isFinite(e.r) && e.r > 0 ? e.r : 18; }
+const STAGE_RAW = String(params.get("stage") || "").toLowerCase();
+let selectedCrimsonStage = (STAGE_RAW === "scarlet_nave" || STAGE_RAW === "nave") ? "scarlet_nave" : "reliquary";
+let smartTileOverview = params.get("stoverview") === "1";
 function isCrimsonDungeon() { return !!state && state.runWaifu === "crimson" && !!state.dungeonMap; }
+function isSunkenReliquary() { return isCrimsonDungeon() && state.crimsonStage === "reliquary"; }
+function crimsonStageLabel(id) { return (id || selectedCrimsonStage) === "reliquary" ? "THE SUNKEN RELIQUARY" : "THE SCARLET NAVE"; }
 
 // ---- Engine Front Door v1.15: Smart Tile System v1.2.1 (Scarlet Nave floor renderer) ----
 const SMART_TILE_PACK_URL = "./assets/smart-tile/scarlet_nave";
@@ -140,6 +145,269 @@ const SCARLET_BASIN_SPECS = Object.freeze([
   { id: "nave_south_font", label: "Opening nave south font", gx0: 8, gy0: 51, w: 6, h: 4 },
   { id: "nave_east_font", label: "Opening nave east font (before the barricade)", gx0: 25, gy0: 45, w: 5, h: 5 },
 ]);
+const RELIQUARY_BASIN_SPECS = Object.freeze([
+  { id: "west_north_font", label: "West Chapel North Ritual Font", gx0: 14, gy0: 31, w: 6, h: 4 },
+  { id: "west_south_font", label: "West Chapel South Ritual Font", gx0: 14, gy0: 46, w: 6, h: 4 },
+  { id: "east_north_font", label: "East Chapel North Ritual Font", gx0: 80, gy0: 31, w: 6, h: 4 },
+  { id: "east_south_font", label: "East Chapel South Ritual Font", gx0: 80, gy0: 46, w: 6, h: 4 },
+]);
+
+// Handcrafted multi-chamber cathedral undercroft for Crimson's showcase stage: The Sunken Reliquary (4000x3200, 100x80 @ 40px).
+// Reuses survivors-map's native grid, cellTypes, floorZones, SDF, flow field, barricades, POIs, wall auto-tiling and wall-base AO.
+function applySunkenReliquaryLayout(dmap) {
+  if (!dmap || !dmap._internal || !dmap._internal.grid || !dmap._internal.cellTypes) return dmap;
+  const cols = dmap.cols, rows = dmap.rows, cs = dmap.cellSize || 40;
+  const grid = dmap._internal.grid;
+  const cellTypes = dmap._internal.cellTypes;
+  const fz = typeof dmap.getFloorZones === "function" ? dmap.getFloorZones() : null;
+  const zones = fz ? fz.zones : null;
+
+  grid.fill(0);
+  cellTypes.fill(0);
+  if (zones) zones.fill(0);
+
+  const carveCell = (gx, gy) => {
+    if (gx < 2 || gy < 2 || gx >= cols - 2 || gy >= rows - 2) return;
+    const i = gy * cols + gx;
+    grid[i] = 1;
+    cellTypes[i] = 2; // CELL_FLOOR_STONE
+  };
+  const wallCell = (gx, gy) => {
+    if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return;
+    const i = gy * cols + gx;
+    grid[i] = 0;
+    cellTypes[i] = 0; // CELL_WALL
+  };
+  const carveChamferRect = (x0, y0, x1, y1, ch) => {
+    for (let gy = y0; gy <= y1; gy++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        const dL = gx - x0, dR = x1 - gx, dT = gy - y0, dB = y1 - gy;
+        if (dL + dT < ch || dR + dT < ch || dL + dB < ch || dR + dB < ch) continue;
+        carveCell(gx, gy);
+      }
+    }
+  };
+  const carveEllipse = (cx, cy, rx, ry) => {
+    const x0 = Math.floor(cx - rx - 1), x1 = Math.ceil(cx + rx + 1);
+    const y0 = Math.floor(cy - ry - 1), y1 = Math.ceil(cy + ry + 1);
+    for (let gy = y0; gy <= y1; gy++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        const dx = (gx - cx) / rx, dy = (gy - cy) / ry;
+        if (dx * dx + dy * dy <= 1.0) carveCell(gx, gy);
+      }
+    }
+  };
+
+  // 1. Entry Vestibule (South): octagonal/chamfered safe spawn chamber
+  carveChamferRect(37, 56, 62, 73, 5);
+  // Wide north processional threshold into the Grand Nave
+  carveChamferRect(44, 53, 55, 58, 0);
+
+  // 2. The Grand Nave (Center): vaulted processional hall with 45-degree chamfered corners & colonnade buttresses
+  carveChamferRect(32, 25, 67, 55, 5);
+  // 45-degree chamfered stone colonnade buttresses projecting along West & East nave walls (non-boxy gothic rhythm)
+  const addButtress = (x0, y0, x1, y1, side) => {
+    for (let gy = y0; gy <= y1; gy++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        const edgeX = side === "west" ? (gx === x1) : (gx === x0);
+        if (edgeX && (gy === y0 || gy === y1)) continue; // 45-degree beveled inner shoulders
+        wallCell(gx, gy);
+      }
+    }
+  };
+  addButtress(32, 32, 35, 36, "west");
+  addButtress(32, 44, 35, 48, "west");
+  addButtress(64, 32, 67, 36, "east");
+  addButtress(64, 44, 67, 48, "east");
+
+  // 3. Flanking Side Chapels (West & East): chamfered vaulted chapels + recessed apse bays
+  carveChamferRect(8, 26, 27, 54, 5);
+  carveChamferRect(6, 36, 10, 44, 2);
+  carveChamferRect(72, 26, 91, 54, 5);
+  carveChamferRect(89, 36, 93, 44, 2);
+
+  // 6 true East-West doorways piercing the 4-cell gothic partition walls (gx 28..31 and gx 68..71)
+  const ewDoorSpecs = [
+    { id: "door_w_north", gx0: 27, gx1: 32, gy0: 28, gy1: 31, jx: 30, label: "West North Cloister Portal" },
+    { id: "door_w_main",  gx0: 27, gx1: 32, gy0: 38, gy1: 42, jx: 30, label: "West Main Transept Portal" },
+    { id: "door_w_south", gx0: 27, gx1: 32, gy0: 49, gy1: 52, jx: 30, label: "West South Cloister Portal" },
+    { id: "door_e_north", gx0: 67, gx1: 72, gy0: 28, gy1: 31, jx: 70, label: "East North Cloister Portal" },
+    { id: "door_e_main",  gx0: 67, gx1: 72, gy0: 38, gy1: 42, jx: 70, label: "East Main Transept Portal" },
+    { id: "door_e_south", gx0: 67, gx1: 72, gy0: 49, gy1: 52, jx: 70, label: "East South Cloister Portal" },
+  ];
+  for (const d of ewDoorSpecs) carveChamferRect(d.gx0, d.gy0, d.gx1, d.gy1, 0);
+
+  // 4. The High Altar Sanctum (North): grand circular/octagonal boss apse
+  carveEllipse(49.5, 14.5, 15.5, 9.5);
+  // Monumental northern threshold connecting Grand Nave to High Altar Sanctum
+  carveChamferRect(44, 21, 55, 26, 0);
+
+  // Floor zones: Perimeter stone (1), Stone (0), Gold-trimmed Crimson Carpet (2), Elevated Dais (3)
+  if (zones) {
+    for (let gy = 1; gy < rows - 1; gy++) {
+      for (let gx = 1; gx < cols - 1; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] !== 1) continue;
+        const nearWall = grid[i - 1] === 0 || grid[i + 1] === 0 || grid[i - cols] === 0 || grid[i + cols] === 0;
+        zones[i] = nearWall ? 1 : 0;
+      }
+    }
+    // Central processional crimson carpet spine (gx 48..51, gy 20..61)
+    for (let gy = 20; gy <= 61; gy++) {
+      for (let gx = 48; gx <= 51; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] === 1) zones[i] = 2;
+      }
+    }
+    // Cross-transept crimson carpet arms into East & West Side Chapels (gy 39..41, gx 24..75)
+    for (let gy = 39; gy <= 41; gy++) {
+      for (let gx = 24; gx <= 75; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] === 1) zones[i] = 2;
+      }
+    }
+    // South Entry Vestibule circular spawn dais (clean flagstone dais center around 49.5, 65)
+    for (let gy = 61; gy <= 69; gy++) {
+      for (let gx = 45; gx <= 54; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] === 1 && Math.hypot(gx - 49.5, gy - 65) <= 3.3) zones[i] = 3;
+      }
+    }
+    // North High Altar Sanctum elevated circular boss dais (center 49.5, 14.5; radius 4.5)
+    for (let gy = 9; gy <= 20; gy++) {
+      for (let gx = 44; gx <= 55; gx++) {
+        const i = gy * cols + gx;
+        const d = Math.hypot(gx - 49.5, gy - 14.5);
+        if (grid[i] === 1 && d <= 4.5) zones[i] = d <= 3.0 ? 2 : 3;
+      }
+    }
+  }
+
+  // Destructible Reliquary Pillars (Slot 3): 10 symmetrical 2x2 gothic reliquary pillars (40 cells)
+  const relPillarSpecs = [
+    { id: "rel_pil_sw1", gx: 42, gy: 50 },
+    { id: "rel_pil_se1", gx: 56, gy: 50 },
+    { id: "rel_pil_sw2", gx: 42, gy: 44 },
+    { id: "rel_pil_se2", gx: 56, gy: 44 },
+    { id: "rel_pil_nw1", gx: 42, gy: 35 },
+    { id: "rel_pil_ne1", gx: 56, gy: 35 },
+    { id: "rel_pil_nw2", gx: 42, gy: 29 },
+    { id: "rel_pil_ne2", gx: 56, gy: 29 },
+    { id: "rel_pil_sanctum_w", gx: 42, gy: 22 },
+    { id: "rel_pil_sanctum_e", gx: 56, gy: 22 },
+  ];
+  const newBarricades = [];
+  for (const p of relPillarSpecs) {
+    const cells = [];
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = (p.gy + dy) * cols + (p.gx + dx);
+        grid[idx] = 0;
+        cellTypes[idx] = CELL_BARRICADE;
+        cells.push(idx);
+      }
+    }
+    newBarricades.push({
+      id: p.id,
+      x: (p.gx + 1) * cs,
+      y: (p.gy + 1) * cs,
+      width: 2 * cs,
+      height: 2 * cs,
+      cells,
+      broken: false,
+      hp: 45,
+      maxHp: 45,
+      floorType: 2,
+      label: "RELIQUARY PILLAR",
+    });
+  }
+  dmap.barricades.splice(0, dmap.barricades.length, ...newBarricades);
+
+  // Chambers metadata
+  const newChambers = [
+    { id: "entry_vestibule", role: "start", style: "stone", x: 50 * cs, y: 65 * cs, anchorX: 50 * cs, anchorY: 65 * cs, radius: 340, bounds: { minGx: 37, maxGx: 62, minGy: 56, maxGy: 73 } },
+    { id: "grand_nave", role: "hub", style: "stone", x: 50 * cs, y: 40 * cs, anchorX: 50 * cs, anchorY: 40 * cs, radius: 520, bounds: { minGx: 32, maxGx: 67, minGy: 25, maxGy: 55 } },
+    { id: "west_chapel", role: "side", style: "stone", x: 18 * cs, y: 40 * cs, anchorX: 18 * cs, anchorY: 40 * cs, radius: 380, bounds: { minGx: 6, maxGx: 27, minGy: 26, maxGy: 54 } },
+    { id: "east_chapel", role: "side", style: "stone", x: 82 * cs, y: 40 * cs, anchorX: 82 * cs, anchorY: 40 * cs, radius: 380, bounds: { minGx: 72, maxGx: 93, minGy: 26, maxGy: 54 } },
+    { id: "high_altar_sanctum", role: "boss", style: "stone", x: 50 * cs, y: 15 * cs, anchorX: 50 * cs, anchorY: 15 * cs, radius: 420, bounds: { minGx: 34, maxGx: 65, minGy: 5, maxGy: 24 } },
+  ];
+  dmap.chambers.splice(0, dmap.chambers.length, ...newChambers);
+  dmap.start.x = 50 * cs;
+  dmap.start.y = 65 * cs;
+  dmap.bossDen.x = 50 * cs;
+  dmap.bossDen.y = 15 * cs;
+  dmap.bossDen.chamberId = "high_altar_sanctum";
+  dmap.bossDen.label = "HIGH ALTAR SANCTUM";
+
+  // POIs (cleanly placed in apse bays & sanctum)
+  const newPois = [
+    { id: "poi_boss_altar", kind: "boss_altar", label: "HIGH ALTAR OF THE RELIQUARY", x: 50 * cs, y: 14.5 * cs, radius: 52, collected: false, lightColor: "#ff5c7a" },
+    { id: "poi_shrine_west", kind: "shrine", label: "CAPTIVE SIMP (HASTE)", x: 10.5 * cs, y: 40.5 * cs, radius: 44, collected: false, lightColor: "#ff7096" },
+    { id: "poi_shrine_east", kind: "shrine", label: "CAPTIVE SIMP (FURY)", x: 89.5 * cs, y: 40.5 * cs, radius: 44, collected: false, lightColor: "#ff7096" },
+    { id: "poi_hatchery_chest", kind: "relic_chest", label: "WEST RELIQUARY VAULT", x: 22.5 * cs, y: 29 * cs, radius: 44, collected: false, lightColor: "#facc15" },
+    { id: "poi_evolution_chest", kind: "evolution_chest", label: "EAST RELIQUARY VAULT", x: 77.5 * cs, y: 29 * cs, radius: 44, collected: false, lightColor: "#facc15" },
+  ];
+  dmap.pois.splice(0, dmap.pois.length, ...newPois);
+
+  dmap.landmarks.splice(0, dmap.landmarks.length,
+    { id: "lm_vestibule", kind: "start_hearth", chamberId: "entry_vestibule", x: 50 * cs, y: 65 * cs, label: "ENTRY VESTIBULE" },
+    { id: "lm_nave", kind: "nave_crossing", chamberId: "grand_nave", x: 50 * cs, y: 40.5 * cs, label: "THE GRAND NAVE" },
+    { id: "lm_sanctum", kind: "boss_sanctum", chamberId: "high_altar_sanctum", x: 50 * cs, y: 14.5 * cs, label: "HIGH ALTAR SANCTUM" }
+  );
+
+  // True 2.5D doorways (6 upright E-W stone side-jamb portals + 2 N-S monumental arches)
+  dmap._reliquaryDoorways = [
+    ...ewDoorSpecs.map((d) => ({
+      id: d.id,
+      label: d.label,
+      orientation: "vertical",
+      x: d.jx * cs,
+      y: ((d.gy0 + d.gy1 + 1) * 0.5) * cs,
+      spanH: (d.gy1 - d.gy0 + 1) * cs,
+    })),
+    { id: "arch_vestibule_north", label: "Grand Nave South Arch", orientation: "horizontal", x: 50 * cs, y: 55.5 * cs, spanW: 12 * cs },
+    { id: "arch_sanctum_south", label: "High Altar Sanctum Arch", orientation: "horizontal", x: 50 * cs, y: 24.5 * cs, spanW: 12 * cs },
+  ];
+
+  // Clean north-wall sconces for split-budget persistent room lighting (slots 0-9)
+  const relSconces = [];
+  let scSeq = 0;
+  for (let gy = 4; gy < rows - 3; gy++) {
+    let lastX = -9999;
+    for (let gx = 6; gx < cols - 6; gx++) {
+      const i = gy * cols + gx;
+      if (grid[i] !== 0 || cellTypes[i] !== 0) continue; // solid north wall only
+      if (grid[i + cols] !== 1) continue;               // floor immediately south
+      if (grid[i - 1] !== 0 || grid[i + 1] !== 0) continue; // avoid jagged corners
+      const wx = (gx + 0.5) * cs;
+      if (wx - lastX < cs * 7) continue;
+      lastX = wx;
+      relSconces.push({
+        id: "rel_sconce_" + (++scSeq),
+        kind: "wall_sconce",
+        x: wx,
+        y: (gy + 0.82) * cs,
+        flickerPhase: scSeq * 1.17,
+        lightRadius: 225,
+        color: "#ff7238",
+      });
+    }
+  }
+  dmap._reliquarySconces = relSconces;
+  dmap._reliquary = true;
+
+  // Trigger native recomputeSDF() & flow invalidation via a 0-cell dummy barricade, then remove it.
+  const dummyId = "__reliquary_sdf_sync";
+  dmap.barricades.push({ id: dummyId, x: dmap.start.x, y: dmap.start.y, cells: [], broken: false, hp: 1, maxHp: 1 });
+  dmap.breakBarricade(dummyId);
+  const dIdx = dmap.barricades.findIndex((b) => b.id === dummyId);
+  if (dIdx >= 0) dmap.barricades.splice(dIdx, 1);
+  const fg = typeof dmap.getFogState === "function" ? dmap.getFogState() : null;
+  if (fg && fg.fogGrid) fg.fogGrid.fill(0);
+  if (typeof dmap.clearRenderCache === "function") dmap.clearRenderCache();
+  return dmap;
+}
+
 function seedScarletRitualBasins(dmap, fz, cols, rows, tileIds, barricadeMask) {
   const cs = dmap.cellSize || 40;
   const frost = [];
@@ -170,7 +438,8 @@ function seedScarletRitualBasins(dmap, fz, cols, rows, tileIds, barricadeMask) {
     }
     return true;
   };
-  for (const spec of SCARLET_BASIN_SPECS) {
+  const basinSpecs = dmap && dmap._reliquary ? RELIQUARY_BASIN_SPECS : SCARLET_BASIN_SPECS;
+  for (const spec of basinSpecs) {
     let fit = null;
     const sizes = [[spec.w, spec.h], [spec.w - 1, spec.h], [spec.w, spec.h - 1], [spec.w - 1, spec.h - 1]];
     outer: for (const [w, h] of sizes) {
@@ -237,8 +506,8 @@ function initScarletSmartTileBridge(dmap) {
       // FLOOR_ZONE_CARPET === 2 -> tile 1 (nave_crimson_carpet); stone/perimeter/dais -> tile 0 (nave_flagstone)
       tileIds[i] = fz.zones[i] === 2 ? 1 : 0;
     }
-    // Slot 1 ceremonial accents: sanctum dais + altar dais tiles become crimson carpet medallions.
-    for (const ch of (Array.isArray(dmap.chambers) ? dmap.chambers : [])) {
+    // Slot 1 ceremonial accents: sanctum dais + altar dais tiles become crimson carpet medallions (Reliquary authors its bevel ring directly).
+    if (!dmap._reliquary) for (const ch of (Array.isArray(dmap.chambers) ? dmap.chambers : [])) {
       if (ch.role !== "boss" && ch.id !== "pocket_hatchery" && ch.id !== "pocket_vault") continue;
       const b = ch.bounds; if (!b) continue;
       for (let gy = Math.max(0, b.minGy); gy <= Math.min(rows - 1, b.maxGy); gy++) {
@@ -1222,6 +1491,32 @@ function buildConservatoryLandmarks() {
 }
 function buildDungeonLandmarks(dmap) {
   const list = [];
+  if (dmap && dmap._reliquary) {
+    const cs = dmap.cellSize || 40;
+    // Entry Vestibule (South): clean spawn rune + exactly 2 flanking low stone braziers (unobstructed sightlines, zero chandeliers)
+    list.push({ kind: "rune", x: dmap.start.x, y: dmap.start.y + 8, w: 260, h: 130 });
+    list.push({ kind: "brazier", x: 43.5 * cs, y: 62.5 * cs, role: "vestibule_west" });
+    list.push({ kind: "brazier", x: 56.5 * cs, y: 62.5 * cs, role: "vestibule_east" });
+    // Grand Nave crossing rune + 4 recessed colonnade braziers
+    list.push({ kind: "rune", x: 50 * cs, y: 40.5 * cs, w: 220, h: 110 });
+    list.push({ kind: "brazier", x: 37.5 * cs, y: 34.5 * cs });
+    list.push({ kind: "brazier", x: 62.5 * cs, y: 34.5 * cs });
+    list.push({ kind: "brazier", x: 37.5 * cs, y: 46.5 * cs });
+    list.push({ kind: "brazier", x: 62.5 * cs, y: 46.5 * cs });
+    // East & West Side Chapel apse braziers
+    list.push({ kind: "brazier", x: 11.5 * cs, y: 37 * cs });
+    list.push({ kind: "brazier", x: 11.5 * cs, y: 44 * cs });
+    list.push({ kind: "brazier", x: 88.5 * cs, y: 37 * cs });
+    list.push({ kind: "brazier", x: 88.5 * cs, y: 44 * cs });
+    // High Altar Sanctum (North): elevated circular boss dais rune + 2 altar braziers + 6 tall Y-sorted gothic pillars
+    list.push({ kind: "rune", x: 50 * cs, y: 14.5 * cs, w: 320, h: 160 });
+    list.push({ kind: "brazier", x: 44.5 * cs, y: 10.5 * cs });
+    list.push({ kind: "brazier", x: 55.5 * cs, y: 10.5 * cs });
+    for (const [gx, gy] of [[40, 10], [59, 10], [37, 15.5], [62, 15.5], [41, 20], [58, 20]]) {
+      list.push({ kind: "gothicPillar", x: gx * cs, y: gy * cs });
+    }
+    return list;
+  }
   list.push({ kind: "rune", x: dmap.start.x, y: dmap.start.y + 8, w: 280, h: 140 });
   if (dmap.bossDen) list.push({ kind: "rune", x: dmap.bossDen.x, y: dmap.bossDen.y + 8, w: 340, h: 170 });
   for (const lm of dmap.landmarks) {
@@ -1273,7 +1568,9 @@ function applyStageLights() {
       poi._light = { x: poi.x, y: poi.y - 16 };
       lighting.add(poi._light, { color: poi.lightColor || "#facc15", radius: 195, intensity: 1.05, bloom: 0.30 });
     }
-    const anchors = typeof state.dungeonMap.getWallSconces === "function" ? state.dungeonMap.getWallSconces() : [];
+    const anchors = state.dungeonMap._reliquary && Array.isArray(state.dungeonMap._reliquarySconces)
+      ? state.dungeonMap._reliquarySconces
+      : (typeof state.dungeonMap.getWallSconces === "function" ? state.dungeonMap.getWallSconces() : []);
     for (let i = 0; i < anchors.length; i++) {
       const a = anchors[i];
       const isChamber = a.kind === "chamber_anchor";
@@ -2453,6 +2750,7 @@ const TITLE_BTNS = {
   enter: { x: 360, y: 298, w: 520, h: 48 },
   mode:  { x: 360, y: 356, w: 252, h: 36 },
   fs:    { x: 628, y: 356, w: 252, h: 36 },
+  stage: { x: 360, y: 398, w: 520, h: 32 },
   w0:    { x: 52,  y: 436, w: 274, h: 86 },
   w1:    { x: 343, y: 436, w: 274, h: 86 },
   w2:    { x: 634, y: 436, w: 274, h: 86 },
@@ -2464,7 +2762,7 @@ const PAUSE_BTNS = {
   title:   { x: 320, y: 318, w: 320, h: 42 },
 };
 const PAUSE_ORDER = ["pause-resume", "pause-fs", "pause-restart", "pause-title"];
-const TITLE_ORDER = ["enter-nave", "mode-toggle", "title-fs", "waifu-0", "waifu-1", "waifu-2"];
+const TITLE_ORDER = ["enter-nave", "mode-toggle", "title-fs", "stage-toggle", "waifu-0", "waifu-1", "waifu-2"];
 const OVER_BTNS = {
   again: { x: 376, y: 400, w: 204, h: 40 },
   title: { x: 594, y: 400, w: 204, h: 40 },
@@ -2493,6 +2791,7 @@ const ui = createUI3({
 ui.button("enter-nave",  { ...TITLE_BTNS.enter, state: "title" });
 ui.button("mode-toggle", { ...TITLE_BTNS.mode,  state: "title" });
 ui.button("title-fs",    { ...TITLE_BTNS.fs,    state: "title" });
+ui.button("stage-toggle", { ...TITLE_BTNS.stage, state: "title" });
 ui.button("waifu-0",     { ...TITLE_BTNS.w0,    state: "title" });
 ui.button("waifu-1",     { ...TITLE_BTNS.w1,    state: "title" });
 ui.button("waifu-2",     { ...TITLE_BTNS.w2,    state: "title" });
@@ -2514,6 +2813,15 @@ function handleUiAction(btnId) {
       fastMode = !fastMode;
       state.titleTeaser = fastMode ? "Fast Mode (10x): full 6-ring Scarlet Nave run in ~60 seconds." : "Normal Mode: full 10-minute gothic survival run.";
     } else if (btnId === "title-fs") { toggleFsHook(); }
+    else if (btnId === "stage-toggle") {
+      if (state.selectedWaifu === 0) {
+        selectedCrimsonStage = selectedCrimsonStage === "reliquary" ? "scarlet_nave" : "reliquary";
+        state.crimsonStage = selectedCrimsonStage;
+        state.titleTeaser = selectedCrimsonStage === "reliquary"
+          ? "Stage: The Sunken Reliquary — multi-chamber cathedral undercroft with ritual font basins."
+          : "Stage: The Scarlet Nave — Jaquayed gothic nave.";
+      }
+    }
     else if (btnId === "waifu-0") {
       selectedWaifu = 0;
       const prev = state.selectedWaifu;
@@ -3917,7 +4225,7 @@ function reset() {
     lookX: 0, lookY: 0,
     round: 0, level: 1, xp: 0, xpNext: 8, kills: 0,
     emberAcc: 0, dustAcc: 0,
-    selectedWaifu, runWaifu: selectedWaifu === 1 ? "vespera" : (selectedWaifu === 2 ? "drya" : "crimson"), titleTeaser: "",
+    selectedWaifu, runWaifu: selectedWaifu === 1 ? "vespera" : (selectedWaifu === 2 ? "drya" : "crimson"), crimsonStage: selectedCrimsonStage, titleTeaser: "",
   };
   state.lights = [];
   state.dungeonMap = null;
@@ -3955,6 +4263,7 @@ function reset() {
       },
       bossDenLabel: "SANCTUM OF THE ABBOT",
     });
+    if (state.crimsonStage === "reliquary") applySunkenReliquaryLayout(dmap);
     state.dungeonMap = dmap;
     initScarletSmartTileBridge(dmap);
     // Front Door v1.9: headless run self-analysis + Bot Sight (?cam=1) 7-layer map overlay (Crimson dungeon only).
@@ -4336,6 +4645,45 @@ function drawLandmark(l) {
     if (clo) drawSprite(ctx, IMG.lantern, l.x, l.y, { w: 74, h: 104, anchorY: 1 });
     else if (con && IMG.sporeLantern) drawSprite(ctx, IMG.sporeLantern, l.x, l.y, { w: 70, h: 108, anchorY: 1 });
     else drawSprite(ctx, IMG.brazier, l.x, l.y, { w: 78, h: 104, anchorY: 1 });
+  } else if (l.kind === "gothicPillar") {
+    drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 76, 26, 0.82);
+    if (IMG.sideJambScarlet) drawSprite(ctx, IMG.sideJambScarlet, l.x, l.y + 4, { w: 54, h: 124, anchorY: 1 });
+  }
+}
+
+function drawReliquarySconces(vx, vy, vw, vh) {
+  if (!isSunkenReliquary() || !IMG.wallSconceScarlet || !Array.isArray(state.dungeonSconces)) return;
+  for (const sc of state.dungeonSconces) {
+    if (sc.x + 60 < vx || sc.x - 60 > vx + vw || sc.y + 60 < vy || sc.y - 60 > vy + vh) continue;
+    drawSprite(ctx, IMG.wallSconceScarlet, sc.x, sc.y, { w: 28, h: 42 });
+  }
+}
+
+function drawReliquaryDoorways(vx, vy, vw, vh) {
+  if (!isSunkenReliquary() || !state.dungeonMap || !Array.isArray(state.dungeonMap._reliquaryDoorways)) return;
+  const cs = state.dungeonMap.cellSize || 40;
+  for (const d of state.dungeonMap._reliquaryDoorways) {
+    const pad = Math.max(d.spanH || 0, d.spanW || 0) * 0.6 + cs;
+    if (d.x + pad < vx || d.x - pad > vx + vw || d.y + pad < vy || d.y - pad > vy + vh) continue;
+    if (d.orientation === "vertical") {
+      // True 2.5D upright stone side-jamb doorway (never rotated N-S arches)
+      const threshW = Math.round(cs * 0.9);
+      drawRect(ctx, d.x - threshW * 0.5, d.y - d.spanH * 0.5, threshW, d.spanH, "#080305", 0.28);
+      const postW = Math.round(cs * 0.96);
+      const postH = Math.round(cs * 1.45);
+      const topBaseY = d.y - d.spanH * 0.5 + 8;
+      const botBaseY = d.y + d.spanH * 0.5 + 8;
+      if (IMG.sideJambScarlet) {
+        drawDecal(ctx, IMG.shadow, d.x, topBaseY - 2, postW + 14, 18, 0.72);
+        drawSprite(ctx, IMG.sideJambScarlet, d.x, topBaseY, { w: postW, h: postH, anchorY: 1 });
+        drawDecal(ctx, IMG.shadow, d.x, botBaseY - 2, postW + 14, 18, 0.72);
+        drawSprite(ctx, IMG.sideJambScarlet, d.x, botBaseY, { w: postW, h: postH, anchorY: 1 });
+      }
+    } else if (IMG.archLintelScarlet) {
+      const w = d.spanW + cs * 0.8;
+      const h = Math.round(Math.max(cs * 1.0, w * 0.20));
+      drawSprite(ctx, IMG.archLintelScarlet, d.x, d.y - h * 0.12, { w, h });
+    }
   }
 }
 
@@ -4502,7 +4850,7 @@ function drawHud() {
     dm.drawMinimap(ctx, { x: mmX, y: mmY, w: mmW, h: mmH, playerPos: state.hero });
     drawStrokeRect(ctx, mmX - 4, mmY - 4, mmW + 8, mmH + 8, { color: GOLD_DIM, width: 1.5 });
     const pct = Math.round(dm.getExplorationRatio() * 100);
-    labelRight("SCARLET NAVE · " + pct + "%", mmX + mmW + 2, mmY + mmH + 15, 10, "#f2d49b");
+    labelRight((isSunkenReliquary() ? "SUNKEN RELIQUARY" : "SCARLET NAVE") + " · " + pct + "%", mmX + mmW + 2, mmY + mmH + 15, 10, "#f2d49b");
     const pings = dm.getGuidancePings(state.hero, state.t);
     for (const pg of pings) {
       const cx = VIEW_W / 2, cy = VIEW_H / 2;
@@ -4695,7 +5043,7 @@ function drawTitleOverlay() {
   label("BOOBA SURVIVORS", VIEW_W / 2, 40, 30, "#ffe4a0");
   const vSel = state.selectedWaifu === 1;
   const dSel = state.selectedWaifu === 2;
-  label(vSel ? "CHAPTER II  ·  THE GLACIAL CLOISTER" : (dSel ? "CHAPTER III  ·  THE OVERGROWN CONSERVATORY" : "CHAPTER I  ·  THE SCARLET NAVE"), VIEW_W / 2, 61, 12, vSel ? "#9fe0ff" : (dSel ? "#7dff9e" : "#ff8ca0"));
+  label(vSel ? "CHAPTER II  ·  THE GLACIAL CLOISTER" : (dSel ? "CHAPTER III  ·  THE OVERGROWN CONSERVATORY" : ("CHAPTER I  ·  " + crimsonStageLabel())), VIEW_W / 2, 61, 12, vSel ? "#9fe0ff" : (dSel ? "#7dff9e" : "#ff8ca0"));
   drawRect(ctx, 220, 68, VIEW_W - 440, 1.5, GOLD_DIM);
 
   // Left: selected Waifu's animated bouncy showcase portrait in an ornate gothic frame
@@ -4756,7 +5104,7 @@ function drawTitleOverlay() {
     labelLeft("Now the whole Sanctum wants her heart back.\"", lx + 28, ly + 130, 13, "#f4e6d2");
     drawRect(ctx, lx + 28, ly + 144, lw - 56, 1, "rgba(201,162,74,0.28)");
     labelLeft("WEAPON:  Heartblade (Crimson Cleave)", lx + 28, ly + 166, 12, "#f0dfc8");
-    labelLeft("STAGE I:   The Scarlet Nave  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#f0dfc8");
+    labelLeft("STAGE I:   " + (selectedCrimsonStage === "reliquary" ? "The Sunken Reliquary" : "The Scarlet Nave") + "  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#f0dfc8");
     labelLeft("RIVAL:     The Crimson Matriarch (Scarlet Covenant)", lx + 28, ly + 204, 12, "#ff9aa8");  }
 
   // Primary CTA button: ENTER THE NAVE (focus index 0)
@@ -4774,7 +5122,7 @@ function drawTitleOverlay() {
   } else {
   drawRect(ctx, bEnter.x, bEnter.y, bEnter.w, bEnter.h, hEnter ? "#6e1026" : "#4a0a1b", 0.98);
   drawStrokeRect(ctx, bEnter.x + 1.5, bEnter.y + 1.5, bEnter.w - 3, bEnter.h - 3, { color: hEnter ? "#fff0b8" : GOLD, width: 3 });
-  label("ENTER THE NAVE", bEnter.x + bEnter.w / 2, bEnter.y + 27, 17, "#fff4d6");
+  label(selectedCrimsonStage === "reliquary" ? "ENTER THE RELIQUARY" : "ENTER THE NAVE", bEnter.x + bEnter.w / 2, bEnter.y + 27, 17, "#fff4d6");
   }
   label("PRESS ENTER / SPACE OR CLICK", bEnter.x + bEnter.w / 2, bEnter.y + 41, 9, "#e6c79c");
 
@@ -4791,6 +5139,16 @@ function drawTitleOverlay() {
   drawStrokeRect(ctx, bFs.x + 1, bFs.y + 1, bFs.w - 2, bFs.h - 2, { color: hFs ? "#fff0b8" : GOLD_DIM, width: 2 });
   label("FULLSCREEN  (F)", bFs.x + bFs.w / 2, bFs.y + 24, 13, "#f0dfc8");
 
+  if (!vSel && !dSel) {
+    const bStage = TITLE_BTNS.stage;
+    const hStage = ptrIn(bStage) || foc === 3;
+    drawRect(ctx, bStage.x, bStage.y, bStage.w, bStage.h, hStage ? "#3c1022" : "#220815", 0.96);
+    drawStrokeRect(ctx, bStage.x + 1, bStage.y + 1, bStage.w - 2, bStage.h - 2, { color: hStage ? "#fff0b8" : GOLD, width: 2 });
+    const stageTxt = selectedCrimsonStage === "reliquary"
+      ? "STAGE: THE SUNKEN RELIQUARY   ⇄   SWITCH TO SCARLET NAVE"
+      : "STAGE: THE SCARLET NAVE   ⇄   SWITCH TO SUNKEN RELIQUARY";
+    label(stageTxt, bStage.x + bStage.w / 2, bStage.y + 21, 11, "#ffe6a8");
+  }
   if (state.titleTeaser) {
     label(state.titleTeaser, lx + lw / 2, ly + lh - 12, 11, "#ffd88a");
   }
@@ -4807,7 +5165,7 @@ function drawTitleOverlay() {
     const sel = sl.unlocked && state.selectedWaifu === sl.idx;
     const ice = sl.idx === 1;
     const nat = sl.idx === 2;
-    const kbd = sl.unlocked && focW === 3 + sl.idx;
+    const kbd = sl.unlocked && focW === 4 + sl.idx;
     let bg, bd;
     if (!sl.unlocked) { bg = hv ? "#1b0b12" : "#12060b"; bd = hv ? "#8c5c6a" : "#4a2a36"; }
     else if (ice) { bg = sel || hv ? "#0e2448" : "#08162e"; bd = sel ? "#e6f6ff" : "#7fb4e8"; }
@@ -4838,7 +5196,7 @@ function drawPauseOverlay() {
   drawRect(ctx, px, py, pw, ph, "#18060e", 0.97);
   drawStrokeRect(ctx, px + 1.5, py + 1.5, pw - 3, ph - 3, { color: GOLD, width: 3 });
   label("PAUSED", VIEW_W / 2, py + 38, 26, "#ffe4a0");
-  label("CRIMSON  ·  THE SCARLET NAVE", VIEW_W / 2, py + 58, 11, "#ff9aa8");
+  label("CRIMSON  ·  " + crimsonStageLabel(state.crimsonStage), VIEW_W / 2, py + 58, 11, "#ff9aa8");
   drawRect(ctx, px + 28, py + 68, pw - 56, 1, "rgba(201,162,74,0.45)");
 
   const foc = ui.focus();
@@ -4954,12 +5312,19 @@ function render() {
   const vx = viewX(), vy = viewY();
   // integer-aligned camera so the combineAB mask cache and the live Smart Tile / 2D passes never disagree by 1 px
   const camX = Math.round(vx), camY = Math.round(vy);
+  const relq = isSunkenReliquary();
   const useScarletSmartTile = isCrimsonDungeon() && !!scarletSmartTileBridge && scarletSmartTileBridge.isReady();
+  const ovMode = smartTileOverview && useScarletSmartTile;
+  const ovTilePx = 7;
+  const ovScale = ovTilePx / (state.dungeonMap ? (state.dungeonMap.cellSize || 40) : 40);
+  const ovOffX = ovMode ? Math.round((VIEW_W - state.dungeonMap.cols * ovTilePx) * 0.5) : 0;
+  const ovOffY = ovMode ? Math.round((VIEW_H - state.dungeonMap.rows * ovTilePx) * 0.5) : 0;
   if (useScarletSmartTile) {
-    withTransform(ctx, shake.x, shake.y, 0, 1, 1, () => {
+    withTransform(ctx, ovMode ? 0 : shake.x, ovMode ? 0 : shake.y, 0, 1, 1, () => {
       const stSprites = dungeonSprites();
       const stMaskSprites = stSprites ? {
         ...stSprites,
+        ...(relq ? { wallSprite: null, wallCapSprite: IMG.wallScarlet || null } : {}),
         floorSprite: null,
         stoneFloorSprite: null,
         cavernFloorSprite: null,
@@ -4967,26 +5332,33 @@ function render() {
         carpetSprite: null,
         borderTrimSprite: null,
       } : null;
-      const camKey = camX + "," + camY + "," + (state.barricadesBroken || 0) + "," + (state.poisCollected || 0);
+      const stView = ovMode
+        ? { x: -ovOffX, y: -ovOffY, w: VIEW_W, h: VIEW_H, tilePx: ovTilePx, cacheKey: "ov," + ovTilePx + "," + (state.barricadesBroken || 0) + "," + (state.poisCollected || 0) }
+        : { x: camX, y: camY, w: VIEW_W, h: VIEW_H, tilePx: state.dungeonMap.cellSize || 40, cacheKey: camX + "," + camY + "," + (state.barricadesBroken || 0) + "," + (state.poisCollected || 0) };
       scarletSmartTileBridge.draw(
         ctx,
-        { x: camX, y: camY, w: VIEW_W, h: VIEW_H, tilePx: state.dungeonMap.cellSize || 40, cacheKey: camKey },
+        stView,
         (targetCtx, floorColor) => {
-          withTransform(targetCtx, -camX, -camY, 0, 1, 1, () => {
+          const tx = ovMode ? ovOffX : -camX;
+          const ty = ovMode ? ovOffY : -camY;
+          const ts = ovMode ? ovScale : 1;
+          withTransform(targetCtx, tx, ty, 0, ts, ts, () => {
             const useSmartMask = typeof floorColor === "string";
-            state.dungeonMap.drawMap(targetCtx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
+            const mapCam = ovMode ? { x: 0, y: 0, w: state.dungeonMap.width, h: state.dungeonMap.height } : { x: camX, y: camY, w: VIEW_W, h: VIEW_H };
+            state.dungeonMap.drawMap(targetCtx, mapCam, {
               theme: useSmartMask ? { ...SCARLET_NAVE_THEME, floorPrimary: floorColor, floorSecondary: floorColor } : SCARLET_NAVE_THEME,
               elapsedSec: state.t,
               wallFacadeHeight: 34,
               wallAutoTile: true,
               abyss: true,
-              abyssParallax: 0.35,
+              abyssParallax: ovMode ? 0 : 0.35,
               floorZones: !useSmartMask,
               floorVariation: !useSmartMask,
-              lightShafts: true,
+              lightShafts: !relq,
               lightShaftColors: ["#dc2626", "#f59e0b", "#b91c3c", "#fbbf24"],
               groundMist: false,
               mistAlpha: 0.15,
+              drawSconces: !relq,
               wallShadows: true,
               shadowOffset: { x: 8, y: 12 },
               shadowAlpha: 0.34,
@@ -4995,7 +5367,7 @@ function render() {
               carpetDim: useSmartMask ? 0 : 0.22,
               wallAOHeight: 18,
               voidVignette: true,
-              decalDensity: 1.0,
+              decalDensity: relq ? 0 : 1.0,
               poiScale: 1.25,
               poiGlow: true,
               useStaticCache: !useSmartMask,
@@ -5004,7 +5376,15 @@ function render() {
           });
         },
         {
-          lights: collectSmartTileLights(camX, camY),
+          lights: ovMode
+            ? [
+                { x: 50 * 40, y: 65 * 40, radius: 520, intensity: 1.35, color: [1.0, 0.56, 0.32], z: 120 },
+                { x: 50 * 40, y: 40 * 40, radius: 680, intensity: 1.40, color: [1.0, 0.54, 0.36], z: 140 },
+                { x: 50 * 40, y: 15 * 40, radius: 560, intensity: 1.45, color: [1.0, 0.45, 0.42], z: 120 },
+                { x: 18 * 40, y: 40 * 40, radius: 520, intensity: 1.25, color: [0.65, 0.85, 1.0], z: 120 },
+                { x: 82 * 40, y: 40 * 40, radius: 520, intensity: 1.25, color: [0.65, 0.85, 1.0], z: 120 },
+              ]
+            : collectSmartTileLights(camX, camY),
           time: state.t,
           mode: 2,
           debug: smartTileDebugMode,
@@ -5015,7 +5395,12 @@ function render() {
   }
   // when the Smart Tile floor is active, walls / entities use the same integer camera so both layers stay locked
   const wx0 = useScarletSmartTile ? camX : vx, wy0 = useScarletSmartTile ? camY : vy;
-  withTransform(ctx, -wx0 + shake.x, -wy0 + shake.y, 0, 1, 1, () => {
+  const worldTx = ovMode ? ovOffX : (-wx0 + shake.x);
+  const worldTy = ovMode ? ovOffY : (-wy0 + shake.y);
+  const worldTs = ovMode ? ovScale : 1;
+  const visX = ovMode ? 0 : wx0, visY = ovMode ? 0 : wy0;
+  const visW = ovMode ? state.dungeonMap.width : VIEW_W, visH = ovMode ? state.dungeonMap.height : VIEW_H;
+  withTransform(ctx, worldTx, worldTy, 0, worldTs, worldTs, () => {
     if (isCrimsonDungeon()) {
       if (!useScarletSmartTile) {
         state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
@@ -5048,9 +5433,10 @@ function render() {
           sprites: dungeonSprites(),
         });
       }
+      drawReliquarySconces(visX, visY, visW, visH);
       for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
       drawJuiceGround();
-      drawDungeonWorldProps(vx, vy);
+      drawDungeonWorldProps(visX, visY);
     } else {
       drawTiledFloor(ctx, isCloister() && IMG.floorCloister ? IMG.floorCloister : (isConservatory() && IMG.floorConservatory ? IMG.floorConservatory : IMG.floor), vx, vy, VIEW_W, VIEW_H, TILE, WORLD_W, WORLD_H);
       for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
@@ -5083,25 +5469,27 @@ function render() {
       drawRect(ctx, pr.x - pr.r * 0.6, pr.y - pr.r * 0.6, pr.r * 1.2, pr.r * 1.2, isVespera() ? "#f2e8ff" : (isDrya() ? "#fff6b0" : "#ffd0e4"), 0.98);
     }
     if (isCrimsonDungeon() && typeof state.dungeonMap.drawMapForeground === "function") {
-      state.dungeonMap.drawMapForeground(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
+      state.dungeonMap.drawMapForeground(ctx, { x: visX, y: visY, w: visW, h: visH }, {
         // Phase 3 fix: foreground South-wall lip uses the warm Scarlet Nave theme (wallRim #7d293e) instead of the classic-dungeon slate fallback.
         theme: SCARLET_NAVE_THEME,
         sprites: {
           archLintelSprite: IMG.archLintelScarlet || null,
-          chandelierSprite: IMG.chandelierScarlet || null,
+          chandelierSprite: relq ? null : (IMG.chandelierScarlet || null),
           sideJambSprite: IMG.sideJambScarlet || null,
         },
-        archLintels: true,
+        archLintels: !relq,
         // survivors-map-v1.4 draws N-S doorway arches with archLintelSprite and E-W doorways with upright
-        // sideJambSprite posts natively (no rotated-arch workaround).
-        doorwayArches: true,
+        // sideJambSprite posts natively (no rotated-arch workaround). Reliquary draws its handcrafted portals below.
+        doorwayArches: !relq,
+        chandeliers: !relq,
         ceilingRibs: false,
-        foregroundParallax: 1.14,
+        foregroundParallax: ovMode ? 1.0 : 1.14,
         // survivors-map-v1.4 South-wall occlusion cutaway: south-facing wall faces fade smoothly when Crimson walks behind them.
         occluderTarget: { x: state.hero.x, y: state.hero.y },
         occluderRadius: 84,
         occluderFadeAlpha: 0.34,
       });
+      drawReliquaryDoorways(visX, visY, visW, visH);
     }
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
     lighting.draw();
@@ -5330,7 +5718,9 @@ if (typeof window !== "undefined") {
         combatLightCount: smartTileCombatLightCount,
         persistentEvictions: smartTilePersistentEvictions,
         lightBudget: { persistentSlots: "0-9", combatSlots: "10-15" },
+        stageId: state ? (state.crimsonStage || selectedCrimsonStage) : selectedCrimsonStage,
         basinCount: smartTileBasins.length,
+        basinCells: smartTileFrostCells.length,
         wearDecays: smartTileWearDecays,
         wearDecayUploads: smartTileWearDecayUploads,
         wearFadeHooked: !!smartTileWearBuffer,
@@ -5360,6 +5750,36 @@ if (typeof window !== "undefined") {
     setSmartTileDebug(mode) {
       smartTileDebugMode = clamp(Number(mode || 0) | 0, 0, 5);
       return smartTileDebugMode;
+    },
+    setSmartTileOverview(on) {
+      smartTileOverview = !!on;
+      return smartTileOverview;
+    },
+    stage() {
+      const dm = state ? state.dungeonMap : null;
+      return {
+        id: state ? (state.crimsonStage || selectedCrimsonStage) : selectedCrimsonStage,
+        label: crimsonStageLabel(state ? state.crimsonStage : selectedCrimsonStage),
+        isReliquary: isSunkenReliquary(),
+        chambers: dm && Array.isArray(dm.chambers) ? dm.chambers.map((c) => ({ id: c.id, role: c.role, x: c.x, y: c.y, bounds: c.bounds })) : [],
+        doorways: dm && Array.isArray(dm._reliquaryDoorways) ? dm._reliquaryDoorways.slice() : [],
+        basins: smartTileBasins.map((b) => ({ id: b.id, label: b.label, gx0: b.gx0, gy0: b.gy0, w: b.w, h: b.h, cells: b.cells.length, cx: b.cx, cy: b.cy })),
+        basinCells: smartTileFrostCells.length,
+        barricadeCount: dm && Array.isArray(dm.barricades) ? dm.barricades.length : 0,
+        pillarCells: smartTilePillarCells,
+        gothicPillars: state && Array.isArray(state.landmarks) ? state.landmarks.filter((l) => l.kind === "gothicPillar").length : 0,
+        braziers: state && Array.isArray(state.landmarks) ? state.landmarks.filter((l) => l.kind === "brazier").length : 0,
+        sconces: state && Array.isArray(state.dungeonSconces) ? state.dungeonSconces.length : 0,
+      };
+    },
+    setStage(id) {
+      const next = (String(id || "").toLowerCase() === "scarlet_nave" || String(id || "").toLowerCase() === "nave") ? "scarlet_nave" : "reliquary";
+      selectedCrimsonStage = next;
+      if (state) {
+        state.crimsonStage = next;
+        if (state.mode === "play" && state.runWaifu === "crimson") startRun();
+      }
+      return this.stage();
     },
     hash() { return hashHex(this.snapshot()); },
     cam: {
