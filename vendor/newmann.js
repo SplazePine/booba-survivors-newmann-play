@@ -35,7 +35,7 @@ import * as animationSystem from "./animation-system.js";
 import * as combatMastery from "./combat-mastery.js";
 import * as spatialGrid from "./spatial-grid.js";
 
-export const FRONTDOOR_VERSION = "1.13.0-proposed";
+export const FRONTDOOR_VERSION = "1.14.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -134,7 +134,7 @@ export {
   createWeaponProgression, simulateWeaponProgression, verifyWeaponProgression,
 } from "./weapon-progression.js";
 
-// ---- v1.8 / v1.9 / v1.10 / v1.11: Survivors Dungeon & Cavern Map System (survivors-map v1.3) ----
+// ---- v1.8 / v1.9 / v1.10 / v1.11 / v1.14: Survivors Dungeon & Cavern Map System (survivors-map v1.4) ----
 export { survivorsMap };
 export {
   SurvivorsMap, SURVIVORS_MAP_PRESETS, DIAGNOSTIC_THRESHOLDS, DEFAULT_PRESET_LABELS,
@@ -142,7 +142,7 @@ export {
   FLOOR_ZONE_STONE, FLOOR_ZONE_PERIMETER, FLOOR_ZONE_CARPET, FLOOR_ZONE_DAIS,
   ROOM_TEMPLATES, ROOM_STYLES, DEFAULT_LIGHT_SHAFT_COLORS,
   CELL_WALL, CELL_FLOOR_CAVERN, CELL_FLOOR_STONE, CELL_BARRICADE, CELL_PILLAR,
-  createSurvivorsMap, verifySurvivorsMap, benchmarkSurvivorsMapSeeds,
+  deriveThemePalette, createSurvivorsMap, verifySurvivorsMap, benchmarkSurvivorsMapSeeds,
 } from "./survivors-map.js";
 
 // ---- v1.12: wire existing sealed tools (Side-Scroll Camera v1.1, Animation System v1, UI System v3.1, Combat Mastery v1) ----

@@ -334,6 +334,9 @@ const ART = {
   wallCornerScarlet: "./assets/wall-corner-scarlet.png",
   archLintelScarlet: "./assets/arch-lintel-scarlet.png",
   chandelierScarlet: "./assets/chandelier-scarlet.png",
+  // Engine Front Door v1.14 / survivors-map-v1.4 visual overhaul (Sprite Maker v1.2, built-in image generator).
+  sideJambScarlet: "./assets/side-jamb-scarlet.png",
+  wallSconceScarlet: "./assets/wall-sconce-scarlet.png",
   hero: "./assets/hero.png",
   shadow: "./assets/shadow.png",
   brazier: "./assets/brazier.png",
@@ -3561,6 +3564,8 @@ function dungeonSprites() {
     wallNorthSprite: IMG.wallNorthScarlet || null,
     wallSideSprite: IMG.wallSideScarlet || null,
     wallCornerSprite: IMG.wallCornerScarlet || null,
+    // survivors-map-v1.4: bespoke wall sconce (sprites.sconceSprite) replaces the lo-fi sconce dashes.
+    sconceSprite: IMG.wallSconceScarlet || null,
     poiSpritesByKind: {
       relic_chest: IMG.poiReliquaryScarlet || null,
       evolution_chest: IMG.poiReliquaryScarlet || null,
@@ -3568,19 +3573,6 @@ function dungeonSprites() {
       boss_altar: IMG.poiReliquaryScarlet || null,
     },
   };
-}
-
-function drawScarletDoorwayArches(vx, vy) {
-  if (!isCrimsonDungeon() || !IMG.archLintelScarlet) return;
-  const dm = state.dungeonMap;
-  if (!dm || typeof dm.getDoorwayArches !== "function") return;
-  const cs = dm.cellSize;
-  for (const a of dm.getDoorwayArches()) {
-    const span = a.widthPx + cs;
-    const depth = Math.round(span * 0.36);
-    if (a.x + span < vx || a.x - span > vx + VIEW_W || a.y + span < vy || a.y - span > vy + VIEW_H) continue;
-    drawDecal(ctx, IMG.archLintelScarlet, a.x, a.y, span, depth, 0.9, a.orientation === "vertical" ? Math.PI / 2 : 0);
-  }
 }
 
 function drawDungeonWorldProps(vx, vy) {
@@ -4266,7 +4258,7 @@ function render() {
         abyssParallax: 0.35,
         // Layer 2: multi-zone floors (stone variants, border trim, carpet runner, dais)
         floorZones: true,
-        // Layer 3: stained-glass light shafts (crimson/amber) + subtle ground mist
+        // Layer 3: survivors-map-v1.4 soft feathered stained-glass light shafts (crimson/amber), ground mist off
         lightShafts: true,
         lightShaftColors: ["#dc2626", "#f59e0b", "#b91c3c", "#fbbf24"],
         groundMist: false,
@@ -4275,6 +4267,11 @@ function render() {
         shadowOffset: { x: 8, y: 12 },
         shadowAlpha: 0.34,
         seamAO: true,
+        // survivors-map-v1.4 combat-clarity veils + heavy wall-base AO contact shadows
+        floorDim: 0.2,
+        carpetDim: 0.22,
+        wallAOHeight: 18,
+        voidVignette: true,
         decalDensity: 1.0,
         poiScale: 1.25,
         poiGlow: true,
@@ -4319,17 +4316,19 @@ function render() {
         sprites: {
           archLintelSprite: IMG.archLintelScarlet || null,
           chandelierSprite: IMG.chandelierScarlet || null,
+          sideJambSprite: IMG.sideJambScarlet || null,
         },
         archLintels: true,
-        // survivors-map-v1.3 draws its single archLintelSprite unrotated, so vertical doorway arches get squashed into
-        // thin chain-like strips. We turn the engine pass off and draw the same Sprite Maker arch with drawDecal
-        // (Sprite System), rotated 90 degrees on vertical doorways, in drawScarletDoorwayArches().
-        doorwayArches: false,
-        ceilingRibs: true,
-        ceilingRibAlpha: 0.16,
+        // survivors-map-v1.4 draws N-S doorway arches with archLintelSprite and E-W doorways with upright
+        // sideJambSprite posts natively (no rotated-arch workaround).
+        doorwayArches: true,
+        ceilingRibs: false,
         foregroundParallax: 1.14,
+        // survivors-map-v1.4 South-wall occlusion cutaway: south-facing wall faces fade smoothly when Crimson walks behind them.
+        occluderTarget: { x: state.hero.x, y: state.hero.y },
+        occluderRadius: 84,
+        occluderFadeAlpha: 0.34,
       });
-      drawScarletDoorwayArches(vx, vy);
     }
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
     lighting.draw();

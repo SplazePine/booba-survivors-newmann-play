@@ -13,7 +13,7 @@
  */
 
 export const NAME = "survivors-map";
-export const VERSION = "1.3.0";
+export const VERSION = "1.4.0";
 export const STATUS = "PROPOSED";
 
 export const CELL_WALL = 0;
@@ -201,6 +201,83 @@ export const DEFAULT_PRESET_LABELS = Object.freeze({
     }),
   }),
 });
+
+
+function _parseHexRgb(hex) {
+  if (typeof hex !== "string") return null;
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  const n = parseInt(h, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function _rgbToHex(r, g, b) {
+  const c = (v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0");
+  return "#" + c(r) + c(g) + c(b);
+}
+
+function _mixHex(hexA, hexB, t) {
+  const a = _parseHexRgb(hexA);
+  const b = _parseHexRgb(hexB);
+  if (!a || !b) return hexA || hexB || "#8a7060";
+  const k = clamp(t, 0, 1);
+  return _rgbToHex(a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k);
+}
+
+function _hexToRgba(hex, alpha) {
+  const rgb = _parseHexRgb(hex);
+  const a = clamp(alpha, 0, 1).toFixed(3);
+  if (!rgb) return "rgba(230, 185, 122, " + a + ")";
+  return "rgba(" + rgb.r + ", " + rgb.g + ", " + rgb.b + ", " + a + ")";
+}
+
+/**
+ * Derive a cohesive, theme-matched palette so custom themes (e.g. Scarlet Nave,
+ * Glacial Cloister, Overgrown Conservatory) never inherit a mismatched cold
+ * slate-blue wall top bevel from classic-dungeon defaults.
+ */
+export function deriveThemePalette(presetTheme = {}, userTheme = null) {
+  const base = presetTheme && typeof presetTheme === "object" ? presetTheme : {};
+  const user = userTheme && typeof userTheme === "object" ? userTheme : null;
+  const merged = Object.assign({}, base, user || {});
+  const userPassedRim = Boolean(user && (typeof user.wallRim === "string" || typeof user.wallFill === "string"));
+  const userPassedTop = Boolean(user && typeof user.wallTopHighlight === "string");
+
+  const rimRgb = _parseHexRgb(merged.wallRim || merged.wallFill || "#5b4f66");
+  const isWarm = rimRgb ? (rimRgb.r >= rimRgb.b + 8) : false;
+  const isIcy = rimRgb ? (rimRgb.b >= rimRgb.r + 16 && rimRgb.b >= rimRgb.g) : false;
+  const isMossy = rimRgb ? (rimRgb.g > rimRgb.r + 6 && rimRgb.g >= rimRgb.b) : false;
+
+  if (!userPassedTop) {
+    if (userPassedRim && rimRgb) {
+      const liftTarget = isWarm ? "#d6b07c" : isIcy ? "#c4e2f4" : isMossy ? "#b8c99a" : "#b8a89a";
+      merged.wallTopHighlight = _mixHex(merged.wallRim || merged.wallFill, liftTarget, 0.36);
+    } else if (!merged.wallTopHighlight) {
+      merged.wallTopHighlight = _mixHex(merged.wallRim || "#5c534a", "#c8b8a2", 0.3);
+    } else if (merged.wallTopHighlight.toLowerCase() === "#64748b" && isWarm) {
+      merged.wallTopHighlight = _mixHex(merged.wallRim || "#7d293e", "#d6b07c", 0.36);
+    }
+  }
+
+  if (!merged.wallNorthRim) {
+    merged.wallNorthRim = _mixHex(merged.wallTopHighlight, merged.wallFill || "#161016", 0.38);
+  }
+  if (!merged.carpetBorder) {
+    merged.carpetBorder = isIcy ? "#9dc5dc" : isMossy ? "#b8a96e" : "#c9a24a";
+  }
+  if (!merged.carpetInnerPipe) {
+    merged.carpetInnerPipe = isIcy ? "#142434" : isMossy ? "#182818" : "#2c0812";
+  }
+  if (!merged.voidVignette) {
+    merged.voidVignette = _mixHex(merged.bg || "#0c080d", "#020204", 0.55);
+  }
+  if (!merged.lightShaftTint) {
+    merged.lightShaftTint = isIcy ? "#9bd4f5" : isMossy ? "#b9d88b" : "#e6b97a";
+  }
+  return merged;
+}
 
 function _resolveSprite(desc) {
   if (!desc) return null;
@@ -1814,6 +1891,72 @@ export function createSurvivorsMap(config = {}) {
     }
   })();
 
+
+  // v1.4: Off-center flanking bay chandelier anchors strictly clear of room centers,
+  // spawn dais, boss den, and all POIs so overhead fixtures never cover combat focal points.
+  const cachedChandeliers = [];
+  (function _buildChandelierAnchors() {
+    const minCenterClearance = cellSize * 3.0;
+    const minKeyClearance = cellSize * 3.2;
+    const minPoiClearance = cellSize * 2.5;
+    let seq = 0;
+    const isClear = (wx, wy) => {
+      const gx = Math.floor(wx / cellSize);
+      const gy = Math.floor(wy / cellSize);
+      if (gx < 2 || gy < 2 || gx >= cols - 2 || gy >= rows - 2) return false;
+      const idx = gy * cols + gx;
+      if (grid[idx] !== 1) return false;
+      if (floorZones[idx] === FLOOR_ZONE_DAIS) return false;
+      if (dist2D(wx, wy, built.start.x, built.start.y) < minKeyClearance) return false;
+      if (dist2D(wx, wy, built.bossDen.x, built.bossDen.y) < minKeyClearance) return false;
+      for (let i = 0; i < built.chambers.length; i++) {
+        const ch = built.chambers[i];
+        const cx = ch.anchorX || ch.x;
+        const cy = ch.anchorY || ch.y;
+        if (dist2D(wx, wy, cx, cy) < minCenterClearance) return false;
+      }
+      for (let i = 0; i < built.pois.length; i++) {
+        const p = built.pois[i];
+        if (dist2D(wx, wy, p.x, p.y) < minPoiClearance) return false;
+      }
+      for (let i = 0; i < cachedChandeliers.length; i++) {
+        if (dist2D(wx, wy, cachedChandeliers[i].x, cachedChandeliers[i].y) < cellSize * 4.5) return false;
+      }
+      return true;
+    };
+
+    for (let i = 0; i < built.chambers.length; i++) {
+      const ch = built.chambers[i];
+      if (ch.role === "pocket") continue;
+      const cx = ch.anchorX || ch.x;
+      const cy = ch.anchorY || ch.y;
+      const b = ch.bounds;
+      const rx = b ? Math.max(cellSize * 3.5, b.w * 0.36) : Math.max(cellSize * 3.5, (ch.radius || 320) * 0.56);
+      const ry = b ? Math.max(cellSize * 3.5, b.h * 0.36) : Math.max(cellSize * 3.5, (ch.radius || 320) * 0.56);
+      const candidates = [
+        { x: cx - rx, y: cy - ry * 0.45 },
+        { x: cx + rx, y: cy - ry * 0.45 },
+        { x: cx - rx * 0.85, y: cy + ry * 0.45 },
+        { x: cx + rx * 0.85, y: cy + ry * 0.45 },
+        { x: cx, y: cy - ry * 0.92 },
+        { x: cx, y: cy + ry * 0.92 },
+      ];
+      let placed = 0;
+      for (let k = 0; k < candidates.length && placed < 2; k++) {
+        const cand = candidates[k];
+        if (isClear(cand.x, cand.y)) {
+          cachedChandeliers.push({
+            id: "chandelier_" + (++seq),
+            x: Math.round(cand.x),
+            y: Math.round(cand.y),
+            chamberId: ch.id,
+          });
+          placed++;
+        }
+      }
+    }
+  })();
+
   function getArchitecturalAnchors(filterOpts = {}) {
     const fo = filterOpts && typeof filterOpts === "object" ? filterOpts : {};
     const vp = fo.viewport && typeof fo.viewport === "object" ? fo.viewport : null;
@@ -1824,6 +1967,10 @@ export function createSurvivorsMap(config = {}) {
         .filter((w) => !fo.chamberId || w.chamberId === fo.chamberId)
         .filter(inVp)
         .map((w) => Object.assign({}, w)),
+      chandelierAnchors: cachedChandeliers
+        .filter((c) => !fo.chamberId || c.chamberId === fo.chamberId)
+        .filter(inVp)
+        .map((c) => Object.assign({}, c)),
       chamberTemplates: built.chambers.map((ch) => ({ chamberId: ch.id, template: ch.template, role: ch.role, bounds: Object.assign({}, ch.bounds) })),
     };
   }
@@ -2543,16 +2690,76 @@ export function createSurvivorsMap(config = {}) {
     };
   }
 
+
+  // ---- v1.4 Offscreen Static Layer Baking / Gradient Cache ----
+  const _renderCacheStats = {
+    cacheHits: 0,
+    cacheMisses: 0,
+    bakedLayers: 0,
+    lastCacheKey: null,
+    enabled: false,
+  };
+  let _staticLayerCache = null;
+  let _spriteIdSeq = 0;
+  const _spriteIds = new WeakMap();
+  function _spriteToken(sp) {
+    if (!sp || typeof sp !== "object") return "0";
+    let id = _spriteIds.get(sp);
+    if (!id) {
+      id = ++_spriteIdSeq;
+      _spriteIds.set(sp, id);
+    }
+    return String(id);
+  }
+  function _acquireOffscreenCanvas(w, h, factory) {
+    const cw = Math.max(1, Math.ceil(w));
+    const ch = Math.max(1, Math.ceil(h));
+    if (typeof factory === "function") {
+      try {
+        const res = factory(cw, ch);
+        if (res && typeof res.getContext === "function") {
+          const c2d = res.getContext("2d");
+          if (c2d) return { canvas: res, ctx: c2d };
+        }
+      } catch (_e) { /* fall through */ }
+    }
+    if (typeof OffscreenCanvas === "function") {
+      try {
+        const oc = new OffscreenCanvas(cw, ch);
+        const c2d = oc.getContext("2d");
+        if (c2d) return { canvas: oc, ctx: c2d };
+      } catch (_e) { /* fall through */ }
+    }
+    if (typeof document !== "undefined" && typeof document.createElement === "function") {
+      try {
+        const el = document.createElement("canvas");
+        el.width = cw;
+        el.height = ch;
+        const c2d = el.getContext("2d");
+        if (c2d) return { canvas: el, ctx: c2d };
+      } catch (_e) { /* fall through */ }
+    }
+    return null;
+  }
+  function getRenderCacheStats() {
+    return Object.assign({}, _renderCacheStats);
+  }
+  function clearRenderCache() {
+    _staticLayerCache = null;
+    _renderCacheStats.bakedLayers = 0;
+    _renderCacheStats.lastCacheKey = null;
+  }
+
   function drawMap(ctx, camera = null, drawOpts = {}) {
     if (!ctx) return;
     const optsObj = drawOpts && typeof drawOpts === "object" ? drawOpts : {};
-    const theme = Object.assign({}, presetDef.theme, optsObj.theme || {});
+    const theme = deriveThemePalette(presetDef.theme, optsObj.theme || null);
     const rawSprites = optsObj.sprites && typeof optsObj.sprites === "object" ? optsObj.sprites : null;
     const tileScale = Number.isFinite(optsObj.tileScale) && optsObj.tileScale > 0 ? optsObj.tileScale : 1;
     const wallTrim = optsObj.wallTrim !== false;
     const showLabels = Boolean(optsObj.showLabels);
 
-    // v1.2 2.5D visual options (all backward-compatible defaults)
+    // v1.2 2.5D visual options
     const wallFacades = optsObj.wallFacades !== false;
     const wallAutoTile = optsObj.wallAutoTile !== false && opts.roomStyle !== "organic";
     const facadeH = clamp(
@@ -2560,11 +2767,12 @@ export function createSurvivorsMap(config = {}) {
       4,
       cellSize
     );
-    // v1.3 pre-rendered 2.5D architecture options
+    // v1.3 + v1.4 pre-rendered 2.5D architecture & combat-clarity options
     const abyss = optsObj.abyss !== false;
     const abyssParallax = Number.isFinite(optsObj.abyssParallax) ? clamp(optsObj.abyssParallax, 0, 1) : 0.35;
     const abyssTint = typeof optsObj.abyssTint === "string" && optsObj.abyssTint ? optsObj.abyssTint : null;
     const abyssRimGlow = optsObj.abyssRimGlow !== false;
+    const voidVignette = optsObj.voidVignette !== false;
     const floorZonesOn = optsObj.floorZones !== false;
     const lightShafts = optsObj.lightShafts !== false;
     const lightShaftColors = Array.isArray(optsObj.lightShaftColors) && optsObj.lightShaftColors.length ? optsObj.lightShaftColors : DEFAULT_LIGHT_SHAFT_COLORS;
@@ -2573,9 +2781,13 @@ export function createSurvivorsMap(config = {}) {
     const explicitFacadeTint = typeof optsObj.wallFacadeTint === "string" && optsObj.wallFacadeTint ? optsObj.wallFacadeTint : null;
     const facadeBaseColor = explicitFacadeTint || theme.wallFacade || "#141824";
     const wallTopHighlight = theme.wallTopHighlight || theme.wallRim;
+    const wallNorthRim = theme.wallNorthRim || theme.wallRim;
     const wallShadows = optsObj.wallShadows !== false;
     const seamAO = optsObj.seamAO !== false;
+    const wallAOHeight = clamp(Number.isFinite(optsObj.wallAOHeight) ? Math.round(optsObj.wallAOHeight) : 18, 12, Math.max(24, cellSize));
     const shadowAlpha = Number.isFinite(optsObj.shadowAlpha) ? clamp(optsObj.shadowAlpha, 0, 0.9) : 0.34;
+    const floorDim = Number.isFinite(optsObj.floorDim) ? clamp(optsObj.floorDim, 0, 0.6) : 0.20;
+    const carpetDim = Number.isFinite(optsObj.carpetDim) ? clamp(optsObj.carpetDim, 0, 0.6) : 0.22;
     let shOffX = 8;
     let shOffY = 12;
     if (Number.isFinite(optsObj.shadowOffset)) {
@@ -2604,19 +2816,21 @@ export function createSurvivorsMap(config = {}) {
     const spBorderTrim = rawSprites ? _resolveSprite(rawSprites.borderTrimSprite) : null;
     const spCarpet = rawSprites ? _resolveSprite(rawSprites.carpetSprite) : null;
     const spDais = rawSprites ? _resolveSprite(rawSprites.daisSprite) : null;
+    const spSconce = rawSprites ? _resolveSprite(rawSprites.sconceSprite) : null;
     const spWallNorth = rawSprites ? _resolveSprite(rawSprites.wallNorthSprite) : null;
     const spWallSide = rawSprites ? _resolveSprite(rawSprites.wallSideSprite) : null;
     const spWallCorner = rawSprites ? _resolveSprite(rawSprites.wallCornerSprite) : null;
+    const rawFloorVariants = rawSprites && Array.isArray(rawSprites.floorSprites) ? rawSprites.floorSprites : null;
     const floorVariantSprites = [];
-    if (rawSprites && Array.isArray(rawSprites.floorSprites)) {
-      for (const fs of rawSprites.floorSprites) {
-        const r = _resolveSprite(fs);
-        if (r) floorVariantSprites.push(r);
+    if (rawFloorVariants) {
+      for (let i = 0; i < rawFloorVariants.length; i++) {
+        const sp = _resolveSprite(rawFloorVariants[i]);
+        if (sp) floorVariantSprites.push(sp);
       }
     }
-    const roomPlates = rawSprites && rawSprites.roomPlateSprites ? rawSprites.roomPlateSprites : (optsObj.roomPlateSprites || null);
-    const spBarricade = rawSprites ? _resolveSprite(rawSprites.barricadeSprite) : null;
+    const roomPlates = rawSprites && rawSprites.roomPlateSprites ? rawSprites.roomPlateSprites : null;
     const spPillar = rawSprites ? _resolveSprite(rawSprites.pillarSprite) : null;
+    const spBarricade = rawSprites ? _resolveSprite(rawSprites.barricadeSprite) : null;
     const spPoiDefault = rawSprites ? _resolveSprite(rawSprites.poiSprite) : null;
     const spBossDen = rawSprites ? _resolveSprite(rawSprites.bossDenSprite) : null;
     const spPoiByKind = rawSprites && rawSprites.poiSpritesByKind && typeof rawSprites.poiSpritesByKind === "object" ? rawSprites.poiSpritesByKind : null;
@@ -2644,624 +2858,829 @@ export function createSurvivorsMap(config = {}) {
     const minGy = clamp(Math.floor(camY / cellSize) - 1, 0, rows - 1);
     const maxGy = clamp(Math.ceil((camY + viewH) / cellSize) + 1, 0, rows - 1);
 
-    const hasLinearGrad = typeof ctx.createLinearGradient === "function";
-    const hasRadialGrad = typeof ctx.createRadialGradient === "function";
-    const hasEllipse = typeof ctx.ellipse === "function";
-    const hasTransform = typeof ctx.translate === "function" && typeof ctx.rotate === "function";
+    function _paintStaticWorldLayers(tCtx, rMinGx, rMaxGx, rMinGy, rMaxGy, regionX, regionY, regionW, regionH, pCamX, pCamY) {
+      const hasLinearGrad = typeof tCtx.createLinearGradient === "function";
+      const hasRadialGrad = typeof tCtx.createRadialGradient === "function";
+      const hasEllipse = typeof tCtx.ellipse === "function";
+      const hasTransform = typeof tCtx.translate === "function" && typeof tCtx.rotate === "function";
 
-    ctx.save();
-    ctx.fillStyle = theme.wallFill;
-    ctx.fillRect(camX, camY, viewW, viewH);
+      tCtx.fillStyle = theme.wallFill;
+      tCtx.fillRect(regionX, regionY, regionW, regionH);
 
-    // Layer 1: parallax abyss / lower cathedral vault behind the dungeon walls
-    if (abyss) {
-      const px = camX * abyssParallax;
-      const py = camY * abyssParallax;
-      if (spAbyss) {
-        const tw = Math.max(16, spAbyss.sw || 256);
-        const th = Math.max(16, spAbyss.sh || 256);
-        const ox = ((px % tw) + tw) % tw;
-        const oy = ((py % th) + th) % th;
-        for (let y = camY - oy; y < camY + viewH; y += th) {
-          for (let x = camX - ox; x < camX + viewW; x += tw) {
-            _drawSpriteBox(ctx, spAbyss, x, y, tw + 0.5, th + 0.5);
-          }
-        }
-        if (abyssTint) {
-          ctx.save();
-          ctx.globalAlpha = 0.35;
-          ctx.fillStyle = abyssTint;
-          ctx.fillRect(camX, camY, viewW, viewH);
-          ctx.restore();
-        }
-      } else {
-        if (hasLinearGrad) {
-          const g = ctx.createLinearGradient(camX, camY, camX, camY + viewH);
-          g.addColorStop(0, abyssTint || "#0b0a1a");
-          g.addColorStop(0.55, "#07060f");
-          g.addColorStop(1, "#030308");
-          ctx.fillStyle = g;
-        } else {
-          ctx.fillStyle = abyssTint || "#07060f";
-        }
-        ctx.fillRect(camX, camY, viewW, viewH);
-        // Distant receding vault ribs / arches shifted by parallax
-        const ribGap = cellSize * 6;
-        const startX = camX - (((px % ribGap) + ribGap) % ribGap) - ribGap;
-        const startY = camY - (((py % ribGap) + ribGap) % ribGap) - ribGap;
-        ctx.save();
-        for (let x = startX; x < camX + viewW + ribGap; x += ribGap) {
-          ctx.fillStyle = "rgba(70, 62, 110, 0.16)";
-          ctx.fillRect(x, camY, cellSize * 0.55, viewH);
-          ctx.fillStyle = "rgba(120, 104, 170, 0.08)";
-          ctx.fillRect(x + cellSize * 0.55, camY, 2, viewH);
-        }
-        for (let y = startY; y < camY + viewH + ribGap; y += ribGap) {
-          ctx.fillStyle = "rgba(60, 54, 96, 0.14)";
-          ctx.fillRect(camX, y, viewW, cellSize * 0.42);
-          // arch crowns between ribs
-          if (typeof ctx.arc === "function") {
-            ctx.strokeStyle = "rgba(130, 112, 190, 0.13)";
-            ctx.lineWidth = 3;
-            for (let x = startX; x < camX + viewW + ribGap; x += ribGap) {
-              ctx.beginPath();
-              ctx.arc(x + ribGap * 0.5, y + ribGap * 0.55, ribGap * 0.36, Math.PI, Math.PI * 2);
-              ctx.stroke();
+      // Layer 1: parallax abyss / lower cathedral vault behind the dungeon walls
+      if (abyss) {
+        const px = pCamX * abyssParallax;
+        const py = pCamY * abyssParallax;
+        if (spAbyss) {
+          const tw = Math.max(16, spAbyss.sw || 256);
+          const th = Math.max(16, spAbyss.sh || 256);
+          const ox = ((px % tw) + tw) % tw;
+          const oy = ((py % th) + th) % th;
+          for (let y = regionY - oy; y < regionY + regionH; y += th) {
+            for (let x = regionX - ox; x < regionX + regionW; x += tw) {
+              _drawSpriteBox(tCtx, spAbyss, x, y, tw + 0.5, th + 0.5);
             }
           }
-        }
-        // glowing chasm mist
-        if (hasRadialGrad) {
-          const mx = camX + viewW * 0.5 - (px - camX * abyssParallax) * 0.2;
-          const my = camY + viewH * 0.62;
-          const rg = ctx.createRadialGradient(mx, my, 10, mx, my, Math.max(viewW, viewH) * 0.7);
-          rg.addColorStop(0, "rgba(88, 60, 150, 0.16)");
-          rg.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = rg;
-          ctx.fillRect(camX, camY, viewW, viewH);
-        }
-        ctx.restore();
-      }
-    }
-
-    const trimW = Math.max(3, Math.round(cellSize * 0.14));
-    const drawCellSize = cellSize * tileScale;
-
-    // Pass 1: Walkable floor tiles + subtle deterministic micro-variation
-    for (let gy = minGy; gy <= maxGy; gy++) {
-      const wy = gy * cellSize;
-      const rowOff = gy * cols;
-      for (let gx = minGx; gx <= maxGx; gx++) {
-        const idx = rowOff + gx;
-        if (grid[idx] !== 1) continue;
-        const wx = gx * cellSize;
-        const ct = cellTypes[idx];
-        const fsp = ct === CELL_FLOOR_CAVERN ? (spCavern || spFloor) : ct === CELL_FLOOR_STONE ? (spStone || spFloor) : spFloor;
-        if (fsp && _drawSpriteBox(ctx, fsp, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
-          // World-grid aligned floor tile rendered via sprite
-        } else {
-          ctx.fillStyle = ((gx + gy) & 1) === 0 ? theme.floorPrimary : theme.floorSecondary;
-          ctx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
-        }
-        if (floorVariation) {
-          const h = ((gx * 73856093) ^ (gy * 19349663) ^ built.seed) & 15;
-          if (h === 0 || h === 5) {
-            ctx.fillStyle = "rgba(0, 0, 0, 0.065)";
-            ctx.fillRect(wx, wy, cellSize, cellSize);
-          } else if (h === 10) {
-            ctx.fillStyle = "rgba(255, 255, 255, 0.035)";
-            ctx.fillRect(wx, wy, cellSize, cellSize);
+          if (abyssTint) {
+            tCtx.save();
+            tCtx.globalAlpha = 0.35;
+            tCtx.fillStyle = abyssTint;
+            tCtx.fillRect(regionX, regionY, regionW, regionH);
+            tCtx.restore();
           }
+        } else {
+          if (hasLinearGrad) {
+            const g = tCtx.createLinearGradient(regionX, regionY, regionX, regionY + regionH);
+            g.addColorStop(0, abyssTint || "#0b0a1a");
+            g.addColorStop(0.55, "#07060f");
+            g.addColorStop(1, "#030308");
+            tCtx.fillStyle = g;
+          } else {
+            tCtx.fillStyle = abyssTint || "#07060f";
+          }
+          tCtx.fillRect(regionX, regionY, regionW, regionH);
+          const ribGap = cellSize * 6;
+          const startX = regionX - (((px % ribGap) + ribGap) % ribGap) - ribGap;
+          const startY = regionY - (((py % ribGap) + ribGap) % ribGap) - ribGap;
+          tCtx.save();
+          for (let x = startX; x < regionX + regionW + ribGap; x += ribGap) {
+            tCtx.fillStyle = "rgba(70, 62, 110, 0.14)";
+            tCtx.fillRect(x, regionY, cellSize * 0.55, regionH);
+            tCtx.fillStyle = "rgba(120, 104, 170, 0.06)";
+            tCtx.fillRect(x + cellSize * 0.55, regionY, 2, regionH);
+          }
+          for (let y = startY; y < regionY + regionH + ribGap; y += ribGap) {
+            tCtx.fillStyle = "rgba(60, 54, 96, 0.12)";
+            tCtx.fillRect(regionX, y, regionW, cellSize * 0.42);
+            if (typeof tCtx.arc === "function") {
+              tCtx.strokeStyle = "rgba(130, 112, 190, 0.10)";
+              tCtx.lineWidth = 3;
+              for (let x = startX; x < regionX + regionW + ribGap; x += ribGap) {
+                tCtx.beginPath();
+                tCtx.arc(x + ribGap * 0.5, y + ribGap * 0.5, ribGap * 0.36, Math.PI, Math.PI * 2);
+                tCtx.stroke();
+              }
+            }
+          }
+          tCtx.restore();
         }
       }
-    }
 
-    // Pass 1b (v1.3): multi-zone floors, variants, and room plates
-    if (floorZonesOn) {
-      const variantTint = ["rgba(255,255,255,0.025)", "rgba(0,0,0,0.07)", "rgba(90,80,120,0.06)", "rgba(255,230,200,0.03)"];
-      for (let gy = minGy; gy <= maxGy; gy++) {
+      // v1.4 Outer-Void Soft Radial/Edge Vignette (strictly behind walkable floor tiles)
+      if (voidVignette && hasRadialGrad) {
+        const vcx = regionX + regionW * 0.5;
+        const vcy = regionY + regionH * 0.5;
+        const vMax = Math.hypot(regionW * 0.55, regionH * 0.55);
+        const vg = tCtx.createRadialGradient(vcx, vcy, vMax * 0.25, vcx, vcy, vMax);
+        vg.addColorStop(0, "rgba(0, 0, 0, 0)");
+        vg.addColorStop(0.68, _hexToRgba(theme.voidVignette || "#050408", 0.38));
+        vg.addColorStop(1, _hexToRgba(theme.voidVignette || "#030205", 0.78));
+        tCtx.fillStyle = vg;
+        tCtx.fillRect(regionX, regionY, regionW, regionH);
+      }
+
+      // Pass 1: Walkable Floor Tiles (with combat-clarity calming & seam softening)
+      const hasAnyFloorSprite = Boolean(spFloor || spCavern || spStone || floorVariantSprites.length > 0);
+      for (let gy = rMinGy; gy <= rMaxGy; gy++) {
+        const wy = gy * cellSize;
         const rowOff = gy * cols;
-        for (let gx = minGx; gx <= maxGx; gx++) {
+        for (let gx = rMinGx; gx <= rMaxGx; gx++) {
           const idx = rowOff + gx;
           if (grid[idx] !== 1) continue;
           const wx = gx * cellSize;
-          const wy = gy * cellSize;
-          const zone = floorZones[idx];
-          if (floorVariantSprites.length > 0 && zone === FLOOR_ZONE_STONE) {
-            _drawSpriteBox(ctx, floorVariantSprites[floorVariants[idx] % floorVariantSprites.length], wx, wy, cellSize + 0.5, cellSize + 0.5);
-          } else if (zone === FLOOR_ZONE_STONE) {
-            ctx.fillStyle = variantTint[floorVariants[idx]];
-            ctx.fillRect(wx, wy, cellSize, cellSize);
-            // subtle flagstone joints, offset per variant to break the checkerboard
-            ctx.fillStyle = "rgba(0,0,0,0.13)";
-            const off = (floorVariants[idx] & 1) ? cellSize * 0.5 : 0;
-            ctx.fillRect(wx, wy + cellSize - 1, cellSize, 1);
-            ctx.fillRect(wx + ((gx & 1) ? off : cellSize - off - 1), wy, 1, cellSize);
+          const ct = cellTypes[idx];
+          const fsp = ct === CELL_FLOOR_STONE ? (spStone || spFloor) : (spCavern || spFloor);
+          if (fsp && _drawSpriteBox(tCtx, fsp, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
+            // World-grid aligned floor tile rendered via sprite
+          } else {
+            tCtx.fillStyle = ((gx + gy) & 1) === 0 ? theme.floorPrimary : theme.floorSecondary;
+            tCtx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
           }
-          if (zone === FLOOR_ZONE_PERIMETER) {
-            if (spBorderTrim && _drawSpriteBox(ctx, spBorderTrim, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
-              // trim sprite
-            } else {
-              ctx.fillStyle = "rgba(18, 20, 30, 0.42)";
-              ctx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
-              ctx.fillStyle = "rgba(190, 180, 210, 0.07)";
-              ctx.fillRect(wx + 2, wy + 2, cellSize - 4, cellSize - 4);
-              ctx.fillStyle = "rgba(0,0,0,0.28)";
-              ctx.fillRect(wx, wy + cellSize - 2, cellSize, 2);
-              ctx.fillRect(wx + cellSize - 2, wy, 2, cellSize);
+          if (floorVariation) {
+            const h = ((gx * 73856093) ^ (gy * 19349663) ^ built.seed) & 15;
+            if (h === 0 || h === 5) {
+              tCtx.fillStyle = hasAnyFloorSprite ? "rgba(0, 0, 0, 0.045)" : "rgba(0, 0, 0, 0.065)";
+              tCtx.fillRect(wx, wy, cellSize, cellSize);
+            } else if (h === 10 && !hasAnyFloorSprite) {
+              tCtx.fillStyle = "rgba(255, 255, 255, 0.025)";
+              tCtx.fillRect(wx, wy, cellSize, cellSize);
             }
-          } else if (zone === FLOOR_ZONE_CARPET) {
-            if (spCarpet && _drawSpriteBox(ctx, spCarpet, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
-              // carpet sprite
-            } else {
-              ctx.fillStyle = "#5a0f1e";
-              ctx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
-              ctx.fillStyle = "#7a1628";
-              ctx.fillRect(wx + 3, wy + 3, cellSize - 6, cellSize - 6);
-              // gold piping on carpet edges where neighbor is not carpet
-              ctx.fillStyle = "#c9a24a";
+          }
+        }
+      }
+
+      // Pass 1b (v1.3 + v1.4): multi-zone floors, framed carpet runners, recessed perimeter bevel, and combat-clarity calming
+      if (floorZonesOn) {
+        const variantTint = ["rgba(0,0,0,0.015)", "rgba(0,0,0,0.045)", "rgba(28,22,38,0.04)", "rgba(20,14,10,0.025)"];
+        const carpetBorder = theme.carpetBorder || "#c9a24a";
+        const carpetInnerPipe = theme.carpetInnerPipe || "#2c0812";
+
+        for (let gy = rMinGy; gy <= rMaxGy; gy++) {
+          const rowOff = gy * cols;
+          for (let gx = rMinGx; gx <= rMaxGx; gx++) {
+            const idx = rowOff + gx;
+            if (grid[idx] !== 1) continue;
+            const wx = gx * cellSize;
+            const wy = gy * cellSize;
+            const zone = floorZones[idx];
+
+            if (zone === FLOOR_ZONE_STONE) {
+              if (floorVariantSprites.length > 0) {
+                _drawSpriteBox(tCtx, floorVariantSprites[floorVariants[idx] % floorVariantSprites.length], wx, wy, cellSize + 0.5, cellSize + 0.5);
+              } else if (!hasAnyFloorSprite) {
+                tCtx.fillStyle = variantTint[floorVariants[idx]];
+                tCtx.fillRect(wx, wy, cellSize, cellSize);
+              }
+              if (floorDim > 0) {
+                tCtx.fillStyle = "rgba(8, 5, 10, " + floorDim.toFixed(3) + ")";
+                tCtx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
+              }
+            } else if (zone === FLOOR_ZONE_PERIMETER) {
+              if (spBorderTrim) {
+                tCtx.save();
+                tCtx.globalAlpha = 0.48;
+                _drawSpriteBox(tCtx, spBorderTrim, wx, wy, cellSize + 0.5, cellSize + 0.5);
+                tCtx.restore();
+              }
+              tCtx.fillStyle = "rgba(8, 6, 12, " + clamp(floorDim + 0.14, 0.16, 0.55).toFixed(3) + ")";
+              tCtx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
+              const nOpen = gy > 0 && grid[idx - cols] === 1 && floorZones[idx - cols] !== FLOOR_ZONE_PERIMETER;
+              const sOpen = gy + 1 < rows && grid[idx + cols] === 1 && floorZones[idx + cols] !== FLOOR_ZONE_PERIMETER;
+              const wOpen = gx > 0 && grid[idx - 1] === 1 && floorZones[idx - 1] !== FLOOR_ZONE_PERIMETER;
+              const eOpen = gx + 1 < cols && grid[idx + 1] === 1 && floorZones[idx + 1] !== FLOOR_ZONE_PERIMETER;
+              tCtx.fillStyle = _hexToRgba(wallTopHighlight, 0.14);
+              if (nOpen) tCtx.fillRect(wx, wy, cellSize + 0.5, 2);
+              if (sOpen) tCtx.fillRect(wx, wy + cellSize - 2, cellSize + 0.5, 2);
+              if (wOpen) tCtx.fillRect(wx, wy, 2, cellSize + 0.5);
+              if (eOpen) tCtx.fillRect(wx + cellSize - 2, wy, 2, cellSize + 0.5);
+            } else if (zone === FLOOR_ZONE_CARPET) {
+              if (floorDim > 0) {
+                tCtx.fillStyle = "rgba(8, 5, 10, " + floorDim.toFixed(3) + ")";
+                tCtx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
+              }
               const left = gx === 0 || floorZones[idx - 1] !== FLOOR_ZONE_CARPET || grid[idx - 1] !== 1;
               const right = gx + 1 >= cols || floorZones[idx + 1] !== FLOOR_ZONE_CARPET || grid[idx + 1] !== 1;
               const up = gy === 0 || floorZones[idx - cols] !== FLOOR_ZONE_CARPET || grid[idx - cols] !== 1;
               const down = gy + 1 >= rows || floorZones[idx + cols] !== FLOOR_ZONE_CARPET || grid[idx + cols] !== 1;
-              if (left) ctx.fillRect(wx + 2, wy, 2, cellSize);
-              if (right) ctx.fillRect(wx + cellSize - 4, wy, 2, cellSize);
-              if (up) ctx.fillRect(wx, wy + 2, cellSize, 2);
-              if (down) ctx.fillRect(wx, wy + cellSize - 4, cellSize, 2);
-              // subtle woven diamond
-              ctx.fillStyle = "rgba(230, 190, 110, 0.16)";
-              ctx.fillRect(wx + cellSize * 0.42, wy + cellSize * 0.42, cellSize * 0.16, cellSize * 0.16);
-            }
-          } else if (zone === FLOOR_ZONE_DAIS) {
-            if (spDais && _drawSpriteBox(ctx, spDais, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
-              // dais sprite
-            } else {
-              ctx.fillStyle = "#3b3646";
-              ctx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
-              ctx.fillStyle = "rgba(214, 190, 140, 0.10)";
-              ctx.fillRect(wx + 2, wy + 2, cellSize - 4, cellSize - 4);
-              ctx.fillStyle = "rgba(0,0,0,0.22)";
-              ctx.fillRect(wx, wy + cellSize - 1.5, cellSize, 1.5);
+
+              const inset = 2;
+              const cx0 = wx + (left ? inset : 0);
+              const cy0 = wy + (up ? inset : 0);
+              const cw = cellSize + 0.5 - (left ? inset : 0) - (right ? inset : 0);
+              const ch = cellSize + 0.5 - (up ? inset : 0) - (down ? inset : 0);
+
+              tCtx.fillStyle = "rgba(0, 0, 0, 0.36)";
+              if (down) tCtx.fillRect(cx0, cy0 + ch, cw, 3);
+              if (right) tCtx.fillRect(cx0 + cw, cy0, 3, ch);
+              if (up) tCtx.fillRect(cx0, cy0 - 2, cw, 2);
+              if (left) tCtx.fillRect(cx0 - 2, cy0, 2, ch);
+
+              if (spCarpet && _drawSpriteBox(tCtx, spCarpet, cx0, cy0, cw, ch)) {
+                // sprite carpet inset cleanly
+              } else {
+                tCtx.fillStyle = "#5a0f1e";
+                tCtx.fillRect(cx0, cy0, cw, ch);
+                tCtx.fillStyle = "#6e1324";
+                tCtx.fillRect(cx0 + 2, cy0 + 2, Math.max(1, cw - 4), Math.max(1, ch - 4));
+                tCtx.fillStyle = "rgba(218, 178, 96, 0.12)";
+                tCtx.fillRect(cx0 + cw * 0.42, cy0 + ch * 0.42, cw * 0.16, ch * 0.16);
+              }
+
+              if (carpetDim > 0) {
+                tCtx.fillStyle = "rgba(18, 4, 10, " + carpetDim.toFixed(3) + ")";
+                tCtx.fillRect(cx0, cy0, cw, ch);
+              }
+
+              // Framed double runner border (antique gold outer + dark wine inner piping) for BOTH sprite & procedural carpet
+              tCtx.fillStyle = _hexToRgba(carpetBorder, 0.76);
+              if (left) tCtx.fillRect(cx0, cy0, 2.5, ch);
+              if (right) tCtx.fillRect(cx0 + cw - 2.5, cy0, 2.5, ch);
+              if (up) tCtx.fillRect(cx0, cy0, cw, 2.5);
+              if (down) tCtx.fillRect(cx0, cy0 + ch - 2.5, cw, 2.5);
+
+              tCtx.fillStyle = carpetInnerPipe;
+              if (left) tCtx.fillRect(cx0 + 2.5, cy0 + (up ? 2.5 : 0), 1.5, Math.max(1, ch - (up ? 2.5 : 0) - (down ? 2.5 : 0)));
+              if (right) tCtx.fillRect(cx0 + cw - 4, cy0 + (up ? 2.5 : 0), 1.5, Math.max(1, ch - (up ? 2.5 : 0) - (down ? 2.5 : 0)));
+              if (up) tCtx.fillRect(cx0 + (left ? 2.5 : 0), cy0 + 2.5, Math.max(1, cw - (left ? 2.5 : 0) - (right ? 2.5 : 0)), 1.5);
+              if (down) tCtx.fillRect(cx0 + (left ? 2.5 : 0), cy0 + ch - 4, Math.max(1, cw - (left ? 2.5 : 0) - (right ? 2.5 : 0)), 1.5);
+
+              // Fringed end-caps on open runner ends facing open walkable stone floor
+              const leftOpenStone = left && gx > 0 && grid[idx - 1] === 1 && floorZones[idx - 1] === FLOOR_ZONE_STONE;
+              const rightOpenStone = right && gx + 1 < cols && grid[idx + 1] === 1 && floorZones[idx + 1] === FLOOR_ZONE_STONE;
+              const upOpenStone = up && gy > 0 && grid[idx - cols] === 1 && floorZones[idx - cols] === FLOOR_ZONE_STONE;
+              const downOpenStone = down && gy + 1 < rows && grid[idx + cols] === 1 && floorZones[idx + cols] === FLOOR_ZONE_STONE;
+              tCtx.fillStyle = _hexToRgba(carpetBorder, 0.52);
+              if (leftOpenStone && !up && !down) {
+                for (let fy = cy0 + 3; fy < cy0 + ch - 3; fy += 5) tCtx.fillRect(cx0 - 3, fy, 3, 2);
+              }
+              if (rightOpenStone && !up && !down) {
+                for (let fy = cy0 + 3; fy < cy0 + ch - 3; fy += 5) tCtx.fillRect(cx0 + cw, fy, 3, 2);
+              }
+              if (upOpenStone && !left && !right) {
+                for (let fx = cx0 + 3; fx < cx0 + cw - 3; fx += 5) tCtx.fillRect(fx, cy0 - 3, 2, 3);
+              }
+              if (downOpenStone && !left && !right) {
+                for (let fx = cx0 + 3; fx < cx0 + cw - 3; fx += 5) tCtx.fillRect(fx, cy0 + ch, 2, 3);
+              }
+            } else if (zone === FLOOR_ZONE_DAIS) {
+              if (spDais && _drawSpriteBox(tCtx, spDais, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
+                // dais sprite
+              } else {
+                tCtx.fillStyle = "#3b3646";
+                tCtx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
+                tCtx.fillStyle = "rgba(214, 190, 140, 0.10)";
+                tCtx.fillRect(wx + 2, wy + 2, cellSize - 4, cellSize - 4);
+                tCtx.fillStyle = "rgba(0,0,0,0.22)";
+                tCtx.fillRect(wx, wy + cellSize - 1.5, cellSize, 1.5);
+              }
+              if (floorDim > 0) {
+                tCtx.fillStyle = "rgba(8, 5, 10, " + (floorDim * 0.45).toFixed(3) + ")";
+                tCtx.fillRect(wx, wy, cellSize + 0.5, cellSize + 0.5);
+              }
             }
           }
         }
-      }
-      // Dais medallion rings around major chamber centers
-      for (const ch of built.chambers) {
-        if (ch.role === "pocket") continue;
-        const ccx = ch.anchorX || ch.x;
-        const ccy = ch.anchorY || ch.y;
-        const rD = ch.role === "boss" ? cellSize * 3.4 : cellSize * 2.6;
-        if (ccx + rD < camX || ccx - rD > camX + viewW || ccy + rD < camY || ccy - rD > camY + viewH) continue;
-        if (spDais) continue;
-        ctx.save();
-        ctx.strokeStyle = "rgba(212, 178, 104, 0.55)";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(ccx, ccy, rD * 0.86, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = "rgba(20, 16, 28, 0.55)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(ccx, ccy, rD * 0.62, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = "rgba(212, 178, 104, 0.28)";
-        ctx.lineWidth = 1.5;
-        for (let k = 0; typeof ctx.moveTo === "function" && typeof ctx.lineTo === "function" && k < 8; k++) {
-          const a = (Math.PI * 2 * k) / 8;
-          ctx.beginPath();
-          ctx.moveTo(ccx + Math.cos(a) * rD * 0.64, ccy + Math.sin(a) * rD * 0.64);
-          ctx.lineTo(ccx + Math.cos(a) * rD * 0.84, ccy + Math.sin(a) * rD * 0.84);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-      // Room plates stamped over chamber bounds
-      if (roomPlates) {
+
         for (const ch of built.chambers) {
-          const b = ch.bounds;
-          if (!b) continue;
-          let desc = null;
-          if (Array.isArray(roomPlates)) desc = roomPlates.length ? roomPlates[(chamberIndexById.get(ch.id) || 0) % roomPlates.length] : null;
-          else if (typeof roomPlates === "object") desc = roomPlates[ch.template] || roomPlates[ch.role] || roomPlates.default || null;
-          const sp = _resolveSprite(desc);
-          if (!sp) continue;
-          if (b.x + b.w < camX || b.x > camX + viewW || b.y + b.h < camY || b.y > camY + viewH) continue;
-          ctx.save();
-          if (typeof ctx.rect === "function" && typeof ctx.clip === "function") {
-            ctx.beginPath();
-            // clip plate to walkable chamber cells by clipping to bounds; seams avoided by exact bounds alignment
-            ctx.rect(b.x, b.y, b.w, b.h);
-            ctx.clip();
+          if (ch.role === "pocket") continue;
+          const ccx = ch.anchorX || ch.x;
+          const ccy = ch.anchorY || ch.y;
+          const rD = ch.role === "boss" ? cellSize * 3.4 : cellSize * 2.6;
+          if (ccx + rD < regionX || ccx - rD > regionX + regionW || ccy + rD < regionY || ccy - rD > regionY + regionH) continue;
+          if (spDais) continue;
+          tCtx.save();
+          tCtx.strokeStyle = "rgba(212, 178, 104, 0.52)";
+          tCtx.lineWidth = 3;
+          tCtx.beginPath();
+          tCtx.arc(ccx, ccy, rD * 0.86, 0, Math.PI * 2);
+          tCtx.stroke();
+          tCtx.strokeStyle = "rgba(20, 16, 28, 0.55)";
+          tCtx.lineWidth = 2;
+          tCtx.beginPath();
+          tCtx.arc(ccx, ccy, rD * 0.62, 0, Math.PI * 2);
+          tCtx.stroke();
+          tCtx.strokeStyle = "rgba(212, 178, 104, 0.26)";
+          tCtx.lineWidth = 1.5;
+          for (let k = 0; typeof tCtx.moveTo === "function" && typeof tCtx.lineTo === "function" && k < 8; k++) {
+            const a = (Math.PI * 2 * k) / 8;
+            tCtx.beginPath();
+            tCtx.moveTo(ccx + Math.cos(a) * rD * 0.64, ccy + Math.sin(a) * rD * 0.64);
+            tCtx.lineTo(ccx + Math.cos(a) * rD * 0.84, ccy + Math.sin(a) * rD * 0.84);
+            tCtx.stroke();
           }
-          _drawSpriteBox(ctx, sp, b.x, b.y, b.w, b.h);
-          ctx.restore();
+          tCtx.restore();
+        }
+
+        if (roomPlates) {
+          for (const ch of built.chambers) {
+            const b = ch.bounds;
+            if (!b) continue;
+            let desc = null;
+            if (Array.isArray(roomPlates)) desc = roomPlates.length ? roomPlates[(chamberIndexById.get(ch.id) || 0) % roomPlates.length] : null;
+            else if (typeof roomPlates === "object") desc = roomPlates[ch.template] || roomPlates[ch.role] || roomPlates.default || null;
+            const sp = _resolveSprite(desc);
+            if (!sp) continue;
+            if (b.x + b.w < regionX || b.x > regionX + regionW || b.y + b.h < regionY || b.y > regionY + regionH) continue;
+            tCtx.save();
+            if (typeof tCtx.rect === "function" && typeof tCtx.clip === "function") {
+              tCtx.beginPath();
+              tCtx.rect(b.x, b.y, b.w, b.h);
+              tCtx.clip();
+            }
+            _drawSpriteBox(tCtx, sp, b.x, b.y, b.w, b.h);
+            tCtx.restore();
+          }
         }
       }
-    }
 
-    // Pass 2: Deterministic Floor Storytelling Decals (beneath shadows & POIs)
-    if (resolvedDecals.length > 0 && decalDensity > 0) {
-      const maxDecals = Math.round(cachedDecals.length * decalDensity);
-      const pad = cellSize * 2;
-      for (let i = 0; i < maxDecals; i++) {
-        const dec = cachedDecals[i];
-        if (dec.x + pad < camX || dec.x - pad > camX + viewW || dec.y + pad < camY || dec.y - pad > camY + viewH) continue;
-        if (floorZonesOn) {
-          const dgx = clamp(Math.floor(dec.x / cellSize), 0, cols - 1);
-          const dgy = clamp(Math.floor(dec.y / cellSize), 0, rows - 1);
-          const dz = floorZones[dgy * cols + dgx];
-          if (dz === FLOOR_ZONE_CARPET || dz === FLOOR_ZONE_DAIS) continue;
+      // Pass 2: Deterministic Floor Storytelling Decals
+      if (resolvedDecals.length > 0 && decalDensity > 0) {
+        const maxDecals = Math.round(cachedDecals.length * decalDensity);
+        const pad = cellSize * 2;
+        for (let i = 0; i < maxDecals; i++) {
+          const dec = cachedDecals[i];
+          if (dec.x + pad < regionX || dec.x - pad > regionX + regionW || dec.y + pad < regionY || dec.y - pad > regionY + regionH) continue;
+          if (floorZonesOn) {
+            const dgx = clamp(Math.floor(dec.x / cellSize), 0, cols - 1);
+            const dgy = clamp(Math.floor(dec.y / cellSize), 0, rows - 1);
+            const dz = floorZones[dgy * cols + dgx];
+            if (dz === FLOOR_ZONE_CARPET || dz === FLOOR_ZONE_DAIS) continue;
+          }
+          const dsp = resolvedDecals[dec.spriteIndex % resolvedDecals.length];
+          const dw = cellSize * 1.45 * dec.scale;
+          const dh = dw;
+          tCtx.save();
+          tCtx.globalAlpha = dec.alpha * 0.85;
+          if (hasTransform) {
+            tCtx.translate(dec.x, dec.y);
+            tCtx.rotate(dec.rotation);
+            _drawSpriteBox(tCtx, dsp, -dw * 0.5, -dh * 0.5, dw, dh);
+          } else {
+            _drawSpriteBox(tCtx, dsp, dec.x - dw * 0.5, dec.y - dh * 0.5, dw, dh);
+          }
+          tCtx.restore();
         }
-        const dsp = resolvedDecals[dec.spriteIndex % resolvedDecals.length];
-        const dw = cellSize * 1.45 * dec.scale;
-        const dh = dw;
-        ctx.save();
-        ctx.globalAlpha = dec.alpha;
-        if (hasTransform) {
-          ctx.translate(dec.x, dec.y);
-          ctx.rotate(dec.rotation);
-          _drawSpriteBox(ctx, dsp, -dw * 0.5, -dh * 0.5, dw, dh);
-        } else {
-          _drawSpriteBox(ctx, dsp, dec.x - dw * 0.5, dec.y - dh * 0.5, dw, dh);
-        }
-        ctx.restore();
       }
-    }
 
-    // Pass 3: Soft Wall & Pillar Cast Shadows + Seam Ambient Occlusion (strictly on walkable floor)
-    if (wallShadows || seamAO) {
-      const aoH = Math.max(3, Math.round(cellSize * 0.12));
-      for (let gy = minGy; gy <= maxGy; gy++) {
+      // Pass 3 (v1.4 upgraded): Heavy Wall-Base Ambient Occlusion Contact Shadows (14-22px) + Pillar Cast Shadows
+      if (wallShadows || seamAO) {
+        const aoBand = wallAOHeight;
+        const aoTight = Math.max(6, Math.round(aoBand * 0.45));
+        const northAlpha = clamp(shadowAlpha + 0.24, 0.36, 0.72);
+        const sideAlpha = clamp(shadowAlpha + 0.16, 0.30, 0.62);
+        const southAlpha = clamp(shadowAlpha, 0.22, 0.48);
+
+        for (let gy = rMinGy; gy <= rMaxGy; gy++) {
+          const wy = gy * cellSize;
+          const rowOff = gy * cols;
+          for (let gx = rMinGx; gx <= rMaxGx; gx++) {
+            const idx = rowOff + gx;
+            if (grid[idx] !== 1) continue;
+            const wx = gx * cellSize;
+            const nWall = gy > 0 && grid[idx - cols] === 0 && cellTypes[idx - cols] === CELL_WALL;
+            const wWall = gx > 0 && grid[idx - 1] === 0 && cellTypes[idx - 1] === CELL_WALL;
+            const sWall = gy + 1 < rows && grid[idx + cols] === 0 && cellTypes[idx + cols] === CELL_WALL;
+            const eWall = gx + 1 < cols && grid[idx + 1] === 0 && cellTypes[idx + 1] === CELL_WALL;
+
+            if (wallShadows && nWall) {
+              const shH = clamp(Math.max(shOffY, aoBand), 12, cellSize);
+              if (hasLinearGrad) {
+                const g = tCtx.createLinearGradient(wx, wy, wx, wy + shH);
+                g.addColorStop(0, "rgba(0,0,0," + northAlpha.toFixed(3) + ")");
+                g.addColorStop(0.45, "rgba(0,0,0," + (northAlpha * 0.42).toFixed(3) + ")");
+                g.addColorStop(1, "rgba(0,0,0,0)");
+                tCtx.fillStyle = g;
+              } else {
+                tCtx.fillStyle = "rgba(0,0,0," + (northAlpha * 0.58).toFixed(3) + ")";
+              }
+              tCtx.fillRect(wx, wy, cellSize + 0.5, shH);
+            }
+            if (wallShadows && wWall) {
+              const shW = clamp(Math.max(shOffX, Math.round(aoBand * 0.88)), 10, cellSize);
+              if (hasLinearGrad) {
+                const g = tCtx.createLinearGradient(wx, wy, wx + shW, wy);
+                g.addColorStop(0, "rgba(0,0,0," + sideAlpha.toFixed(3) + ")");
+                g.addColorStop(0.48, "rgba(0,0,0," + (sideAlpha * 0.38).toFixed(3) + ")");
+                g.addColorStop(1, "rgba(0,0,0,0)");
+                tCtx.fillStyle = g;
+              } else {
+                tCtx.fillStyle = "rgba(0,0,0," + (sideAlpha * 0.52).toFixed(3) + ")";
+              }
+              tCtx.fillRect(wx, wy, shW, cellSize + 0.5);
+            }
+            if (wallShadows && eWall) {
+              const shW = clamp(Math.round(aoBand * 0.82), 10, cellSize);
+              if (hasLinearGrad) {
+                const g = tCtx.createLinearGradient(wx + cellSize, wy, wx + cellSize - shW, wy);
+                g.addColorStop(0, "rgba(0,0,0," + sideAlpha.toFixed(3) + ")");
+                g.addColorStop(0.48, "rgba(0,0,0," + (sideAlpha * 0.38).toFixed(3) + ")");
+                g.addColorStop(1, "rgba(0,0,0,0)");
+                tCtx.fillStyle = g;
+              } else {
+                tCtx.fillStyle = "rgba(0,0,0," + (sideAlpha * 0.52).toFixed(3) + ")";
+              }
+              tCtx.fillRect(wx + cellSize - shW, wy, shW, cellSize + 0.5);
+            }
+            if (seamAO && sWall) {
+              if (wallShadows && hasLinearGrad) {
+                const g = tCtx.createLinearGradient(wx, wy + cellSize, wx, wy + cellSize - aoTight);
+                g.addColorStop(0, "rgba(0,0,0," + southAlpha.toFixed(3) + ")");
+                g.addColorStop(1, "rgba(0,0,0,0)");
+                tCtx.fillStyle = g;
+              } else {
+                tCtx.fillStyle = "rgba(0,0,0," + (southAlpha * 0.6).toFixed(3) + ")";
+              }
+              tCtx.fillRect(wx, wy + cellSize - aoTight, cellSize + 0.5, aoTight);
+            }
+          }
+        }
+
+        if (wallShadows) {
+          for (let i = 0; i < built.pillars.length; i++) {
+            const p = built.pillars[i];
+            if (p.x + p.radius + 32 < regionX || p.x - p.radius - 32 > regionX + regionW || p.y + p.radius + 32 < regionY || p.y - p.radius - 32 > regionY + regionH) continue;
+            const sx = p.x + shOffX * 0.55;
+            const sy = p.y + shOffY * 0.65;
+            tCtx.save();
+            tCtx.fillStyle = "rgba(0,0,0," + clamp(shadowAlpha * 1.15, 0.25, 0.65).toFixed(3) + ")";
+            tCtx.beginPath();
+            if (hasEllipse) tCtx.ellipse(sx, sy, p.radius * 1.1, p.radius * 0.72, 0, 0, Math.PI * 2);
+            else tCtx.arc(sx, sy, p.radius * 0.95, 0, Math.PI * 2);
+            tCtx.fill();
+            tCtx.restore();
+          }
+          // Barricade drop shadows
+          for (let i = 0; i < built.barricades.length; i++) {
+            const b = built.barricades[i];
+            if (b.broken) continue;
+            if (b.x + 80 < regionX || b.x - 80 > regionX + regionW || b.y + 80 < regionY || b.y - 80 > regionY + regionH) continue;
+            tCtx.save();
+            tCtx.fillStyle = "rgba(0,0,0," + clamp(shadowAlpha * 0.9, 0.18, 0.55).toFixed(3) + ")";
+            tCtx.beginPath();
+            if (hasEllipse) tCtx.ellipse(b.x + shOffX * 0.35, b.y + shOffY * 0.45, Math.max(18, b.width * 0.45), Math.max(12, cellSize * 0.42), 0, 0, Math.PI * 2);
+            else tCtx.arc(b.x + shOffX * 0.35, b.y + shOffY * 0.45, cellSize * 0.55, 0, Math.PI * 2);
+            tCtx.fill();
+            tCtx.restore();
+          }
+        }
+      }
+
+      // Pass 4: Walls, Barricades, Pillars, Asymmetric North/South Wall Rims, and 90-degree Corner Creases
+      const wallBoxSize = cellSize * tileScale + 0.5;
+      const trimW = Math.max(2, Math.round(cellSize * 0.08));
+      for (let gy = rMinGy; gy <= rMaxGy; gy++) {
         const wy = gy * cellSize;
         const rowOff = gy * cols;
-        for (let gx = minGx; gx <= maxGx; gx++) {
+        for (let gx = rMinGx; gx <= rMaxGx; gx++) {
           const idx = rowOff + gx;
-          if (grid[idx] !== 1) continue;
+          if (grid[idx] !== 0) continue;
           const wx = gx * cellSize;
-          const nWall = gy > 0 && grid[idx - cols] === 0 && cellTypes[idx - cols] === CELL_WALL;
-          const wWall = gx > 0 && grid[idx - 1] === 0 && cellTypes[idx - 1] === CELL_WALL;
-          const sWall = gy + 1 < rows && grid[idx + cols] === 0 && cellTypes[idx + cols] === CELL_WALL;
-          const eWall = gx + 1 < cols && grid[idx + 1] === 0 && cellTypes[idx + 1] === CELL_WALL;
+          const ct = cellTypes[idx];
 
-          if (wallShadows && nWall && shOffY > 0) {
-            const shH = clamp(shOffY, 4, cellSize);
-            if (hasLinearGrad) {
-              const g = ctx.createLinearGradient(wx, wy, wx, wy + shH);
-              g.addColorStop(0, "rgba(0,0,0," + shadowAlpha.toFixed(3) + ")");
-              g.addColorStop(1, "rgba(0,0,0,0)");
-              ctx.fillStyle = g;
-              ctx.fillRect(wx, wy, cellSize + 0.5, shH);
+          if (ct === CELL_BARRICADE) {
+            if (spBarricade && _drawSpriteBox(tCtx, spBarricade, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
+              // Textured barricade
             } else {
-              ctx.fillStyle = "rgba(0,0,0," + (shadowAlpha * 0.65).toFixed(3) + ")";
-              ctx.fillRect(wx, wy, cellSize + 0.5, shH);
+              tCtx.fillStyle = theme.barricadeFill;
+              tCtx.fillRect(wx + 2, wy + 2, cellSize - 4, cellSize - 4);
+              tCtx.strokeStyle = "#fde68a";
+              tCtx.lineWidth = 2;
+              if (typeof tCtx.strokeRect === "function") tCtx.strokeRect(wx + 4, wy + 4, cellSize - 8, cellSize - 8);
             }
-          }
-          if (wallShadows && wWall && shOffX > 0) {
-            const shW = clamp(shOffX, 4, cellSize);
-            if (hasLinearGrad) {
-              const g = ctx.createLinearGradient(wx, wy, wx + shW, wy);
-              g.addColorStop(0, "rgba(0,0,0," + (shadowAlpha * 0.85).toFixed(3) + ")");
-              g.addColorStop(1, "rgba(0,0,0,0)");
-              ctx.fillStyle = g;
-              ctx.fillRect(wx, wy, shW, cellSize + 0.5);
+          } else if (ct === CELL_PILLAR) {
+            if (spPillar && _drawSpriteBox(tCtx, spPillar, wx, wy, cellSize + 0.5, cellSize + 0.5)) {
+              // Textured pillar
             } else {
-              ctx.fillStyle = "rgba(0,0,0," + (shadowAlpha * 0.55).toFixed(3) + ")";
-              ctx.fillRect(wx, wy, shW, cellSize + 0.5);
+              tCtx.fillStyle = theme.pillarFill;
+              tCtx.fillRect(wx + 3, wy + 3, cellSize - 6, cellSize - 6);
+              tCtx.fillStyle = wallTopHighlight;
+              tCtx.fillRect(wx + 3, wy + 3, cellSize - 6, 3);
             }
-          }
-          if (seamAO) {
-            const aoAlpha = (shadowAlpha * 0.48).toFixed(3);
-            ctx.fillStyle = "rgba(0,0,0," + aoAlpha + ")";
-            if (nWall) ctx.fillRect(wx, wy, cellSize + 0.5, aoH);
-            if (wWall) ctx.fillRect(wx, wy, aoH, cellSize + 0.5);
-            if (sWall) ctx.fillRect(wx, wy + cellSize - aoH, cellSize + 0.5, aoH);
-            if (eWall) ctx.fillRect(wx + cellSize - aoH, wy, aoH, cellSize + 0.5);
-          }
-        }
-      }
-
-      // Grounded elliptical cast shadows beneath pillars and intact barricades
-      if (wallShadows) {
-        ctx.fillStyle = "rgba(0,0,0," + (shadowAlpha * 0.85).toFixed(3) + ")";
-        for (let i = 0; i < built.pillars.length; i++) {
-          const p = built.pillars[i];
-          if (p.x + p.radius + 32 < camX || p.x - p.radius - 32 > camX + viewW || p.y + p.radius + 32 < camY || p.y - p.radius - 32 > camY + viewH) continue;
-          const sx = p.x + shOffX * 0.55;
-          const sy = p.y + p.radius * 0.42 + shOffY * 0.45;
-          if (hasEllipse) {
-            ctx.beginPath();
-            ctx.ellipse(sx, sy, p.radius * 1.05, p.radius * 0.52, 0, 0, Math.PI * 2);
-            ctx.fill();
           } else {
-            ctx.beginPath();
-            ctx.arc(sx, sy, p.radius * 0.82, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-        for (let i = 0; i < built.barricades.length; i++) {
-          const b = built.barricades[i];
-          if (b.broken) continue;
-          if (b.x + 80 < camX || b.x - 80 > camX + viewW || b.y + 80 < camY || b.y - 80 > camY + viewH) continue;
-          const sx = b.x + shOffX * 0.4;
-          const sy = b.y + cellSize * 0.45 + shOffY * 0.35;
-          if (hasEllipse) {
-            ctx.beginPath();
-            ctx.ellipse(sx, sy, cellSize * 0.85, cellSize * 0.38, 0, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            ctx.fillRect(sx - cellSize * 0.7, sy - cellSize * 0.25, cellSize * 1.4, cellSize * 0.5);
-          }
-        }
-      }
-    }
+            const nFloor = gy > 0 && grid[idx - cols] === 1;
+            const sFloor = gy + 1 < rows && grid[idx + cols] === 1;
+            const wFloor = gx > 0 && grid[idx - 1] === 1;
+            const eFloor = gx + 1 < cols && grid[idx + 1] === 1;
+            const bordersFloor = nFloor || sFloor || wFloor || eFloor;
+            const wsp = bordersFloor ? (spWallCap || spWall) : spWall;
 
-    // Pass 4: Walls, 2.5D South-Facing Wall Facades, Barricades, and Pillars
-    const wallBoxSize = drawCellSize >= cellSize ? cellSize : drawCellSize;
-    for (let gy = minGy; gy <= maxGy; gy++) {
-      const wy = gy * cellSize;
-      const rowOff = gy * cols;
-      for (let gx = minGx; gx <= maxGx; gx++) {
-        const idx = rowOff + gx;
-        if (grid[idx] === 1) continue;
-        const wx = gx * cellSize;
-        const ct = cellTypes[idx];
-
-        if (ct === CELL_BARRICADE) {
-          if (spBarricade && _drawSpriteBox(ctx, spBarricade, wx, wy, cellSize, cellSize)) {
-            // Textured barricade
-          } else {
-            ctx.fillStyle = theme.barricadeFill;
-            ctx.fillRect(wx, wy, cellSize, cellSize);
-            ctx.fillStyle = "rgba(255,255,255,0.14)";
-            ctx.fillRect(wx + 2, wy + 2, cellSize - 4, 3);
-            ctx.fillStyle = "rgba(0,0,0,0.34)";
-            ctx.fillRect(wx + 2, wy + cellSize * 0.44, cellSize - 4, 4);
-            ctx.fillRect(wx, wy + cellSize - 4, cellSize, 4);
-          }
-        } else if (ct === CELL_PILLAR) {
-          if (spPillar && _drawSpriteBox(ctx, spPillar, wx, wy, cellSize, cellSize)) {
-            // Textured pillar
-          } else {
-            ctx.fillStyle = theme.pillarFill;
-            ctx.fillRect(wx + 2, wy + 2, cellSize - 4, cellSize - 4);
-            ctx.fillStyle = "rgba(255,255,255,0.16)";
-            ctx.fillRect(wx + 2, wy + 2, cellSize - 4, 3);
-            ctx.fillStyle = "rgba(0,0,0,0.32)";
-            ctx.fillRect(wx + 2, wy + cellSize - 6, cellSize - 4, 4);
-          }
-        } else {
-          const nFloor = gy > 0 && grid[idx - cols] === 1;
-          const sFloor = gy + 1 < rows && grid[idx + cols] === 1;
-          const wFloor = gx > 0 && grid[idx - 1] === 1;
-          const eFloor = gx + 1 < cols && grid[idx + 1] === 1;
-          const bordersFloor = nFloor || sFloor || wFloor || eFloor;
-          const wsp = bordersFloor ? (spWallCap || spWall) : spWall;
-
-          if (wsp) {
-            _drawSpriteBox(ctx, wsp, wx, wy, wallBoxSize, wallBoxSize);
-            if (wallTrim && bordersFloor) {
-              ctx.fillStyle = wallTopHighlight;
-              ctx.globalAlpha = 0.72;
-              if (nFloor) ctx.fillRect(wx, wy, cellSize, trimW);
-              if (wFloor) ctx.fillRect(wx, wy, trimW, cellSize);
-              ctx.fillStyle = theme.wallRim;
-              if (sFloor && !wallFacades) ctx.fillRect(wx, wy + cellSize - trimW, cellSize, trimW);
-              if (eFloor) ctx.fillRect(wx + cellSize - trimW, wy, trimW, cellSize);
-              ctx.globalAlpha = 1;
-            }
-          } else if (bordersFloor) {
-            ctx.fillStyle = theme.wallRim;
-            ctx.fillRect(wx, wy, cellSize, cellSize);
-            if (wallTrim) {
-              ctx.fillStyle = wallTopHighlight;
-              if (nFloor) ctx.fillRect(wx, wy, cellSize, Math.max(2, trimW - 1));
-              if (wFloor) ctx.fillRect(wx, wy, Math.max(2, trimW - 1), cellSize);
-              ctx.fillStyle = "rgba(0,0,0,0.34)";
-              if (eFloor) ctx.fillRect(wx + cellSize - trimW, wy, trimW, cellSize);
-              if (sFloor && !wallFacades) ctx.fillRect(wx, wy + cellSize - trimW, cellSize, trimW);
-            }
-          }
-
-          // South-Facing 2.5D Wall Facade (when walkable floor is directly south at gy + 1)
-          if (wallFacades && sFloor) {
-            const fy = wy + cellSize - facadeH;
-            if (spWallFacade && _drawSpriteBox(ctx, spWallFacade, wx, fy, cellSize + 0.5, facadeH)) {
-              if (explicitFacadeTint) {
-                ctx.fillStyle = explicitFacadeTint;
-                ctx.globalAlpha = 0.28;
-                ctx.fillRect(wx, fy, cellSize + 0.5, facadeH);
-                ctx.globalAlpha = 1;
+            if (wsp) {
+              _drawSpriteBox(tCtx, wsp, wx, wy, wallBoxSize, wallBoxSize);
+              if (wallTrim && bordersFloor) {
+                if (nFloor) {
+                  tCtx.fillStyle = wallNorthRim;
+                  tCtx.globalAlpha = 0.58;
+                  tCtx.fillRect(wx, wy, cellSize + 0.5, 2);
+                  tCtx.fillStyle = "rgba(0,0,0,0.42)";
+                  tCtx.globalAlpha = 1;
+                  tCtx.fillRect(wx, wy + 2, cellSize + 0.5, 1.5);
+                }
+                if (wFloor) {
+                  tCtx.fillStyle = wallTopHighlight;
+                  tCtx.globalAlpha = 0.52;
+                  tCtx.fillRect(wx, wy, trimW, cellSize);
+                }
+                if (eFloor) {
+                  tCtx.fillStyle = theme.wallRim;
+                  tCtx.globalAlpha = 0.58;
+                  tCtx.fillRect(wx + cellSize - trimW, wy, trimW, cellSize);
+                }
+                if (sFloor && !wallFacades) {
+                  tCtx.fillStyle = wallTopHighlight;
+                  tCtx.globalAlpha = 0.65;
+                  tCtx.fillRect(wx, wy + cellSize - trimW, cellSize, trimW);
+                }
+                tCtx.globalAlpha = 1;
               }
-            } else if (spWall && _drawSpriteBox(ctx, spWall, wx, fy, cellSize + 0.5, facadeH)) {
-              ctx.fillStyle = "rgba(0,0,0,0.42)";
-              ctx.fillRect(wx, fy, cellSize + 0.5, facadeH);
-              ctx.fillStyle = wallTopHighlight;
-              ctx.globalAlpha = 0.65;
-              ctx.fillRect(wx, fy, cellSize + 0.5, 2);
-              ctx.globalAlpha = 1;
-              ctx.fillStyle = "rgba(0,0,0,0.52)";
-              ctx.fillRect(wx, wy + cellSize - 3, cellSize + 0.5, 3);
-            } else {
-              ctx.fillStyle = facadeBaseColor;
-              ctx.fillRect(wx, fy, cellSize + 0.5, facadeH);
-              ctx.fillStyle = wallTopHighlight;
-              ctx.fillRect(wx, fy, cellSize + 0.5, 2);
-              ctx.fillStyle = "rgba(0,0,0,0.36)";
-              const midY = fy + Math.round(facadeH * 0.52);
-              ctx.fillRect(wx, midY, cellSize + 0.5, 1);
-              const seamX1 = wx + Math.round(((gx & 1) === 0 ? 0.35 : 0.65) * cellSize);
-              const seamX2 = wx + Math.round(((gx & 1) === 0 ? 0.72 : 0.28) * cellSize);
-              ctx.fillRect(seamX1, fy + 2, 1, Math.max(1, midY - fy - 2));
-              ctx.fillRect(seamX2, midY + 1, 1, Math.max(1, wy + cellSize - midY - 3));
-              ctx.fillStyle = "rgba(0,0,0,0.55)";
-              ctx.fillRect(wx, wy + cellSize - 3, cellSize + 0.5, 3);
+            } else if (bordersFloor) {
+              tCtx.fillStyle = theme.wallRim;
+              tCtx.fillRect(wx, wy, cellSize, cellSize);
+              if (wallTrim) {
+                if (nFloor) {
+                  tCtx.fillStyle = wallNorthRim;
+                  tCtx.fillRect(wx, wy, cellSize, 2);
+                }
+                if (wFloor) {
+                  tCtx.fillStyle = wallTopHighlight;
+                  tCtx.fillRect(wx, wy, Math.max(2, trimW - 1), cellSize);
+                }
+                tCtx.fillStyle = "rgba(0,0,0,0.34)";
+                if (eFloor) tCtx.fillRect(wx + cellSize - trimW, wy, trimW, cellSize);
+                if (sFloor && !wallFacades) tCtx.fillRect(wx, wy + cellSize - trimW, cellSize, trimW);
+              }
             }
-          }
-        }
-      }
-    }
 
-    // Pass 4b (v1.3): tall auto-tiled architectural wall dressing + abyss cliff rims
-    if (wallAutoTile || (abyss && abyssRimGlow)) {
-      const isWallCell = (gx, gy) => gx >= 0 && gy >= 0 && gx < cols && gy < rows && grid[gy * cols + gx] === 0 && cellTypes[gy * cols + gx] === CELL_WALL;
-      const isFloorCell = (gx, gy) => gx >= 0 && gy >= 0 && gx < cols && gy < rows && grid[gy * cols + gx] === 1;
-      for (let gy = minGy; gy <= maxGy; gy++) {
-        const wy = gy * cellSize;
-        for (let gx = minGx; gx <= maxGx; gx++) {
-          if (!isWallCell(gx, gy)) continue;
-          const wx = gx * cellSize;
-          const nF = isFloorCell(gx, gy - 1);
-          const sF = isFloorCell(gx, gy + 1);
-          const wF = isFloorCell(gx - 1, gy);
-          const eF = isFloorCell(gx + 1, gy);
-          const mask = (nF ? 1 : 0) | (eF ? 2 : 0) | (sF ? 4 : 0) | (wF ? 8 : 0);
-          if (wallAutoTile && mask !== 0) {
-            // directional sprite selection by 4-bit cardinal mask
-            const corner = (nF || sF) && (eF || wF);
-            const side = (eF || wF) && !(nF || sF);
-            const dirSp = corner ? spWallCorner : side ? spWallSide : nF ? spWallNorth : null;
-            if (dirSp) _drawSpriteBox(ctx, dirSp, wx, wy, cellSize + 0.5, cellSize + 0.5);
-            // wall top stone courses
-            ctx.fillStyle = "rgba(255,255,255,0.045)";
-            ctx.fillRect(wx + 3, wy + cellSize * 0.38, cellSize - 6, 1.5);
-            ctx.fillStyle = "rgba(0,0,0,0.18)";
-            ctx.fillRect(wx + ((gx & 1) ? cellSize * 0.3 : cellSize * 0.68), wy + 4, 1.5, cellSize * 0.3);
-            // crisp top cornice trim on exposed edges
-            ctx.fillStyle = wallTopHighlight;
-            ctx.globalAlpha = 0.85;
-            if (nF) ctx.fillRect(wx, wy, cellSize, 3);
-            if (wF) ctx.fillRect(wx, wy, 3, cellSize);
-            ctx.globalAlpha = 1;
-            // beveled side-wall edges
-            if (eF) {
-              ctx.fillStyle = "rgba(0,0,0,0.38)";
-              ctx.fillRect(wx + cellSize - 4, wy, 4, cellSize);
-              ctx.fillStyle = "rgba(255,255,255,0.10)";
-              ctx.fillRect(wx + cellSize - 6, wy, 2, cellSize);
-            }
-            if (wF) {
-              ctx.fillStyle = "rgba(255,255,255,0.12)";
-              ctx.fillRect(wx + 3, wy, 2, cellSize);
-            }
-            // mitered corner caps
-            if (corner) {
-              ctx.fillStyle = wallTopHighlight;
-              ctx.globalAlpha = 0.7;
-              const cxp = eF ? wx + cellSize - 8 : wx + 2;
-              const cyp = nF ? wy + 2 : wy + cellSize - 8;
-              ctx.fillRect(cxp, cyp, 6, 6);
-              ctx.globalAlpha = 1;
-            }
-            // tall south-facing masonry: extra course lines + cornice lip above the facade
-            if (sF && wallFacades) {
+            if (wallFacades && sFloor) {
               const fy = wy + cellSize - facadeH;
-              ctx.fillStyle = "rgba(255,255,255,0.16)";
-              ctx.fillRect(wx, fy - 3, cellSize + 0.5, 3);
-              if (facadeH >= 24) {
-                ctx.fillStyle = "rgba(0,0,0,0.30)";
-                ctx.fillRect(wx, fy + Math.round(facadeH * 0.3), cellSize + 0.5, 1);
-                ctx.fillRect(wx, fy + Math.round(facadeH * 0.72), cellSize + 0.5, 1);
-              }
-              // deep baseboard contact AO just below the wall base on the floor
-              if (gy + 2 < rows) {
-                ctx.fillStyle = "rgba(0,0,0,0.30)";
-                ctx.fillRect(wx, wy + cellSize, cellSize + 0.5, 4);
-              }
-            }
-          }
-          // Abyss rim: beveled cliff-drop edge + glow where wall mass falls away to the lower vault
-          if (abyss && abyssRimGlow) {
-            const sOpen = !sF && !isWallCell(gx, gy + 1) ? false : (!sF && gy + 1 < rows && grid[(gy + 1) * cols + gx] === 0 && cellTypes[(gy + 1) * cols + gx] === CELL_WALL);
-            void sOpen;
-            const belowWall = gy + 1 < rows && grid[(gy + 1) * cols + gx] === 0 && cellTypes[(gy + 1) * cols + gx] === CELL_WALL;
-            const belowOutside = gy + 1 >= rows || (grid[(gy + 1) * cols + gx] === 0 && cellTypes[(gy + 1) * cols + gx] === CELL_WALL);
-            if (nF && belowWall && belowOutside) {
-              const dy = wy + cellSize;
-              if (hasLinearGrad) {
-                const g = ctx.createLinearGradient(wx, dy, wx, dy + cellSize * 0.9);
-                g.addColorStop(0, "rgba(0,0,0,0.55)");
-                g.addColorStop(1, "rgba(0,0,0,0)");
-                ctx.fillStyle = g;
+              if (spWallFacade && _drawSpriteBox(tCtx, spWallFacade, wx, fy, cellSize + 0.5, facadeH)) {
+                if (explicitFacadeTint) {
+                  tCtx.fillStyle = explicitFacadeTint;
+                  tCtx.globalAlpha = 0.28;
+                  tCtx.fillRect(wx, fy, cellSize + 0.5, facadeH);
+                  tCtx.globalAlpha = 1;
+                }
+                tCtx.fillStyle = wallTopHighlight;
+                tCtx.globalAlpha = 0.72;
+                tCtx.fillRect(wx, fy, cellSize + 0.5, 2.5);
+                tCtx.globalAlpha = 1;
+                tCtx.fillStyle = "rgba(0,0,0,0.52)";
+                tCtx.fillRect(wx, wy + cellSize - 2, cellSize + 0.5, 2);
+              } else if (spWall && _drawSpriteBox(tCtx, spWall, wx, fy, cellSize + 0.5, facadeH)) {
+                tCtx.fillStyle = "rgba(0,0,0,0.40)";
+                tCtx.fillRect(wx, fy, cellSize + 0.5, facadeH);
+                tCtx.fillStyle = wallTopHighlight;
+                tCtx.globalAlpha = 0.68;
+                tCtx.fillRect(wx, fy, cellSize + 0.5, 2.5);
+                tCtx.globalAlpha = 1;
+                tCtx.fillStyle = "rgba(0,0,0,0.52)";
+                tCtx.fillRect(wx, wy + cellSize - 3, cellSize + 0.5, 3);
               } else {
-                ctx.fillStyle = "rgba(0,0,0,0.35)";
+                tCtx.fillStyle = facadeBaseColor;
+                tCtx.fillRect(wx, fy, cellSize + 0.5, facadeH);
+                tCtx.fillStyle = wallTopHighlight;
+                tCtx.fillRect(wx, fy, cellSize + 0.5, 2.5);
+                tCtx.fillStyle = "rgba(0,0,0,0.36)";
+                const midY = fy + Math.round(facadeH * 0.52);
+                tCtx.fillRect(wx, midY, cellSize + 0.5, 1);
+                const seamX1 = wx + Math.round(((gx & 1) === 0 ? 0.35 : 0.65) * cellSize);
+                const seamX2 = wx + Math.round(((gx & 1) === 0 ? 0.72 : 0.28) * cellSize);
+                tCtx.fillRect(seamX1, fy + 2, 1, Math.max(1, midY - fy - 2));
+                tCtx.fillRect(seamX2, midY + 1, 1, Math.max(1, wy + cellSize - midY - 3));
+                tCtx.fillStyle = "rgba(0,0,0,0.55)";
+                tCtx.fillRect(wx, wy + cellSize - 3, cellSize + 0.5, 3);
               }
-              ctx.fillRect(wx, dy, cellSize + 0.5, cellSize * 0.9);
-              ctx.fillStyle = "rgba(150, 130, 220, 0.22)";
-              ctx.fillRect(wx, dy, cellSize + 0.5, 2);
             }
+          }
+        }
+      }
+
+      // Pass 4b: tall auto-tiled architectural wall dressing, 90-degree corner creases, and abyss cliff rims
+      if (wallAutoTile || (abyss && abyssRimGlow)) {
+        const isWallCell = (gx, gy) => gx >= 0 && gy >= 0 && gx < cols && gy < rows && grid[gy * cols + gx] === 0 && cellTypes[gy * cols + gx] === CELL_WALL;
+        const isFloorCell = (gx, gy) => gx >= 0 && gy >= 0 && gx < cols && gy < rows && grid[gy * cols + gx] === 1;
+        for (let gy = rMinGy; gy <= rMaxGy; gy++) {
+          const wy = gy * cellSize;
+          for (let gx = rMinGx; gx <= rMaxGx; gx++) {
+            if (!isWallCell(gx, gy)) continue;
+            const wx = gx * cellSize;
+            const nF = isFloorCell(gx, gy - 1);
+            const sF = isFloorCell(gx, gy + 1);
+            const wF = isFloorCell(gx - 1, gy);
+            const eF = isFloorCell(gx + 1, gy);
+            const mask = (nF ? 1 : 0) | (eF ? 2 : 0) | (sF ? 4 : 0) | (wF ? 8 : 0);
+
+            if (wallAutoTile && mask !== 0) {
+              const corner = (nF || sF) && (eF || wF);
+              const side = (eF || wF) && !(nF || sF);
+              const dirSp = corner ? spWallCorner : side ? spWallSide : nF ? spWallNorth : null;
+              if (dirSp) _drawSpriteBox(tCtx, dirSp, wx, wy, cellSize + 0.5, cellSize + 0.5);
+
+              if (nF) {
+                tCtx.fillStyle = wallNorthRim;
+                tCtx.globalAlpha = 0.62;
+                tCtx.fillRect(wx, wy, cellSize, 2);
+                tCtx.globalAlpha = 1;
+              }
+              if (wF) {
+                tCtx.fillStyle = wallTopHighlight;
+                tCtx.globalAlpha = 0.58;
+                tCtx.fillRect(wx, wy, 2.5, cellSize);
+                tCtx.globalAlpha = 1;
+              }
+              if (eF) {
+                tCtx.fillStyle = "rgba(0,0,0,0.38)";
+                tCtx.fillRect(wx + cellSize - 3.5, wy, 3.5, cellSize);
+              }
+              if (corner) {
+                const cxp = eF ? wx + cellSize - 6 : wx;
+                const cyp = sF ? wy + cellSize - 6 : wy;
+                tCtx.fillStyle = "rgba(0, 0, 0, 0.62)";
+                tCtx.fillRect(eF ? wx + cellSize - 2 : wx, wy, 2, cellSize);
+                tCtx.fillRect(wx, sF ? wy + cellSize - 2 : wy, cellSize, 2);
+                tCtx.fillStyle = _hexToRgba(wallTopHighlight, 0.55);
+                tCtx.fillRect(cxp + 1, cyp + 1, 4, 4);
+              }
+              if (sF && wallFacades) {
+                const fy = wy + cellSize - facadeH;
+                tCtx.fillStyle = _hexToRgba(wallTopHighlight, 0.45);
+                tCtx.fillRect(wx, fy - 2, cellSize + 0.5, 2);
+                tCtx.fillStyle = "rgba(0,0,0,0.42)";
+                tCtx.fillRect(wx, wy + cellSize - 2, cellSize + 0.5, 2);
+              }
+            }
+
+            if (wallAutoTile && mask === 0) {
+              const nwF = isFloorCell(gx - 1, gy - 1);
+              const neF = isFloorCell(gx + 1, gy - 1);
+              const swF = isFloorCell(gx - 1, gy + 1);
+              const seF = isFloorCell(gx + 1, gy + 1);
+              if (nwF || neF || swF || seF) {
+                tCtx.fillStyle = "rgba(0, 0, 0, 0.62)";
+                if (nwF) tCtx.fillRect(wx, wy, 2, 6);
+                if (neF) tCtx.fillRect(wx + cellSize - 2, wy, 2, 6);
+                if (swF) tCtx.fillRect(wx, wy + cellSize - 6, 2, 6);
+                if (seF) tCtx.fillRect(wx + cellSize - 2, wy + cellSize - 6, 2, 6);
+              }
+            }
+
+            if (abyss && abyssRimGlow) {
+              const belowWall = gy + 1 < rows && grid[(gy + 1) * cols + gx] === 0 && cellTypes[(gy + 1) * cols + gx] === CELL_WALL;
+              if (nF && belowWall) {
+                const dy = wy + cellSize;
+                if (hasLinearGrad) {
+                  const g = tCtx.createLinearGradient(wx, dy, wx, dy + cellSize * 0.9);
+                  g.addColorStop(0, "rgba(0,0,0,0.55)");
+                  g.addColorStop(1, "rgba(0,0,0,0)");
+                  tCtx.fillStyle = g;
+                } else {
+                  tCtx.fillStyle = "rgba(0,0,0,0.35)";
+                }
+                tCtx.fillRect(wx, dy, cellSize + 0.5, cellSize * 0.9);
+                tCtx.fillStyle = _hexToRgba(wallTopHighlight, 0.18);
+                tCtx.fillRect(wx, dy, cellSize + 0.5, 2);
+              }
+            }
+          }
+        }
+      }
+
+      // Layer 3a (v1.4 upgraded): Soft, feathered warm gradient light shafts (ZERO opaque wall sticker rectangles!)
+      if (lightShafts) {
+        for (let i = 0; i < cachedStainedGlass.length; i++) {
+          const wdw = cachedStainedGlass[i];
+          if (wdw.x + wdw.length < regionX || wdw.x - wdw.length > regionX + regionW || wdw.y + wdw.length < regionY || wdw.y - wdw.width > regionY + regionH) continue;
+          const rawColor = lightShaftColors[i % lightShaftColors.length] || wdw.color;
+          const softColor = _mixHex(rawColor, theme.lightShaftTint || "#e6b97a", 0.45);
+          const dx = Math.cos(wdw.angle);
+          const dy = Math.sin(wdw.angle);
+          const px = -dy;
+          const py = dx;
+          const hw = wdw.width * 0.55;
+
+          tCtx.save();
+          if (typeof tCtx.clip === "function" && typeof tCtx.rect === "function") {
+            tCtx.beginPath();
+            const g0x = clamp(Math.floor((wdw.x - wdw.length) / cellSize), 0, cols - 1);
+            const g1x = clamp(Math.ceil((wdw.x + wdw.length) / cellSize), 0, cols - 1);
+            const g0y = clamp(Math.floor((wdw.y - cellSize) / cellSize), 0, rows - 1);
+            const g1y = clamp(Math.ceil((wdw.y + wdw.length) / cellSize), 0, rows - 1);
+            for (let gy = g0y; gy <= g1y; gy++) {
+              for (let gx = g0x; gx <= g1x; gx++) {
+                if (grid[gy * cols + gx] === 1) tCtx.rect(gx * cellSize, gy * cellSize, cellSize, cellSize);
+              }
+            }
+            tCtx.clip();
+          }
+
+          if (hasRadialGrad) {
+            const poolX = wdw.x + dx * wdw.length * 0.42;
+            const poolY = wdw.y + dy * wdw.length * 0.42;
+            const poolR = Math.max(hw * 2.2, wdw.length * 0.52);
+            const rg = tCtx.createRadialGradient(poolX, poolY, 4, poolX, poolY, poolR);
+            rg.addColorStop(0, _hexToRgba(softColor, 0.14));
+            rg.addColorStop(0.55, _hexToRgba(softColor, 0.06));
+            rg.addColorStop(1, "rgba(0,0,0,0)");
+            tCtx.fillStyle = rg;
+            tCtx.beginPath();
+            tCtx.arc(poolX, poolY, poolR, 0, Math.PI * 2);
+            tCtx.fill();
+          } else if (typeof tCtx.moveTo === "function" && typeof tCtx.lineTo === "function" && typeof tCtx.closePath === "function") {
+            tCtx.beginPath();
+            tCtx.moveTo(wdw.x - px * hw * 0.5, wdw.y - py * hw * 0.5);
+            tCtx.lineTo(wdw.x + px * hw * 0.5, wdw.y + py * hw * 0.5);
+            tCtx.lineTo(wdw.x + dx * wdw.length + px * hw * 1.4, wdw.y + dy * wdw.length + py * hw * 1.4);
+            tCtx.lineTo(wdw.x + dx * wdw.length - px * hw * 1.4, wdw.y + dy * wdw.length - py * hw * 1.4);
+            tCtx.closePath();
+            tCtx.fillStyle = _hexToRgba(softColor, 0.11);
+            tCtx.fill();
+          }
+          tCtx.restore();
+
+          if (hasRadialGrad) {
+            tCtx.save();
+            const wgR = Math.max(cellSize * 0.85, hw * 1.15);
+            const wgY = wdw.y - cellSize * 0.25;
+            const wg = tCtx.createRadialGradient(wdw.x, wgY, 2, wdw.x, wgY, wgR);
+            wg.addColorStop(0, _hexToRgba(softColor, 0.13));
+            wg.addColorStop(0.6, _hexToRgba(softColor, 0.05));
+            wg.addColorStop(1, "rgba(0,0,0,0)");
+            tCtx.fillStyle = wg;
+            tCtx.beginPath();
+            tCtx.arc(wdw.x, wgY, wgR, 0, Math.PI * 2);
+            tCtx.fill();
+            tCtx.restore();
+          }
+        }
+      }
+
+      // Pass 5 (v1.4 upgraded): Wall Sconces (sconceSprite when provided, otherwise ONLY soft warm radial light pool — zero lo-fi 2px pixel rects!)
+      if (drawSconces) {
+        for (let i = 0; i < cachedSconces.length; i++) {
+          const sc = cachedSconces[i];
+          if (sc.kind !== "wall_sconce") continue;
+          if (sc.x + 64 < regionX || sc.x - 64 > regionX + regionW || sc.y + 64 < regionY || sc.y - 64 > regionY + regionH) continue;
+          const glowR = Math.round(cellSize * 0.82);
+          if (hasRadialGrad) {
+            const rg = tCtx.createRadialGradient(sc.x, sc.y, 1, sc.x, sc.y, glowR);
+            rg.addColorStop(0, _hexToRgba(sc.color, 0.22));
+            rg.addColorStop(0.55, _hexToRgba(sc.color, 0.08));
+            rg.addColorStop(1, "rgba(0,0,0,0)");
+            tCtx.fillStyle = rg;
+            tCtx.beginPath();
+            tCtx.arc(sc.x, sc.y, glowR, 0, Math.PI * 2);
+            tCtx.fill();
+          }
+          if (spSconce) {
+            const sw = cellSize * 0.55;
+            const sh = cellSize * 0.65;
+            _drawSpriteBox(tCtx, spSconce, sc.x - sw * 0.5, sc.y - sh * 0.6, sw, sh);
           }
         }
       }
     }
 
-    // Layer 3a (v1.3): volumetric stained-glass light shafts on chamber floors
-    if (lightShafts) {
-      for (let i = 0; i < cachedStainedGlass.length; i++) {
-        const wdw = cachedStainedGlass[i];
-        if (wdw.x + wdw.length < camX || wdw.x - wdw.length > camX + viewW || wdw.y + wdw.length < camY || wdw.y - wdw.width > camY + viewH) continue;
-        const color = lightShaftColors[i % lightShaftColors.length] || wdw.color;
-        const shimmer = 0.82 + 0.18 * Math.sin(elapsedSec * 1.3 + i * 0.9);
-        const dx = Math.cos(wdw.angle);
-        const dy = Math.sin(wdw.angle);
-        const px = -dy;
-        const py = dx;
-        const hw = wdw.width * 0.5;
-        ctx.save();
-        if (typeof ctx.clip === "function" && typeof ctx.rect === "function") {
-          // keep beams on walkable floor only
-          ctx.beginPath();
-          const g0x = clamp(Math.floor((wdw.x - wdw.length) / cellSize), 0, cols - 1);
-          const g1x = clamp(Math.ceil((wdw.x + wdw.length) / cellSize), 0, cols - 1);
-          const g0y = clamp(Math.floor((wdw.y - cellSize) / cellSize), 0, rows - 1);
-          const g1y = clamp(Math.ceil((wdw.y + wdw.length) / cellSize), 0, rows - 1);
-          for (let gy = g0y; gy <= g1y; gy++) {
-            for (let gx = g0x; gx <= g1x; gx++) {
-              if (grid[gy * cols + gx] === 1) ctx.rect(gx * cellSize, gy * cellSize, cellSize, cellSize);
-            }
-          }
-          ctx.clip();
-        }
-        const prevComp = ctx.globalCompositeOperation;
-        if (prevComp !== undefined) ctx.globalCompositeOperation = "lighter";
-        if (typeof ctx.moveTo === "function" && typeof ctx.lineTo === "function" && typeof ctx.closePath === "function") {
-          ctx.beginPath();
-          ctx.moveTo(wdw.x - px * hw * 0.6, wdw.y - py * hw * 0.6);
-          ctx.lineTo(wdw.x + px * hw * 0.6, wdw.y + py * hw * 0.6);
-          ctx.lineTo(wdw.x + dx * wdw.length + px * hw * 1.5, wdw.y + dy * wdw.length + py * hw * 1.5);
-          ctx.lineTo(wdw.x + dx * wdw.length - px * hw * 1.5, wdw.y + dy * wdw.length - py * hw * 1.5);
-          ctx.closePath();
-          if (hasLinearGrad) {
-            const g = ctx.createLinearGradient(wdw.x, wdw.y, wdw.x + dx * wdw.length, wdw.y + dy * wdw.length);
-            g.addColorStop(0, color);
-            g.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = g;
-          } else {
-            ctx.fillStyle = color;
-          }
-          ctx.globalAlpha = 0.26 * shimmer;
-          ctx.fill();
+    // ---- Offscreen Static Layer Baking / Cache Dispatch ----
+    const wantCache = optsObj.useStaticCache !== false;
+    const canOffscreen = wantCache && (
+      typeof optsObj.cacheCanvasFactory === "function" ||
+      typeof OffscreenCanvas === "function" ||
+      (typeof document !== "undefined" && typeof document.createElement === "function")
+    );
+
+    ctx.save();
+    if (canOffscreen) {
+      _renderCacheStats.enabled = true;
+      const padTiles = 2;
+      const qMinGx = clamp(minGx - padTiles, 0, cols - 1);
+      const qMaxGx = clamp(maxGx + padTiles, 0, cols - 1);
+      const qMinGy = clamp(minGy - padTiles, 0, rows - 1);
+      const qMaxGy = clamp(maxGy + padTiles, 0, rows - 1);
+      const cacheKey = [
+        qMinGx, qMaxGx, qMinGy, qMaxGy,
+        theme.wallFill, theme.wallRim, wallTopHighlight, wallNorthRim, theme.floorPrimary,
+        abyss ? 1 : 0, abyss ? Math.round(camX * abyssParallax / (cellSize * 0.5)) : 0, abyss ? Math.round(camY * abyssParallax / (cellSize * 0.5)) : 0,
+        voidVignette ? 1 : 0, floorZonesOn ? 1 : 0, lightShafts ? 1 : 0,
+        wallFacades ? facadeH : 0, wallAutoTile ? 1 : 0, wallShadows ? wallAOHeight : 0, seamAO ? 1 : 0,
+        Math.round(floorDim * 100), Math.round(carpetDim * 100), Math.round(decalDensity * 100),
+        drawSconces ? 1 : 0,
+        _spriteToken(spFloor), _spriteToken(spWall), _spriteToken(spWallFacade), _spriteToken(spAbyss),
+        _spriteToken(spCarpet), _spriteToken(spBorderTrim), _spriteToken(spDais), _spriteToken(spSconce),
+      ].join("|");
+
+      const regionX = qMinGx * cellSize;
+      const regionY = qMinGy * cellSize;
+      const regionW = (qMaxGx - qMinGx + 1) * cellSize;
+      const regionH = (qMaxGy - qMinGy + 1) * cellSize;
+
+      if (_staticLayerCache && _staticLayerCache.key === cacheKey) {
+        _renderCacheStats.cacheHits++;
+      } else {
+        const baked = _acquireOffscreenCanvas(regionW, regionH, optsObj.cacheCanvasFactory);
+        if (baked) {
+          baked.ctx.save();
+          if (typeof baked.ctx.translate === "function") baked.ctx.translate(-regionX, -regionY);
+          _paintStaticWorldLayers(baked.ctx, qMinGx, qMaxGx, qMinGy, qMaxGy, regionX, regionY, regionW, regionH, camX, camY);
+          baked.ctx.restore();
+          _staticLayerCache = { key: cacheKey, canvas: baked.canvas, originX: regionX, originY: regionY, width: regionW, height: regionH };
+          _renderCacheStats.cacheMisses++;
+          _renderCacheStats.bakedLayers = 1;
+          _renderCacheStats.lastCacheKey = cacheKey;
         } else {
-          ctx.fillStyle = color;
-          ctx.globalAlpha = 0.16 * shimmer;
-          ctx.fillRect(wdw.x - hw, wdw.y, wdw.width, wdw.length * 0.8);
+          _staticLayerCache = null;
         }
-        if (prevComp !== undefined) ctx.globalCompositeOperation = prevComp;
-        ctx.restore();
-        // stained-glass window pane on the north wall face
+      }
+
+      if (_staticLayerCache && typeof ctx.drawImage === "function") {
+        ctx.drawImage(_staticLayerCache.canvas, _staticLayerCache.originX, _staticLayerCache.originY);
+      } else {
+        _paintStaticWorldLayers(ctx, minGx, maxGx, minGy, maxGy, camX, camY, viewW, viewH, camX, camY);
+      }
+    } else {
+      _renderCacheStats.enabled = false;
+      _paintStaticWorldLayers(ctx, minGx, maxGx, minGy, maxGy, camX, camY, viewW, viewH, camX, camY);
+    }
+
+    // ---- Lightweight Per-Frame Dynamic Overlays ----
+    const hasLinearGrad = typeof ctx.createLinearGradient === "function";
+    const hasRadialGrad = typeof ctx.createRadialGradient === "function";
+
+    if (drawSconces && elapsedSec !== 0) {
+      for (let i = 0; i < cachedSconces.length; i++) {
+        const sc = cachedSconces[i];
+        if (sc.kind !== "wall_sconce") continue;
+        if (sc.x + 64 < camX || sc.x - 64 > camX + viewW || sc.y + 64 < camY || sc.y - 64 > camY + viewH) continue;
+        const pulse = 0.05 + 0.04 * Math.sin(elapsedSec * 5.2 + sc.flickerPhase);
+        const r = cellSize * 0.42;
         ctx.save();
-        ctx.fillStyle = "#0b0a12";
-        ctx.fillRect(wdw.x - hw * 0.7 - 2, wdw.y - cellSize * 0.62, hw * 1.4 + 4, cellSize * 0.6 + 2);
-        ctx.fillStyle = color;
-        ctx.globalAlpha = 0.85;
-        ctx.fillRect(wdw.x - hw * 0.7, wdw.y - cellSize * 0.58, hw * 1.4, cellSize * 0.52);
-        ctx.fillStyle = "rgba(255,255,255,0.35)";
-        ctx.fillRect(wdw.x - 1, wdw.y - cellSize * 0.58, 2, cellSize * 0.52);
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = sc.color;
+        ctx.beginPath();
+        ctx.arc(sc.x, sc.y, r, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
     }
 
-    // Layer 3b (v1.3): subtle drifting ground mist bands
     if (groundMist && mistAlpha > 0) {
       const bandH = cellSize * 2.2;
       const drift = (elapsedSec * 14) % (cellSize * 8);
@@ -3283,70 +3702,18 @@ export function createSurvivorsMap(config = {}) {
       ctx.restore();
     }
 
-    // Pass 5: Wall Sconces on North Wall Facades
-    if (drawSconces) {
-      for (let i = 0; i < cachedSconces.length; i++) {
-        const sc = cachedSconces[i];
-        if (sc.kind !== "wall_sconce") continue;
-        if (sc.x + 64 < camX || sc.x - 64 > camX + viewW || sc.y + 64 < camY || sc.y - 64 > camY + viewH) continue;
-        const pulse = 0.85 + 0.15 * Math.sin(elapsedSec * 5.2 + sc.flickerPhase);
-        const glowR = Math.round(cellSize * 0.72 * pulse);
-        if (hasRadialGrad) {
-          const rg = ctx.createRadialGradient(sc.x, sc.y, 1, sc.x, sc.y, glowR);
-          rg.addColorStop(0, sc.color);
-          rg.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.save();
-          ctx.globalAlpha = 0.32 * pulse;
-          ctx.fillStyle = rg;
-          ctx.beginPath();
-          ctx.arc(sc.x, sc.y, glowR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        } else {
-          ctx.save();
-          ctx.globalAlpha = 0.26 * pulse;
-          ctx.fillStyle = sc.color;
-          ctx.beginPath();
-          ctx.arc(sc.x, sc.y, glowR * 0.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-        ctx.fillStyle = "#1e293b";
-        ctx.fillRect(sc.x - 3, sc.y - 2, 6, 7);
-        ctx.fillStyle = sc.color;
-        ctx.fillRect(sc.x - 2, sc.y - 5, 4, 4);
-      }
-    }
-
-    // Pass 6: Landmarks (subtle glowing ground rings)
-    for (const lm of built.landmarks) {
-      if (lm.x + lm.radius < camX || lm.x - lm.radius > camX + viewW || lm.y + lm.radius < camY || lm.y - lm.radius > camY + viewH) continue;
-      ctx.beginPath();
-      ctx.arc(lm.x, lm.y, Math.min(48, lm.radius * 0.35), 0, Math.PI * 2);
-      ctx.strokeStyle = lm.lightColor;
-      ctx.globalAlpha = 0.25;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-
-    // Pass 7: Enriched POIs (stone dais pedestal, pulsing aura, poiScale, dimmed when collected)
+    // Pass 6: POIs
     for (let pi = 0; pi < built.pois.length; pi++) {
       const poi = built.pois[pi];
-      const cullR = Math.max(80, poi.radius * poiScale * 1.6);
-      if (poi.x + cullR < camX || poi.x - cullR > camX + viewW || poi.y + cullR < camY || poi.y - cullR > camY + viewH) continue;
-
-      const daisR = Math.max(16, poi.radius * 0.62 * Math.min(1.5, poiScale));
+      if (poi.x + 80 < camX || poi.x - 80 > camX + viewW || poi.y + 80 < camY || poi.y - 80 > camY + viewH) continue;
+      const daisR = Math.max(14, poi.radius * 0.72 * Math.min(1.4, poiScale));
       if (poi.collected) {
         ctx.save();
-        ctx.globalAlpha = 0.25;
+        ctx.globalAlpha = 0.35;
         ctx.beginPath();
-        ctx.arc(poi.x, poi.y, daisR, 0, Math.PI * 2);
-        ctx.fillStyle = "#111827";
+        ctx.arc(poi.x, poi.y, daisR * 0.7, 0, Math.PI * 2);
+        ctx.fillStyle = "#334155";
         ctx.fill();
-        ctx.strokeStyle = theme.wallRim;
-        ctx.lineWidth = 2;
-        ctx.stroke();
         ctx.restore();
         continue;
       }
@@ -3362,17 +3729,17 @@ export function createSurvivorsMap(config = {}) {
       ctx.restore();
 
       if (poiGlow) {
-        const auraPulse = 0.22 + 0.1 * Math.sin(elapsedSec * 3.1 + pi * 1.3);
-        const auraR = daisR * (1.35 + 0.08 * Math.sin(elapsedSec * 3.1 + pi * 1.3));
+        const auraPulse = 0.20 + 0.08 * Math.sin(elapsedSec * 3.1 + pi * 1.3);
+        const auraR = daisR * (1.35 + 0.06 * Math.sin(elapsedSec * 3.1 + pi * 1.3));
         ctx.save();
         ctx.globalAlpha = auraPulse;
-        if (hasRadialGrad) {
+        if (hasRadialGrad && !canOffscreen) {
           const ag = ctx.createRadialGradient(poi.x, poi.y, daisR * 0.2, poi.x, poi.y, auraR);
           ag.addColorStop(0, poi.lightColor);
           ag.addColorStop(1, "rgba(0,0,0,0)");
           ctx.fillStyle = ag;
         } else {
-          ctx.fillStyle = poi.lightColor;
+          ctx.fillStyle = _hexToRgba(poi.lightColor, 0.32);
         }
         ctx.beginPath();
         ctx.arc(poi.x, poi.y, auraR, 0, Math.PI * 2);
@@ -3401,11 +3768,11 @@ export function createSurvivorsMap(config = {}) {
     ctx.restore();
   }
 
-  // ---- Optional 2.5D Foreground Overhang Pass (v1.2, call after entities) ----
+  // ---- Optional 2.5D Foreground Overhang Pass (v1.2 + v1.3 + v1.4, call after entities) ----
   function drawMapForeground(ctx, camera = null, fgOpts = {}) {
-    if (!ctx) return { ok: false, pillarsDrawn: 0, lintelsDrawn: 0 };
+    if (!ctx) return { ok: false, pillarsDrawn: 0, lintelsDrawn: 0, doorwayArchesDrawn: 0, sideJambsDrawn: 0, ceilingRibsDrawn: 0, chandeliersDrawn: 0, occludedSegments: 0 };
     const optsObj = fgOpts && typeof fgOpts === "object" ? fgOpts : {};
-    const theme = Object.assign({}, presetDef.theme, optsObj.theme || {});
+    const theme = deriveThemePalette(presetDef.theme, optsObj.theme || null);
     const rawSprites = optsObj.sprites && typeof optsObj.sprites === "object" ? optsObj.sprites : null;
     const spCap = rawSprites
       ? (_resolveSprite(rawSprites.pillarCapSprite) || _resolveSprite(rawSprites.pillarSprite))
@@ -3413,6 +3780,44 @@ export function createSurvivorsMap(config = {}) {
     const overhangAlpha = Number.isFinite(optsObj.alpha) ? clamp(optsObj.alpha, 0.1, 1) : 0.92;
     const drawLintels = optsObj.archLintels !== false;
     const wallTopHighlight = theme.wallTopHighlight || theme.wallRim;
+    const wallNorthRim = theme.wallNorthRim || theme.wallRim;
+
+    // v1.4 South-Wall Occlusion Cutaway targets
+    const occluders = [];
+    if (optsObj.occluderTarget && Number.isFinite(optsObj.occluderTarget.x) && Number.isFinite(optsObj.occluderTarget.y)) {
+      occluders.push(optsObj.occluderTarget);
+    }
+    if (Array.isArray(optsObj.occluderTargets)) {
+      for (let i = 0; i < optsObj.occluderTargets.length; i++) {
+        const t = optsObj.occluderTargets[i];
+        if (t && Number.isFinite(t.x) && Number.isFinite(t.y)) occluders.push(t);
+      }
+    }
+    const occluderRadius = Number.isFinite(optsObj.occluderRadius) && optsObj.occluderRadius > 0 ? optsObj.occluderRadius : 72;
+    const occluderFadeAlpha = Number.isFinite(optsObj.occluderFadeAlpha) ? clamp(optsObj.occluderFadeAlpha, 0.15, 0.75) : 0.36;
+    let occludedSegments = 0;
+
+    function _computeCutawayAlpha(segX, segY, baseAlpha) {
+      if (occluders.length === 0) return baseAlpha;
+      let minFactor = 1;
+      for (let i = 0; i < occluders.length; i++) {
+        const t = occluders[i];
+        const dx = Math.abs(t.x - segX);
+        const dy = segY - t.y;
+        if (dx <= occluderRadius && dy >= -cellSize * 0.4 && dy <= occluderRadius) {
+          const d = Math.hypot(dx, Math.max(0, dy));
+          const frac = clamp(d / occluderRadius, 0, 1);
+          const f = occluderFadeAlpha / Math.max(0.01, baseAlpha);
+          const blended = f + (1 - f) * (frac * frac);
+          if (blended < minFactor) minFactor = blended;
+        }
+      }
+      if (minFactor < 0.99) {
+        occludedSegments++;
+        return clamp(baseAlpha * minFactor, occluderFadeAlpha, baseAlpha);
+      }
+      return baseAlpha;
+    }
 
     const camX = camera && Number.isFinite(camera.x) ? camera.x : 0;
     const camY = camera && Number.isFinite(camera.y) ? camera.y : 0;
@@ -3433,6 +3838,7 @@ export function createSurvivorsMap(config = {}) {
       const capH = r * 0.72;
       const cx = p.x - capW * 0.5;
       const cy = p.y - r * 0.85 - capH * 0.45;
+      ctx.globalAlpha = _computeCutawayAlpha(p.x, p.y, overhangAlpha);
       if (spCap && _drawSpriteBox(ctx, spCap, cx, cy, capW, capH)) {
         // Sprite pillar crown overhang
       } else {
@@ -3451,7 +3857,7 @@ export function createSurvivorsMap(config = {}) {
       const maxGx = clamp(Math.ceil((camX + viewW) / cellSize), 1, cols - 2);
       const minGy = clamp(Math.floor(camY / cellSize), 1, rows - 2);
       const maxGy = clamp(Math.ceil((camY + viewH) / cellSize), 1, rows - 2);
-      const lipH = Math.max(4, Math.round(cellSize * 0.22));
+      const lipH = Math.max(4, Math.round(cellSize * 0.20));
       for (let gy = minGy; gy <= maxGy; gy++) {
         const wy = gy * cellSize;
         const rowOff = gy * cols;
@@ -3460,57 +3866,67 @@ export function createSurvivorsMap(config = {}) {
           if (grid[idx] !== 0 || cellTypes[idx] !== CELL_WALL) continue;
           if (grid[idx - cols] !== 1) continue;
           const wx = gx * cellSize;
+          ctx.globalAlpha = _computeCutawayAlpha(wx + cellSize * 0.5, wy, overhangAlpha);
           ctx.fillStyle = theme.wallRim;
           ctx.fillRect(wx, wy - lipH, cellSize + 0.5, lipH);
-          ctx.fillStyle = wallTopHighlight;
+          ctx.fillStyle = wallNorthRim;
           ctx.fillRect(wx, wy - lipH, cellSize + 0.5, 2);
           lintelsDrawn++;
         }
       }
     }
 
-    // v1.3 Layer 4: gothic doorway archway lintels above entities
+    // v1.3 + v1.4 Layer 4: North-South doorway arches (archLintelSprite) + East-West upright side jambs (sideJambSprite)
     let doorwayArchesDrawn = 0;
+    let sideJambsDrawn = 0;
     if (optsObj.doorwayArches !== false) {
       const spArch = rawSprites ? _resolveSprite(rawSprites.archLintelSprite) : null;
+      const spSideJamb = rawSprites ? _resolveSprite(rawSprites.sideJambSprite) : null;
       for (const a of cachedDoorwayArches) {
         const half = a.widthPx * 0.5 + cellSize * 0.5;
         if (a.x + half < camX || a.x - half > camX + viewW || a.y + half < camY || a.y - half > camY + viewH) continue;
         ctx.save();
         ctx.globalAlpha = Math.min(1, overhangAlpha);
         if (a.orientation === "vertical") {
-          const w = cellSize * 0.9;
-          const h = a.widthPx + cellSize;
-          if (!(spArch && _drawSpriteBox(ctx, spArch, a.x - w * 0.5, a.y - h * 0.5, w, h))) {
-            ctx.fillStyle = "rgba(0,0,0,0.35)";
-            ctx.fillRect(a.x - w * 0.5 + 4, a.y - h * 0.5 + 6, w, h);
-            ctx.fillStyle = theme.wallRim;
-            ctx.fillRect(a.x - w * 0.5, a.y - h * 0.5, w, h);
-            ctx.fillStyle = wallTopHighlight;
-            ctx.fillRect(a.x - w * 0.5, a.y - h * 0.5, 3, h);
-            ctx.fillStyle = "#2a2433";
-            ctx.fillRect(a.x - w * 0.7, a.y - h * 0.5 - 4, w * 1.4, cellSize * 0.55);
-            ctx.fillRect(a.x - w * 0.7, a.y + h * 0.5 - cellSize * 0.55 + 4, w * 1.4, cellSize * 0.55);
-            ctx.fillStyle = "#b9a06a";
-            ctx.fillRect(a.x - 5, a.y - 7, 10, 14);
+          const spanH = a.widthPx;
+          const threshW = Math.round(cellSize * 0.85);
+          ctx.fillStyle = "rgba(0, 0, 0, 0.30)";
+          ctx.fillRect(a.x - threshW * 0.5, a.y - spanH * 0.5, threshW, spanH);
+
+          const postW = Math.round(cellSize * 0.88);
+          const postH = Math.round(cellSize * 1.15);
+          const topBaseY = a.y - spanH * 0.5 + 4;
+          const botBaseY = a.y + spanH * 0.5 + 4;
+          if (spSideJamb) {
+            _drawSpriteBox(ctx, spSideJamb, a.x - postW * 0.5, topBaseY - postH, postW, postH);
+            _drawSpriteBox(ctx, spSideJamb, a.x - postW * 0.5, botBaseY - postH, postW, postH);
+          } else {
+            const drawJambPost = (py) => {
+              ctx.fillStyle = "rgba(0,0,0,0.42)";
+              ctx.fillRect(a.x - postW * 0.5 + 2, py - postH * 0.45 + 3, postW, postH * 0.45);
+              ctx.fillStyle = theme.wallRim;
+              ctx.fillRect(a.x - postW * 0.5, py - postH * 0.45, postW, postH * 0.45);
+              ctx.fillStyle = wallTopHighlight;
+              ctx.fillRect(a.x - postW * 0.5, py - postH * 0.45, postW, 2.5);
+              ctx.fillStyle = "rgba(0,0,0,0.48)";
+              ctx.fillRect(a.x - postW * 0.5, py - 2, postW, 2);
+            };
+            drawJambPost(topBaseY);
+            drawJambPost(botBaseY);
           }
+          sideJambsDrawn++;
         } else {
           const w = a.widthPx + cellSize;
-          const h = cellSize * 0.9;
-          if (!(spArch && _drawSpriteBox(ctx, spArch, a.x - w * 0.5, a.y - h * 0.5, w, h))) {
+          const h = Math.round(Math.max(cellSize * 0.95, w * 0.32));
+          if (!(spArch && _drawSpriteBox(ctx, spArch, a.x - w * 0.5, a.y - h * 0.55, w, h))) {
             ctx.fillStyle = "rgba(0,0,0,0.35)";
-            ctx.fillRect(a.x - w * 0.5 + 4, a.y - h * 0.5 + 6, w, h);
+            ctx.fillRect(a.x - w * 0.5 + 4, a.y - h * 0.5 + 6, w, h * 0.6);
             ctx.fillStyle = theme.wallRim;
-            ctx.fillRect(a.x - w * 0.5, a.y - h * 0.5, w, h);
+            ctx.fillRect(a.x - w * 0.5, a.y - h * 0.5, w, h * 0.6);
             ctx.fillStyle = wallTopHighlight;
             ctx.fillRect(a.x - w * 0.5, a.y - h * 0.5, w, 3);
-            ctx.fillStyle = "rgba(0,0,0,0.28)";
-            for (let k = 1; k < Math.max(2, Math.round(w / cellSize)); k++) ctx.fillRect(a.x - w * 0.5 + k * cellSize, a.y - h * 0.5, 2, h);
-            ctx.fillStyle = "#2a2433";
-            ctx.fillRect(a.x - w * 0.5 - 4, a.y - h * 0.7, cellSize * 0.55, h * 1.4);
-            ctx.fillRect(a.x + w * 0.5 - cellSize * 0.55 + 4, a.y - h * 0.7, cellSize * 0.55, h * 1.4);
-            ctx.fillStyle = "#b9a06a";
-            ctx.fillRect(a.x - 7, a.y - 5, 14, 10);
+            ctx.fillStyle = _hexToRgba(theme.carpetBorder || "#b9a06a", 0.8);
+            ctx.fillRect(a.x - 6, a.y - h * 0.5 + 3, 12, 8);
           }
         }
         ctx.restore();
@@ -3518,18 +3934,39 @@ export function createSurvivorsMap(config = {}) {
       }
     }
 
-    // v1.3 Layer 4: foreground parallax ceiling vault ribs + hanging chandeliers
+    // v1.4 Layer 4: ceilingRibs defaults to FALSE; when opted in, strictly clipped to outer non-walkable void!
     let ceilingRibsDrawn = 0;
-    let chandeliersDrawn = 0;
-    if (optsObj.ceilingRibs !== false) {
-      const fp = Number.isFinite(optsObj.foregroundParallax) ? clamp(optsObj.foregroundParallax, 1, 1.5) : 1.14;
-      const spChandelier = rawSprites ? _resolveSprite(rawSprites.chandelierSprite) : null;
-      const ribAlpha = Number.isFinite(optsObj.ceilingRibAlpha) ? clamp(optsObj.ceilingRibAlpha, 0, 0.6) : 0.22;
-      // Parallax: foreground moves slightly faster than the camera
+    const drawCeilingRibs = optsObj.ceilingRibs === true;
+    const fp = Number.isFinite(optsObj.foregroundParallax) ? clamp(optsObj.foregroundParallax, 1, 1.5) : 1.14;
+    if (drawCeilingRibs) {
+      const ribAlpha = Number.isFinite(optsObj.ceilingRibAlpha) ? clamp(optsObj.ceilingRibAlpha, 0, 0.45) : 0.16;
       const fx = camX + (camX + viewW * 0.5) * (fp - 1);
       const fy = camY + (camY + viewH * 0.5) * (fp - 1);
       const gap = cellSize * 9;
       ctx.save();
+      if (typeof ctx.clip === "function" && typeof ctx.rect === "function") {
+        const minGx = clamp(Math.floor(camX / cellSize) - 1, 0, cols - 1);
+        const maxGx = clamp(Math.ceil((camX + viewW) / cellSize) + 1, 0, cols - 1);
+        const minGy = clamp(Math.floor(camY / cellSize) - 1, 0, rows - 1);
+        const maxGy = clamp(Math.ceil((camY + viewH) / cellSize) + 1, 0, rows - 1);
+        ctx.beginPath();
+        for (let gy = minGy; gy <= maxGy; gy++) {
+          const rowOff = gy * cols;
+          for (let gx = minGx; gx <= maxGx; gx++) {
+            if (grid[rowOff + gx] === 0 && cellTypes[rowOff + gx] === CELL_WALL) {
+              const touchesFloor =
+                (gy > 0 && grid[rowOff - cols + gx] === 1) ||
+                (gy + 1 < rows && grid[rowOff + cols + gx] === 1) ||
+                (gx > 0 && grid[rowOff + gx - 1] === 1) ||
+                (gx + 1 < cols && grid[rowOff + gx + 1] === 1);
+              if (!touchesFloor) {
+                ctx.rect(gx * cellSize, gy * cellSize, cellSize + 0.5, cellSize + 0.5);
+              }
+            }
+          }
+        }
+        ctx.clip();
+      }
       ctx.globalAlpha = ribAlpha;
       const sx0 = Math.floor(fx / gap) * gap;
       const sy0 = Math.floor(fy / gap) * gap;
@@ -3537,8 +3974,6 @@ export function createSurvivorsMap(config = {}) {
         const dx = x - (fx - camX);
         ctx.fillStyle = "#05040a";
         ctx.fillRect(dx, camY, cellSize * 0.42, viewH);
-        ctx.fillStyle = "rgba(160, 140, 210, 0.35)";
-        ctx.fillRect(dx + cellSize * 0.42, camY, 2, viewH);
         ceilingRibsDrawn++;
       }
       for (let y = sy0; y < fy + viewH + gap; y += gap) {
@@ -3546,47 +3981,40 @@ export function createSurvivorsMap(config = {}) {
         ctx.fillStyle = "#05040a";
         ctx.fillRect(camX, dy, viewW, cellSize * 0.34);
         ceilingRibsDrawn++;
-        if (typeof ctx.arc === "function" && typeof ctx.stroke === "function") {
-          ctx.strokeStyle = "#05040a";
-          ctx.lineWidth = cellSize * 0.3;
-          for (let x = sx0; x < fx + viewW + gap; x += gap) {
-            const dx = x - (fx - camX);
-            ctx.beginPath();
-            ctx.arc(dx + gap * 0.5, dy + gap * 0.5, gap * 0.46, Math.PI * 1.08, Math.PI * 1.92);
-            ctx.stroke();
-          }
-        }
       }
       ctx.restore();
-      // chandeliers at rib intersections over chamber anchors
-      const anchors = cachedSconces.filter((s) => s.kind === "chamber_anchor");
-      for (let i = 0; i < anchors.length; i++) {
-        const an = anchors[i];
-        const dx = an.x + (an.x - camX) * (fp - 1) * 0.5;
-        const dy = an.y - cellSize * 1.2 + (an.y - camY) * (fp - 1) * 0.5;
-        if (dx + 80 < camX || dx - 80 > camX + viewW || dy + 80 < camY || dy - 80 > camY + viewH) continue;
+    }
+
+    // v1.4 Off-center Chandeliers: strictly clear of room centers, spawn dais, and POIs
+    let chandeliersDrawn = 0;
+    const drawChandeliers = optsObj.chandeliers !== false;
+    if (drawChandeliers) {
+      const spChandelier = rawSprites ? _resolveSprite(rawSprites.chandelierSprite) : null;
+      const hasRadial = hasRadialGradSafe(ctx);
+      for (let i = 0; i < cachedChandeliers.length; i++) {
+        const an = cachedChandeliers[i];
+        const dx = an.x;
+        const dy = an.y;
+        if (dx + 96 < camX || dx - 96 > camX + viewW || dy + 96 < camY || dy - 96 > camY + viewH) continue;
         ctx.save();
-        if (spChandelier && _drawSpriteBox(ctx, spChandelier, dx - cellSize, dy - cellSize, cellSize * 2, cellSize * 2)) {
-          // sprite chandelier
+        if (hasRadial) {
+          const poolR = cellSize * 2.1;
+          const rg = ctx.createRadialGradient(dx, dy + cellSize * 0.35, 3, dx, dy + cellSize * 0.35, poolR);
+          rg.addColorStop(0, _hexToRgba(theme.lightShaftTint || "#f6c56b", 0.20));
+          rg.addColorStop(0.55, _hexToRgba(theme.lightShaftTint || "#f6c56b", 0.07));
+          rg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.arc(dx, dy + cellSize * 0.35, poolR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 0.44;
+        if (spChandelier && _drawSpriteBox(ctx, spChandelier, dx - cellSize * 0.85, dy - cellSize * 1.15, cellSize * 1.7, cellSize * 1.7)) {
+          // sprite chandelier rendered off-center as subtle overhead silhouette
         } else {
-          ctx.globalAlpha = 0.42;
-          ctx.fillStyle = "#07060c";
-          ctx.fillRect(dx - 2, dy - cellSize * 2.2, 4, cellSize * 1.6);
-          ctx.fillRect(dx - cellSize * 0.9, dy - cellSize * 0.5, cellSize * 1.8, 5);
-          ctx.fillRect(dx - cellSize * 0.55, dy - cellSize * 0.1, cellSize * 1.1, 4);
-          ctx.globalAlpha = 0.5;
-          ctx.fillStyle = "#f6c56b";
-          for (let k = -2; k <= 2; k++) ctx.fillRect(dx + k * cellSize * 0.4 - 2, dy - cellSize * 0.72, 4, 6);
-          if (hasRadialGradSafe(ctx)) {
-            const rg = ctx.createRadialGradient(dx, dy, 2, dx, dy, cellSize * 1.8);
-            rg.addColorStop(0, "rgba(246, 197, 107, 0.35)");
-            rg.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.globalAlpha = 0.6;
-            ctx.fillStyle = rg;
-            ctx.beginPath();
-            ctx.arc(dx, dy, cellSize * 1.8, 0, Math.PI * 2);
-            ctx.fill();
-          }
+          ctx.fillStyle = "#0a0810";
+          ctx.fillRect(dx - 1.5, dy - cellSize * 1.6, 3, cellSize * 1.1);
+          ctx.fillRect(dx - cellSize * 0.65, dy - cellSize * 0.55, cellSize * 1.3, 4);
         }
         ctx.restore();
         chandeliersDrawn++;
@@ -3594,7 +4022,16 @@ export function createSurvivorsMap(config = {}) {
     }
 
     ctx.restore();
-    return { ok: true, pillarsDrawn, lintelsDrawn, doorwayArchesDrawn, ceilingRibsDrawn, chandeliersDrawn };
+    return {
+      ok: true,
+      pillarsDrawn,
+      lintelsDrawn,
+      doorwayArchesDrawn,
+      sideJambsDrawn,
+      ceilingRibsDrawn,
+      chandeliersDrawn,
+      occludedSegments,
+    };
   }
 
   function drawMinimap(ctx, mmOpts = {}) {
@@ -4770,6 +5207,8 @@ export function createSurvivorsMap(config = {}) {
     drawMap,
     drawMapForeground,
     drawMinimap,
+    getRenderCacheStats,
+    clearRenderCache,
     drawDebugOverlay,
     getWallSconces,
     getFloorDecals,
@@ -5093,6 +5532,7 @@ export const SurvivorsMap = Object.freeze({
   CELL_FLOOR_STONE,
   CELL_BARRICADE,
   CELL_PILLAR,
+  deriveThemePalette,
   createSurvivorsMap,
   verifySurvivorsMap,
   benchmarkSurvivorsMapSeeds,
