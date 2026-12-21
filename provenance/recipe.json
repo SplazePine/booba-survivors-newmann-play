@@ -671,6 +671,36 @@
       "path": "sources/drop-off-skirt-scarlet-src.png",
       "sha256": "575cdf2d8bcd097d8e913cd52ddbe97b312c1f05635c77f056a43d278a519e94",
       "description": "Scarlet Nave & Sunken Reliquary 2.5D vertical weathered gothic stone drop-off skirt with top rim highlight and downward shadow gradient, Grok Imagine, Sprite Maker v1.2"
+    },
+    {
+      "id": "src.abyssSpiresPlate",
+      "path": "sources/abyss-spires-plate-src.png",
+      "sha256": "f32724bd666cd0c0b51dabee37958d75968bf51c9100bcfe95a4f740d37d6474",
+      "description": "Plate A abyss-spires-plate: top-down sunken gothic cathedral chasm (crimson-slate flying buttresses, broken rose-window arches, hanging chains in plum-crimson fog), Grok Bot built-in GenerateImage (Grok Imagine), L* calibrated 10-15 with zero pure-black crush, adopted via Sprite Maker v1.2"
+    },
+    {
+      "id": "src.abyssAstrolabePlate",
+      "path": "sources/abyss-astrolabe-plate-src.png",
+      "sha256": "4d03f928cd483f56aa1a05a0ed9941c5eedc7567c2b105900176f7a16f29aa9e",
+      "description": "Plate B abyss-astrolabe-plate: carved stone & tarnished crimson-gold ritual astrolabe disc from overhead, clean alpha cutout, Grok Bot built-in GenerateImage (Grok Imagine), engraved linework L* 12-17, adopted via Sprite Maker v1.2"
+    },
+    {
+      "id": "src.abyssChasmBaseHybrid",
+      "path": "sources/abyss-chasm-base-hybrid-src.png",
+      "sha256": "82a33d13042800e71e4d912f9eea220aabddd7aef3dab8fd2daff81dd451a807",
+      "description": "Layer 0 luminous chasm under-glow: deep plum-crimson atmospheric gradient L* 8-13, brighter L* 14-16 beneath the High Altar, from the Grok Imagine abyss base, adopted via Sprite Maker v1.2"
+    },
+    {
+      "id": "src.abyssChasmMistHybrid",
+      "path": "sources/abyss-chasm-mist-hybrid-src.png",
+      "sha256": "e330866d061d9714b118c90e15e347550ddac26c17ae7bc0875c389d76edc247",
+      "description": "Layer 3 translucent crimson mist ribbons lifted to L* 13-16, from the Grok Imagine chasm mist, adopted via Sprite Maker v1.2"
+    },
+    {
+      "id": "src.dropOffSkirtHybrid",
+      "path": "sources/drop-off-skirt-hybrid-src.png",
+      "sha256": "1fe3c0616744b2ef57cd459d6d0343ee8edbbf3ce025dbf708d4c053c71f6a9c",
+      "description": "Hybrid 48px 2.5D vertical weathered gothic masonry drop-off skirt with clear top bevel edge, from the Grok Imagine skirt painting, lifted so masonry reads on standard screens, adopted via Sprite Maker v1.2"
     }
   ],
   "steps": [
@@ -2544,6 +2574,46 @@
         "src.dropOffSkirtScarlet"
       ],
       "out": "dropOffSkirtScarlet"
+    },
+    {
+      "id": "adopt.abyssSpiresPlate",
+      "op": "adopt",
+      "in": [
+        "src.abyssSpiresPlate"
+      ],
+      "out": "abyssSpiresPlate"
+    },
+    {
+      "id": "adopt.abyssAstrolabePlate",
+      "op": "adopt",
+      "in": [
+        "src.abyssAstrolabePlate"
+      ],
+      "out": "abyssAstrolabePlate"
+    },
+    {
+      "id": "adopt.abyssChasmBaseHybrid",
+      "op": "adopt",
+      "in": [
+        "src.abyssChasmBaseHybrid"
+      ],
+      "out": "abyssChasmBaseHybrid"
+    },
+    {
+      "id": "adopt.abyssChasmMistHybrid",
+      "op": "adopt",
+      "in": [
+        "src.abyssChasmMistHybrid"
+      ],
+      "out": "abyssChasmMistHybrid"
+    },
+    {
+      "id": "adopt.dropOffSkirtHybrid",
+      "op": "adopt",
+      "in": [
+        "src.dropOffSkirtHybrid"
+      ],
+      "out": "dropOffSkirtHybrid"
     }
   ],
   "outputs": [
@@ -3149,9 +3219,9 @@
     },
     {
       "file": "assets/abyss-chasm-base.png",
-      "from": "abyssChasmBase",
+      "from": "abyssChasmBaseHybrid",
       "kind": "declared-source",
-      "sha256": "ff7648e7763ce507a85f1d7ad7352cf68acc6c9f3e2c1134f739b3721eabd121"
+      "sha256": "82a33d13042800e71e4d912f9eea220aabddd7aef3dab8fd2daff81dd451a807"
     },
     {
       "file": "assets/abyss-cathedral-spires.png",
@@ -3167,15 +3237,27 @@
     },
     {
       "file": "assets/abyss-chasm-mist.png",
-      "from": "abyssChasmMist",
+      "from": "abyssChasmMistHybrid",
       "kind": "declared-source",
-      "sha256": "05f9b16087f12f9ed2a1e74080797df9face9451c4dfa276ca2681407e6dcd35"
+      "sha256": "e330866d061d9714b118c90e15e347550ddac26c17ae7bc0875c389d76edc247"
     },
     {
       "file": "assets/drop-off-skirt-scarlet.png",
-      "from": "dropOffSkirtScarlet",
+      "from": "dropOffSkirtHybrid",
       "kind": "declared-source",
-      "sha256": "575cdf2d8bcd097d8e913cd52ddbe97b312c1f05635c77f056a43d278a519e94"
+      "sha256": "1fe3c0616744b2ef57cd459d6d0343ee8edbbf3ce025dbf708d4c053c71f6a9c"
+    },
+    {
+      "file": "assets/abyss-spires-plate.png",
+      "from": "abyssSpiresPlate",
+      "kind": "declared-source",
+      "sha256": "f32724bd666cd0c0b51dabee37958d75968bf51c9100bcfe95a4f740d37d6474"
+    },
+    {
+      "file": "assets/abyss-astrolabe-plate.png",
+      "from": "abyssAstrolabePlate",
+      "kind": "declared-source",
+      "sha256": "4d03f928cd483f56aa1a05a0ed9941c5eedc7567c2b105900176f7a16f29aa9e"
     }
   ],
   "listing": {

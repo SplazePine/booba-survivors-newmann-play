@@ -669,6 +669,18 @@
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
+    },
+    "abyss-spires-plate": {
+      "file": "assets/abyss-spires-plate.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "abyss-astrolabe-plate": {
+      "file": "assets/abyss-astrolabe-plate.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
     }
   }
 }

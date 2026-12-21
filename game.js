@@ -1595,7 +1595,7 @@ const ABYSS_PARALLAX = Object.freeze({
   mist: 0.38,
 });
 const ABYSS_ASTROLABE_RAD_PER_SEC = 0.02;
-const DROP_OFF_SKIRT_DEPTH_PX = 44;
+const DROP_OFF_SKIRT_DEPTH_PX = 48;
 
 const abyssFx = modules.effectsSystem.createEffects({
   maxParticles: 96,
@@ -1775,7 +1775,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
   // Layer 0 — Deep Crimson Abyss Base (Parallax 0.05x, strictly L* 3-7)
   const l0x = ovMode ? 0 : Math.round(-relX * ABYSS_PARALLAX.base);
   const l0y = ovMode ? 0 : Math.round(-relY * ABYSS_PARALLAX.base);
-  drawRect(targetCtx, 0, 0, VIEW_W, VIEW_H, "#080406", 1);
+  drawRect(targetCtx, 0, 0, VIEW_W, VIEW_H, "#241420", 1);
   if (IMG.abyssChasmBase) {
     const bw = VIEW_W + 260, bh = VIEW_H + 180;
     const cx0 = Math.round(VIEW_W * 0.5 + clamp(l0x, -120, 120));
@@ -1786,7 +1786,8 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
   // Layer 1 — Distant Sunken Cathedral Spires & Inverted Arches (Parallax 0.14x, strictly L* 6-10)
   const l1x = ovMode ? 0 : Math.round(camX * ABYSS_PARALLAX.spires);
   const l1y = ovMode ? 0 : Math.round(camY * ABYSS_PARALLAX.spires);
-  if (IMG.abyssCathedralSpires) {
+  const spiresImg = IMG.abyssSpiresPlate || IMG.abyssCathedralSpires;
+  if (spiresImg) {
     const tw = ovMode ? 360 : 512;
     const th = ovMode ? 360 : 512;
     const oy = ((l1y % th) + th) % th;
@@ -1795,7 +1796,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
       const stagger = (rowIdx & 1) ? Math.round(tw * 0.5) : 0;
       const sx0 = ((l1x + stagger) % tw + tw) % tw;
       for (let x = -sx0 - tw * 0.5; x < VIEW_W + tw; x += tw) {
-        drawSprite(targetCtx, IMG.abyssCathedralSpires, Math.round(x + tw * 0.5), Math.round(y + th * 0.5), { w: tw + 24, h: th + 24, alpha: 0.90 });
+        drawSprite(targetCtx, spiresImg, Math.round(x + tw * 0.5), Math.round(y + th * 0.5), { w: tw + 24, h: th + 24, alpha: 1 });
       }
       rowIdx++;
     }
@@ -1805,18 +1806,42 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
   const l2x = ovMode ? 0 : Math.round(-relX * ABYSS_PARALLAX.astrolabe);
   const l2y = ovMode ? 0 : Math.round(-relY * ABYSS_PARALLAX.astrolabe);
   const astroAngle = state.t * ABYSS_ASTROLABE_RAD_PER_SEC;
-  if (IMG.abyssAstrolabeRings) {
+  const astroImg = IMG.abyssAstrolabePlate || IMG.abyssAstrolabeRings;
+  if (astroImg) {
     const mainR = ovMode ? 740 : 820;
     const sideR = ovMode ? 480 : 620;
     const ringCenters = [
-      { cx: Math.round(VIEW_W * 0.5 + l2x), cy: Math.round(VIEW_H * 0.5 + l2y), size: mainR, angle: astroAngle, alpha: 0.24 },
-      { cx: Math.round(VIEW_W * 0.5 + l2x - 620), cy: Math.round(VIEW_H * 0.5 + l2y + 220), size: sideR, angle: -astroAngle * 0.85, alpha: 0.20 },
-      { cx: Math.round(VIEW_W * 0.5 + l2x + 620), cy: Math.round(VIEW_H * 0.5 + l2y - 220), size: sideR, angle: -astroAngle * 0.85, alpha: 0.20 },
+      { cx: Math.round(VIEW_W * 0.5 + l2x), cy: Math.round(VIEW_H * 0.5 + l2y), size: mainR, angle: astroAngle, alpha: 0.62 },
+      { cx: Math.round(VIEW_W * 0.5 + l2x - 620), cy: Math.round(VIEW_H * 0.5 + l2y + 220), size: sideR, angle: -astroAngle * 0.85, alpha: 0.5 },
+      { cx: Math.round(VIEW_W * 0.5 + l2x + 620), cy: Math.round(VIEW_H * 0.5 + l2y - 220), size: sideR, angle: -astroAngle * 0.85, alpha: 0.5 },
     ];
+    // Hybrid pass: outer chasm astrolabe discs anchored in WORLD space inside the exposed void flanking the arena,
+    // so the engraved rotating disc is visible beside the cantilevered floor in overview and at the arena edges.
+    const astroWorld = [
+      { x: 5.2 * 40, y: 57.0 * 40, size: 560, dir: 1 },
+      { x: 94.8 * 40, y: 25.0 * 40, size: 560, dir: -1 },
+      { x: 80.0 * 40, y: 75.0 * 40, size: 440, dir: -1 },
+      { x: 21.0 * 40, y: 6.0 * 40, size: 440, dir: 1 },
+    ];
+    const ovTile = 7;
+    const pxs = ovMode ? ovTile / (dmap.cellSize || 40) : 1;
+    const pox = ovMode ? Math.round((VIEW_W - dmap.cols * ovTile) * 0.5) : -camX;
+    const poy = ovMode ? Math.round((VIEW_H - dmap.rows * ovTile) * 0.5) : -camY;
+    for (const aw of astroWorld) {
+      const wx = aw.x, wy = aw.y;
+      ringCenters.push({
+        cx: Math.round(pox + wx * pxs),
+        cy: Math.round(poy + wy * pxs),
+        size: Math.max(24, Math.round(aw.size * pxs)),
+        angle: aw.dir * astroAngle,
+        alpha: 0.78,
+        flat: 1.0,
+      });
+    }
     for (const rc of ringCenters) {
       if (rc.cx + rc.size < -120 || rc.cx - rc.size > VIEW_W + 120 || rc.cy + rc.size < -120 || rc.cy - rc.size > VIEW_H + 120) continue;
-      withTransform(targetCtx, rc.cx, rc.cy, 0, 1.0, 0.72, () => {
-        drawSprite(targetCtx, IMG.abyssAstrolabeRings, 0, 0, { w: rc.size, h: rc.size, angle: rc.angle, alpha: rc.alpha });
+      withTransform(targetCtx, rc.cx, rc.cy, 0, 1.0, rc.flat || 0.72, () => {
+        drawSprite(targetCtx, astroImg, 0, 0, { w: rc.size, h: rc.size, angle: rc.angle, alpha: rc.alpha });
       });
     }
   }
@@ -1830,7 +1855,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
     const my = ((l3y % mh) + mh) % mh;
     for (let y = -my - mh * 0.5; y < VIEW_H + mh; y += mh) {
       for (let x = -mx - mw * 0.5; x < VIEW_W + mw; x += mw) {
-        drawSprite(targetCtx, IMG.abyssChasmMist, Math.round(x + mw * 0.5), Math.round(y + mh * 0.5), { w: mw + 32, h: mh + 32, alpha: 0.32 });
+        drawSprite(targetCtx, IMG.abyssChasmMist, Math.round(x + mw * 0.5), Math.round(y + mh * 0.5), { w: mw + 32, h: mh + 32, alpha: 0.22 });
       }
     }
   }
@@ -1907,6 +1932,9 @@ const ART = {
   abyssAstrolabeRings: "./assets/abyss-astrolabe-rings.png",
   abyssChasmMist: "./assets/abyss-chasm-mist.png",
   dropOffSkirtScarlet: "./assets/drop-off-skirt-scarlet.png",
+  // Hybrid lifted-visibility plates (Grok Imagine + Sprite Maker v1.2)
+  abyssSpiresPlate: "./assets/abyss-spires-plate.png",
+  abyssAstrolabePlate: "./assets/abyss-astrolabe-plate.png",
   floorScarletV2: "./assets/floor-scarlet-v2.png",
   borderTrimScarlet: "./assets/border-trim-scarlet.png",
   carpetScarlet: "./assets/carpet-scarlet.png",
@@ -6127,7 +6155,6 @@ function render() {
           withTransform(targetCtx, tx, ty, 0, ts, ts, () => {
             const useSmartMask = typeof floorColor === "string";
             const mapCam = ovMode ? { x: 0, y: 0, w: state.dungeonMap.width, h: state.dungeonMap.height } : { x: camX, y: camY, w: VIEW_W, h: VIEW_H };
-            if (useScarletChasm) drawScarletDropOffSkirt(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
             const baseTheme = useScarletChasm ? { ...dTheme, wallFill: "rgba(0,0,0,0)" } : dTheme;
             state.dungeonMap.drawMap(targetCtx, mapCam, {
               theme: useSmartMask ? { ...baseTheme, floorPrimary: floorColor, floorSecondary: floorColor } : baseTheme,
@@ -6157,6 +6184,8 @@ function render() {
               useStaticCache: !useSmartMask,
               sprites: useSmartMask ? stMaskSprites : stSprites,
             });
+            // Hybrid pass: 2.5D drop-off skirt drawn AFTER the wall pass so wall drop-shadows never bury the bevel or masonry
+            if (useScarletChasm) drawScarletDropOffSkirt(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
           });
         },
         {
@@ -6195,7 +6224,6 @@ function render() {
       if (!useScarletSmartTile) {
         if (useScarletChasm) {
           withTransform(ctx, -worldTx, -worldTy, 0, 1, 1, () => drawScarletParallaxAbyss(ctx, camX, camY, false));
-          drawScarletDropOffSkirt(ctx, camX, camY, VIEW_W, VIEW_H);
         }
         const fbSprites = useScarletChasm ? { ...dungeonSprites(), wallSprite: null, wallCapSprite: IMG.wallScarlet || null } : dungeonSprites();
         state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
@@ -6227,6 +6255,7 @@ function render() {
           poiGlow: true,
           sprites: fbSprites,
         });
+        if (useScarletChasm) drawScarletDropOffSkirt(ctx, camX, camY, VIEW_W, VIEW_H);
       }
       drawReliquarySconces(visX, visY, visW, visH);
       for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
