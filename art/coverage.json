@@ -4,11 +4,68 @@
   "note": "All 98 Sprite Maker v1.2 generated art slots for Booba Survivors (Crimson Scarlet Nave v1.14 + survivors-map-v1.4, incl. side-jamb-scarlet and wall-sconce-scarlet; Vespera Glacial Cloister, Drya Overgrown Conservatory). Zero procedural fallbacks, zero paid xAI API calls.",
   "strict": true,
   "slots": {
+    "abyss-astrolabe-inner-plate": {
+      "file": "assets/abyss-astrolabe-inner-plate.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "abyss-astrolabe-plate": {
+      "file": "assets/abyss-astrolabe-plate.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "abyss-astrolabe-rings": {
+      "file": "assets/abyss-astrolabe-rings.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "abyss-cathedral-spires": {
+      "file": "assets/abyss-cathedral-spires.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "abyss-chasm-base": {
+      "file": "assets/abyss-chasm-base.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "abyss-chasm-mist": {
+      "file": "assets/abyss-chasm-mist.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "abyss-lantern-sprite": {
+      "file": "assets/abyss-lantern-sprite.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
     "abyss-scarlet": {
       "file": "assets/abyss-scarlet.png",
       "kind": "generated",
       "tool": "sprite-maker",
       "version": "1.2"
+    },
+    "abyss-spires-plate": {
+      "file": "assets/abyss-spires-plate.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "abyss-twilight-mist": {
+      "file": "assets/abyss-twilight-mist.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
     },
     "arch-lintel-scarlet": {
       "file": "assets/arch-lintel-scarlet.png",
@@ -18,6 +75,12 @@
     },
     "aura-ring": {
       "file": "assets/aura-ring.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "banner-glacial": {
+      "file": "assets/banner-glacial.png",
       "kind": "generated",
       "tool": "sprite-maker",
       "version": "1.2"
@@ -364,6 +427,12 @@
       "tool": "sprite-maker",
       "version": "1.2"
     },
+    "drop-off-skirt-scarlet": {
+      "file": "assets/drop-off-skirt-scarlet.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
     "enemy-crawler": {
       "file": "assets/enemy-crawler.png",
       "kind": "generated",
@@ -412,15 +481,94 @@
       "tool": "sprite-maker",
       "version": "1.2"
     },
+    "floor-stone-a": {
+      "file": "assets/floor-stone-a.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "floor-stone-b": {
+      "file": "assets/floor-stone-b.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
     "floor-tile": {
       "file": "assets/floor-tile.png",
       "kind": "generated",
       "tool": "sprite-maker",
       "version": "1.2"
     },
+    "gothic-arch-portal-2x": {
+      "file": "assets/gothic-arch-portal-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "gothic-buttress-pier": {
+      "file": "assets/gothic-buttress-pier.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "gothic-corner-buttress-2x": {
+      "file": "assets/gothic-corner-buttress-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "gothic-corner-cap-square": {
+      "file": "assets/gothic-corner-cap-square.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "gothic-floor-medallion-2x": {
+      "file": "assets/gothic-floor-medallion-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "gothic-floor-medallion-muted-stone": {
+      "file": "assets/gothic-floor-medallion-muted-stone.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "gothic-stained-shaft-2x": {
+      "file": "assets/gothic-stained-shaft-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "gothic-wall-cap": {
+      "file": "assets/gothic-wall-cap.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "gothic-wall-south": {
+      "file": "assets/gothic-wall-south.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
     "heal-chalice": {
       "file": "assets/heal-chalice.png",
       "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "hero": {
+      "file": "assets/hero.png",
+      "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
     },
@@ -436,21 +584,55 @@
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "hero": {
-      "file": "assets/hero.png",
+    "icon-cleave-2x": {
+      "file": "assets/icon-cleave-2x.png",
       "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "icon-sigil-2x": {
+      "file": "assets/icon-sigil-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "layer3-floor-architecture-reliquary": {
+      "file": "assets/layer3-floor-architecture-reliquary.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "layer3-floor-architecture-scarlet_nave": {
+      "file": "assets/layer3-floor-architecture-scarlet_nave.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "light-pool-cyan": {
+      "file": "assets/light-pool-cyan.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "light-pool-warm": {
+      "file": "assets/light-pool-warm.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "pillar": {
+      "file": "assets/pillar.png",
+      "kind": "generated",
       "tool": "sprite-maker",
       "version": "1.2"
     },
     "pillar-scarlet": {
       "file": "assets/pillar-scarlet.png",
       "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "pillar": {
-      "file": "assets/pillar.png",
-      "kind": "generated",
       "tool": "sprite-maker",
       "version": "1.2"
     },
@@ -502,80 +684,42 @@
       "tool": "sprite-maker",
       "version": "1.2"
     },
+    "scarlet-plate-ne": {
+      "file": "assets/scarlet-plate-ne.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "scarlet-plate-nw": {
+      "file": "assets/scarlet-plate-nw.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "scarlet-plate-se": {
+      "file": "assets/scarlet-plate-se.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
+    "scarlet-plate-sw": {
+      "file": "assets/scarlet-plate-sw.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2",
+      "source": "grok-imagine"
+    },
     "shadow": {
       "file": "assets/shadow.png",
       "kind": "generated",
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "slash-arc": {
-      "file": "assets/slash-arc.png",
-      "kind": "generated",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "waifu-crimson-select": {
-      "file": "assets/waifu-crimson-select.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "waifu-drya-select": {
-      "file": "assets/waifu-drya-select.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "waifu-vespera-select": {
-      "file": "assets/waifu-vespera-select.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "wall-corner-scarlet": {
-      "file": "assets/wall-corner-scarlet.png",
-      "kind": "generated",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "wall-facade-scarlet": {
-      "file": "assets/wall-facade-scarlet.png",
-      "kind": "generated",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "wall-north-scarlet": {
-      "file": "assets/wall-north-scarlet.png",
-      "kind": "generated",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "wall-scarlet": {
-      "file": "assets/wall-scarlet.png",
-      "kind": "generated",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "wall-side-scarlet": {
-      "file": "assets/wall-side-scarlet.png",
-      "kind": "generated",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "xp-gem-gold": {
-      "file": "assets/xp-gem-gold.png",
-      "kind": "generated",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "xp-gem-green": {
-      "file": "assets/xp-gem-green.png",
-      "kind": "generated",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "xp-gem-purple": {
-      "file": "assets/xp-gem-purple.png",
+    "side-jamb-glacial": {
+      "file": "assets/side-jamb-glacial.png",
       "kind": "generated",
       "tool": "sprite-maker",
       "version": "1.2"
@@ -586,38 +730,8 @@
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "wall-sconce-scarlet": {
-      "file": "assets/wall-sconce-scarlet.png",
-      "kind": "generated",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "smart-tile-scarlet-atlas-a": {
-      "file": "assets/smart-tile/scarlet_nave/atlas_a.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "smart-tile-scarlet-atlas-b": {
-      "file": "assets/smart-tile/scarlet_nave/atlas_b.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "smart-tile-scarlet-occluder": {
-      "file": "assets/smart-tile/scarlet_nave/occluder_coverage.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "side-jamb-glacial": {
-      "file": "assets/side-jamb-glacial.png",
-      "kind": "generated",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "banner-glacial": {
-      "file": "assets/banner-glacial.png",
+    "slash-arc": {
+      "file": "assets/slash-arc.png",
       "kind": "generated",
       "tool": "sprite-maker",
       "version": "1.2"
@@ -640,92 +754,38 @@
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "abyss-chasm-base": {
-      "file": "assets/abyss-chasm-base.png",
+    "smart-tile-scarlet-atlas-a": {
+      "file": "assets/smart-tile/scarlet_nave/atlas_a.png",
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "abyss-cathedral-spires": {
-      "file": "assets/abyss-cathedral-spires.png",
+    "smart-tile-scarlet-atlas-b": {
+      "file": "assets/smart-tile/scarlet_nave/atlas_b.png",
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "abyss-astrolabe-rings": {
-      "file": "assets/abyss-astrolabe-rings.png",
+    "smart-tile-scarlet-occluder": {
+      "file": "assets/smart-tile/scarlet_nave/occluder_coverage.png",
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "abyss-chasm-mist": {
-      "file": "assets/abyss-chasm-mist.png",
+    "waifu-crimson-select": {
+      "file": "assets/waifu-crimson-select.png",
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "drop-off-skirt-scarlet": {
-      "file": "assets/drop-off-skirt-scarlet.png",
+    "waifu-drya-select": {
+      "file": "assets/waifu-drya-select.png",
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "abyss-spires-plate": {
-      "file": "assets/abyss-spires-plate.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "abyss-astrolabe-plate": {
-      "file": "assets/abyss-astrolabe-plate.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "abyss-astrolabe-inner-plate": {
-      "file": "assets/abyss-astrolabe-inner-plate.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "abyss-lantern-sprite": {
-      "file": "assets/abyss-lantern-sprite.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "gothic-corner-buttress-2x": {
-      "file": "assets/gothic-corner-buttress-2x.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "gothic-arch-portal-2x": {
-      "file": "assets/gothic-arch-portal-2x.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "gothic-floor-medallion-2x": {
-      "file": "assets/gothic-floor-medallion-2x.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "gothic-stained-shaft-2x": {
-      "file": "assets/gothic-stained-shaft-2x.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "icon-cleave-2x": {
-      "file": "assets/icon-cleave-2x.png",
-      "kind": "declared-source",
-      "tool": "sprite-maker",
-      "version": "1.2"
-    },
-    "icon-sigil-2x": {
-      "file": "assets/icon-sigil-2x.png",
+    "waifu-vespera-select": {
+      "file": "assets/waifu-vespera-select.png",
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
@@ -736,9 +796,27 @@
       "tool": "sprite-maker",
       "version": "1.2"
     },
+    "wall-corner-scarlet": {
+      "file": "assets/wall-corner-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
     "wall-facade-gothic": {
       "file": "assets/wall-facade-gothic.png",
       "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-facade-scarlet": {
+      "file": "assets/wall-facade-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-north-scarlet": {
+      "file": "assets/wall-north-scarlet.png",
+      "kind": "generated",
       "tool": "sprite-maker",
       "version": "1.2"
     },
@@ -748,60 +826,71 @@
       "tool": "sprite-maker",
       "version": "1.2"
     },
+    "wall-scarlet": {
+      "file": "assets/wall-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-sconce-scarlet": {
+      "file": "assets/wall-sconce-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "wall-side-scarlet": {
+      "file": "assets/wall-side-scarlet.png",
+      "kind": "generated",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
     "wall-skirt-abyss": {
       "file": "assets/wall-skirt-abyss.png",
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
     },
-    "gothic-wall-cap": {
-      "file": "assets/gothic-wall-cap.png",
+    "xp-gem-gold": {
+      "file": "assets/xp-gem-gold.png",
       "kind": "generated",
       "tool": "sprite-maker",
-      "version": "1.2",
-      "source": "grok-imagine"
+      "version": "1.2"
     },
-    "gothic-wall-south": {
-      "file": "assets/gothic-wall-south.png",
+    "xp-gem-green": {
+      "file": "assets/xp-gem-green.png",
       "kind": "generated",
       "tool": "sprite-maker",
-      "version": "1.2",
-      "source": "grok-imagine"
+      "version": "1.2"
     },
-    "gothic-buttress-pier": {
-      "file": "assets/gothic-buttress-pier.png",
+    "xp-gem-purple": {
+      "file": "assets/xp-gem-purple.png",
       "kind": "generated",
       "tool": "sprite-maker",
-      "version": "1.2",
-      "source": "grok-imagine"
+      "version": "1.2"
     },
-    "scarlet-plate-nw": {
-      "file": "assets/scarlet-plate-nw.png",
-      "kind": "generated",
+    "reliquary-monolith-intact": {
+      "file": "assets/reliquary-monolith-intact.png",
+      "kind": "declared-source",
       "tool": "sprite-maker",
-      "version": "1.2",
-      "source": "grok-imagine"
+      "version": "1.2"
     },
-    "scarlet-plate-ne": {
-      "file": "assets/scarlet-plate-ne.png",
-      "kind": "generated",
+    "reliquary-monolith-cracked": {
+      "file": "assets/reliquary-monolith-cracked.png",
+      "kind": "declared-source",
       "tool": "sprite-maker",
-      "version": "1.2",
-      "source": "grok-imagine"
+      "version": "1.2"
     },
-    "scarlet-plate-sw": {
-      "file": "assets/scarlet-plate-sw.png",
-      "kind": "generated",
+    "reliquary-monolith-rubble": {
+      "file": "assets/reliquary-monolith-rubble.png",
+      "kind": "declared-source",
       "tool": "sprite-maker",
-      "version": "1.2",
-      "source": "grok-imagine"
+      "version": "1.2"
     },
-    "scarlet-plate-se": {
-      "file": "assets/scarlet-plate-se.png",
-      "kind": "generated",
+    "light-pool-ruby": {
+      "file": "assets/light-pool-ruby.png",
+      "kind": "declared-source",
       "tool": "sprite-maker",
-      "version": "1.2",
-      "source": "grok-imagine"
+      "version": "1.2"
     }
   }
 }

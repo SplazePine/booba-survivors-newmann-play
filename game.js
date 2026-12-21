@@ -56,6 +56,12 @@ let dungeonAnalyzer = null;
 function dungeonEnemyRadius(e) { return e && Number.isFinite(e.r) && e.r > 0 ? e.r : 18; }
 let selectedCrimsonStage = (STAGE_RAW === "scarlet_nave" || STAGE_RAW === "nave") ? "scarlet_nave" : "reliquary";
 let smartTileOverview = params.get("stoverview") === "1";
+const LAYER_RAW = params.get("layer");
+// Layer toggle: ?layer=1..3 inspection, ?layer=4 = Layers 1-3 + props + split-budget lighting (abyss hidden),
+// default / ?layer=5 = full game (parallax abyss, enemies, combat FX).
+let renderLayer = (LAYER_RAW === null || LAYER_RAW === "") ? 5 : clamp(Number(LAYER_RAW) | 0, 1, 5);
+const ZOOM_RAW = Number(params.get("zoom") || 1);
+const inspectZoom = (Number.isFinite(ZOOM_RAW) && ZOOM_RAW >= 0.15 && ZOOM_RAW <= 2) ? ZOOM_RAW : 1;
 function isGlacialCloisterDungeon() { return !!state && state.runWaifu === "vespera" && !!state.dungeonMap; }
 function isCrimsonDungeon() { return !!state && (state.runWaifu === "crimson" || state.runWaifu === "vespera") && !!state.dungeonMap; }
 function isSunkenReliquary() { return !!state && state.runWaifu === "crimson" && !!state.dungeonMap && state.crimsonStage === "reliquary"; }
@@ -78,9 +84,17 @@ const HERO_DEFORM_MESH = createMeshGrid(MESH_PRESETS.hero.cols, MESH_PRESETS.her
 const BOSS_DEFORM_MESH = createMeshGrid(MESH_PRESETS.boss.cols, MESH_PRESETS.boss.rows);
 const ENEMY_DEFORM_MESH = createMeshGrid(MESH_PRESETS.prop.cols, MESH_PRESETS.prop.rows);
 const PROP_DEFORM_MESH = createMeshGrid(MESH_PRESETS.prop.cols, MESH_PRESETS.prop.rows);
+const BRAZIER_DEFORM_MESH = createMeshGrid(3, 3); // Lean 3x3 grid for wave-responsive braziers
+const MONOLITH_DEFORM_MESH = createMeshGrid(4, 4); // Lean 4x4 grid used ONLY when monolith recoilT > 0
+
 const MESH_DEFORM_MAX_ENEMIES_PER_FRAME = 14;
 let meshDeformEnemiesThisFrame = 0;
 const meshDeformerStats = {
+  viewportCulled: 0,
+  idleMonolithPlainDraws: 0,
+  monolithMeshDraws: 0,
+  brazierMeshDraws: 0,
+  brazierWaveSwells: 0,
   heroDraws: 0,
   bossDraws: 0,
   enemyDraws: 0,
@@ -186,10 +200,10 @@ function smartTileBarricadeCells(bar, cols, rows, cs) {
 // nudges deterministically if the preferred rectangle is blocked.
 let smartTileBasins = [];   // [{ id, label, gx0, gy0, w, h, cx, cy, cells: [{gx, gy}] }]
 const SCARLET_BASIN_SPECS = Object.freeze([
-  { id: "nave_west_font", label: "Opening nave west font", gx0: 4, gy0: 44, w: 4, h: 5 },
-  { id: "nave_north_font", label: "Opening nave north font", gx0: 8, gy0: 40, w: 6, h: 4 },
-  { id: "nave_south_font", label: "Opening nave south font", gx0: 8, gy0: 51, w: 6, h: 4 },
-  { id: "nave_east_font", label: "Opening nave east font (before the barricade)", gx0: 25, gy0: 45, w: 5, h: 5 },
+  { id: "west_north_font", label: "West Chapel North Ritual Font", gx0: 11, gy0: 32, w: 6, h: 4 },
+  { id: "west_south_font", label: "West Chapel South Ritual Font", gx0: 7, gy0: 50, w: 6, h: 4 },
+  { id: "east_north_font", label: "East Chapel North Ritual Font", gx0: 78, gy0: 22, w: 6, h: 4 },
+  { id: "east_south_font", label: "East Chapel South Ritual Font", gx0: 86, gy0: 40, w: 6, h: 4 },
 ]);
 const RELIQUARY_BASIN_SPECS = Object.freeze([
   { id: "west_north_font", label: "West Chapel North Ritual Font", gx0: 14, gy0: 31, w: 6, h: 4 },
@@ -200,6 +214,122 @@ const RELIQUARY_BASIN_SPECS = Object.freeze([
 
 // Handcrafted multi-chamber cathedral undercroft for Crimson's showcase stage: The Sunken Reliquary (4000x3200, 100x80 @ 40px).
 // Reuses survivors-map's native grid, cellTypes, floorZones, SDF, flow field, barricades, POIs, wall auto-tiling and wall-base AO.
+
+// Layer 2 v2: smooth 1-2 cell stair-step jogs on Crimson stage grids (Scarlet Nave + Sunken Reliquary).
+// Mutates the SAME survivors-map grid + cellTypes that physics collision, SDF, Smart Tile and wall rendering all read.
+function smoothCrimsonStageGrid(dmap) {
+  if (!dmap || !dmap._internal || !dmap._internal.grid || !dmap._internal.cellTypes) return null;
+  const cols = dmap.cols, rows = dmap.rows;
+  const grid = dmap._internal.grid;
+  const cellTypes = dmap._internal.cellTypes;
+  const JOG = 2;
+  const isFloor = (gx, gy) => gx >= 0 && gy >= 0 && gx < cols && gy < rows && grid[gy * cols + gx] === 1;
+  const isBarricade = (i) => cellTypes[i] === CELL_BARRICADE || cellTypes[i] === 4;
+  // line access: axis 0 = rows (line i is row i, position j is column), axis 1 = columns
+  const at = (axis, i, j) => axis === 0 ? isFloor(j, i) : isFloor(i, j);
+  const lineRuns = (axis, i) => {
+    const n = axis === 0 ? cols : rows;
+    const out = []; let s = -1;
+    for (let j = 0; j <= n; j++) {
+      const v = j < n && at(axis, i, j);
+      if (v && s < 0) s = j;
+      if (!v && s >= 0) { out.push([s, j - 1]); s = -1; }
+    }
+    return out;
+  };
+  let added = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    let passAdded = 0;
+    for (const axis of [0, 1]) {
+      const nLines = axis === 0 ? rows : cols;
+      const R = [];
+      for (let i = 0; i < nLines; i++) R.push(lineRuns(axis, i));
+      for (const side of ["lo", "hi"]) {
+        const succ = new Map(); const pred = new Map();
+        const key = (i, r) => i * 1000 + r;
+        for (let i = 0; i < nLines - 1; i++) {
+          for (let ri = 0; ri < R[i].length; ri++) {
+            const [a, b] = R[i][ri];
+            const cands = [];
+            for (let rj = 0; rj < R[i + 1].length; rj++) {
+              const [c, d] = R[i + 1][rj];
+              if (b < c || d < a) continue;
+              const e1 = side === "lo" ? a : b, e2 = side === "lo" ? c : d;
+              if (Math.abs(e1 - e2) <= JOG) cands.push(rj);
+            }
+            if (cands.length === 1) {
+              succ.set(key(i, ri), key(i + 1, cands[0]));
+              const pk = key(i + 1, cands[0]);
+              if (!pred.has(pk)) pred.set(pk, []);
+              pred.get(pk).push(key(i, ri));
+            }
+          }
+        }
+        const visited = new Set();
+        for (let i = 0; i < nLines; i++) {
+          for (let ri = 0; ri < R[i].length; ri++) {
+            const k0 = key(i, ri);
+            if (visited.has(k0)) continue;
+            const ps = pred.get(k0) || [];
+            if (ps.length === 1 && succ.get(ps[0]) === k0) continue;
+            const chain = [k0]; visited.add(k0);
+            let cur = k0;
+            while (succ.has(cur)) {
+              const nx = succ.get(cur);
+              if ((pred.get(nx) || []).length !== 1) break;
+              cur = nx; chain.push(cur); visited.add(cur);
+            }
+            const ends = chain.map((k) => { const li = Math.floor(k / 1000), rj = k % 1000; const [a, b] = R[li][rj]; return side === "lo" ? a : b; });
+            let changes = 0;
+            for (let q = 1; q < ends.length; q++) if (ends[q] !== ends[q - 1]) changes++;
+            if (changes < 2) continue;
+            const target = side === "lo" ? Math.min(...ends) : Math.max(...ends);
+            chain.forEach((k, qi) => {
+              const val = ends[qi];
+              if (val === target) return;
+              const li = Math.floor(k / 1000);
+              const j0 = side === "lo" ? target : val + 1;
+              const j1 = side === "lo" ? val - 1 : target;
+              for (let j = j0; j <= j1; j++) {
+                const gx = axis === 0 ? j : li;
+                const gy = axis === 0 ? li : j;
+                if (gx < 2 || gy < 2 || gx >= cols - 2 || gy >= rows - 2) continue;
+                const idx = gy * cols + gx;
+                if (grid[idx] === 1 || isBarricade(idx)) continue;
+                grid[idx] = 1;
+                cellTypes[idx] = 2;
+                passAdded++;
+              }
+            });
+          }
+        }
+      }
+    }
+    added += passAdded;
+    if (passAdded === 0) break;
+  }
+  if (added > 0) {
+    const fz = typeof dmap.getFloorZones === "function" ? dmap.getFloorZones() : null;
+    const zones = fz && fz.zones ? fz.zones : null;
+    if (zones) {
+      for (let gy = 1; gy < rows - 1; gy++) for (let gx = 1; gx < cols - 1; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] !== 1 || zones[i] !== 0) continue;
+        const nearWall = grid[i - 1] === 0 || grid[i + 1] === 0 || grid[i - cols] === 0 || grid[i + cols] === 0;
+        if (nearWall) zones[i] = 1;
+      }
+    }
+    const dummyId = "__crimson_smooth_sdf_sync";
+    dmap.barricades.push({ id: dummyId, x: dmap.start.x, y: dmap.start.y, cells: [], broken: false, hp: 1, maxHp: 1 });
+    dmap.breakBarricade(dummyId);
+    const dIdx = dmap.barricades.findIndex((b) => b.id === dummyId);
+    if (dIdx >= 0) dmap.barricades.splice(dIdx, 1);
+    if (typeof dmap.clearRenderCache === "function") dmap.clearRenderCache();
+  }
+  dmap._crimsonGridSmoothed = added;
+  return added;
+}
+
 function applySunkenReliquaryLayout(dmap) {
   if (!dmap || !dmap._internal || !dmap._internal.grid || !dmap._internal.cellTypes) return dmap;
   const cols = dmap.cols, rows = dmap.rows, cs = dmap.cellSize || 40;
@@ -739,7 +869,13 @@ function seedScarletRitualBasins(dmap, fz, cols, rows, tileIds, barricadeMask) {
   for (const spec of basinSpecs) {
     let fit = null;
     const sizes = [[spec.w, spec.h], [spec.w - 1, spec.h], [spec.w, spec.h - 1], [spec.w - 1, spec.h - 1]];
-    outer: for (const [w, h] of sizes) {
+    // Prefer exact Layer 3 framed basin coordinates first so CA water never overhangs the carved stone rim
+    if (spec.gx0 >= 1 && spec.gy0 >= 1 && spec.gx0 + spec.w <= cols - 1 && spec.gy0 + spec.h <= rows - 1) {
+      let exactOk = true;
+      for (let gy = spec.gy0; gy < spec.gy0 + spec.h && exactOk; gy++) for (let gx = spec.gx0; gx < spec.gx0 + spec.w; gx++) if (grid[gy * cols + gx] !== 1) exactOk = false;
+      if (exactOk) fit = { gx0: spec.gx0, gy0: spec.gy0, w: spec.w, h: spec.h };
+    }
+    if (!fit) outer: for (const [w, h] of sizes) {
       if (w < 4 || h < 4) continue;
       for (let rad = 0; rad <= 3; rad++) {
         for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) {
@@ -775,6 +911,7 @@ function initScarletSmartTileBridge(dmap) {
   smartTileWearByKind = {};
   smartTileBasins = [];
   smartTileWearBuffer = null;
+  smartTilePermanentWearFloor.fill(0);
   smartTileWearDecays = 0;
   smartTileWearDecayUploads = 0;
   smartTileWearLevel = 0;
@@ -865,8 +1002,28 @@ const SCARLET_WEAR = Object.freeze({
   bloodRite: { scorch: 0.95, crack: 1.0, wet: 0.10, r: 135 },
   barricade: { scorch: 0.95, crack: 1.0, wet: 0.12, r: 160 },
   bossSlam: { scorch: 0.88, crack: 1.0, wet: 0.05, r: 145 },
+  monolithShatter: { scorch: 0.42, crack: 0.82, wet: 0.0, r: 128 },
 });
-const SCARLET_WEAR_HEAVY_KINDS = Object.freeze(["sigil", "bloodRite", "barricade", "bossSlam"]);
+const SCARLET_WEAR_HEAVY_KINDS = Object.freeze(["sigil", "bloodRite", "barricade", "bossSlam", "monolithShatter"]);
+const smartTilePermanentWearFloor = new Uint8Array(128 * 128 * 4);
+function markPermanentScarletFracture(wx, wy, worldRadiusPx) {
+  const dm = state && state.dungeonMap;
+  if (!dm || !dm.width || !dm.height) return;
+  const cx = clamp((wx / dm.width) * 127, 0, 127);
+  const cy = clamp((wy / dm.height) * 127, 0, 127);
+  const rad = smartTileWearRadiusTexels(worldRadiusPx || 128);
+  const rCeil = Math.ceil(rad);
+  for (let ty = Math.max(0, Math.floor(cy - rCeil)); ty <= Math.min(127, Math.ceil(cy + rCeil)); ty++) {
+    for (let tx = Math.max(0, Math.floor(cx - rCeil)); tx <= Math.min(127, Math.ceil(cx + rCeil)); tx++) {
+      const d = Math.hypot(tx - cx, ty - cy) / Math.max(1, rad);
+      if (d >= 1) continue;
+      const w = (1 - d * d);
+      const b = (ty * 128 + tx) * 4;
+      smartTilePermanentWearFloor[b] = Math.max(smartTilePermanentWearFloor[b], Math.round(72 * w));
+      smartTilePermanentWearFloor[b + 1] = Math.max(smartTilePermanentWearFloor[b + 1], Math.round(165 * w));
+    }
+  }
+}
 
 // Wear upload throttling: stamps are queued during the frame and flushed once per frame.
 // Nearby same-frame stamps merge, and at most SMART_TILE_WEAR_UPLOADS_PER_FRAME (<= 4) texSubImage2D
@@ -978,7 +1135,8 @@ function stepScarletWearDecay(dt) {
     let touched = false;
     for (let c = 0; c < 3; c++) {
       const v = d[b + c];
-      if (v > 0) { d[b + c] = v > sub ? v - sub : 0; touched = true; }
+      const floorMin = smartTilePermanentWearFloor[b + c];
+      if (v > floorMin) { d[b + c] = Math.max(floorMin, v - sub); touched = true; }
     }
     sum += d[b] + d[b + 1] + d[b + 2];
     if (touched) {
@@ -1201,11 +1359,23 @@ function collectSmartTileLights(vx, vy) {
     persistent.push({ x, y, radius, intensity: intensity * fade, color, z, d: Math.hypot(x - cx, y - cy) });
   };
   const isGlac = isGlacialCloisterDungeon();
+  const waveInt = getWaveChoreographyIntensity();
+  const brazierCol = [
+    1.0 - 0.14 * waveInt,
+    0.70 - 0.46 * waveInt,
+    0.34 + 0.22 * waveInt,
+  ];
   if (state && Array.isArray(state.landmarks)) {
     for (const l of state.landmarks) {
       if (l.kind !== "brazier" || !l.light) continue;
       if (isGlac) addRoom(l.x, l.y - 42, 285, 1.42 * flame(l.light.phase || 0, 0.07), [1.0, 0.54, 0.24], 60);
-      else addRoom(l.x, l.y - 36, 82, 0.35 * flame(l.light.phase || 0, 0.06), [1.0, 0.70, 0.34], 58);
+      else addRoom(l.x, l.y - 36, 82, (0.35 + 0.03 * waveInt) * flame(l.light.phase || 0, 0.06 + 0.02 * waveInt), brazierCol, 58);
+    }
+  }
+  if (state && Array.isArray(state.reliquaryMonoliths)) {
+    for (const m of state.reliquaryMonoliths) {
+      if (m.state !== "cracked") continue;
+      addRoom(m.x, m.y - 24, 80, 0.36 * flame(m.x * 0.017, 0.07), [0.96, 0.22, 0.44], 60);
     }
   }
   if (state && Array.isArray(state.dungeonSconces)) {
@@ -1473,6 +1643,13 @@ function recordNaveMasteryHit(moveId, killed) {
       nv.uiDirty.mark("mastery");
       if (nv.lastCombo.includes("BLOOD RITE") && state.hero) {
         const hh = state.hero;
+        if (Array.isArray(state.reliquaryMonoliths)) {
+          for (const rm of state.reliquaryMonoliths) {
+            if (rm.state !== "shattered" && dist(hh.x, hh.y, rm.x, rm.y) <= 260) {
+              damageReliquaryMonolith(rm, 65, "player", hh.x, hh.y);
+            }
+          }
+        }
         stampScarletWearKind(hh.x, hh.y, "bloodRite");
         scarletShockPools(hh.x, hh.y, 190);
         addScarletTransientLight(hh.x, hh.y - 24, { radius: 140, intensity: 2.8, color: [1.0, 0.80, 0.42], life: 0.18, kind: "bloodRite" });
@@ -1600,7 +1777,7 @@ const ABYSS_PARALLAX = Object.freeze({
 const ABYSS_ASTROLABE_OUTER_RAD_PER_SEC = 0.025;
 const ABYSS_ASTROLABE_INNER_RAD_PER_SEC = -0.04;
 const ABYSS_ASTROLABE_RAD_PER_SEC = ABYSS_ASTROLABE_OUTER_RAD_PER_SEC;
-const DROP_OFF_SKIRT_DEPTH_PX = 64;
+const DROP_OFF_SKIRT_DEPTH_PX = 48;
 
 const abyssFx = modules.effectsSystem.createEffects({
   maxParticles: 128,
@@ -1845,62 +2022,25 @@ function initScarletParallaxAbyss(dmap) {
     }
   }
 
-  // 3. Heavy carved 2.5D Gothic Buttress Pillars (64x96px) at ALL room corners, every 4 tiles along left/right walls, and flanking every doorway
-  const pierCells = [];
-  const tryAddPier = (wx, wy, hasSouthFloor, minSepTiles = 2.6, isCornerPier = false) => {
-    for (const p of pierCells) {
-      if (Math.hypot(p.x - wx, p.y - wy) < cs * minSepTiles) return;
-    }
-    const p = { x: wx, y: wy, w: 64, h: 96, hasSouthFloor, isCorner: isCornerPier };
-    pierCells.push(p);
-    scarletAbyssState.gothicButtressPiers.push(p);
-  };
-  // 3a. All 90-degree room corners (both interior concave & exterior convex)
-  for (let gy = 1; gy < rows - 1; gy++) {
-    for (let gx = 1; gx < cols - 1; gx++) {
-      if (kindAt(gx, gy) !== 2) continue;
-      const n0 = kindAt(gx, gy - 1) === 0, s0 = kindAt(gx, gy + 1) === 0;
-      const w0 = kindAt(gx - 1, gy) === 0, e0 = kindAt(gx + 1, gy) === 0;
-      const n1 = kindAt(gx, gy - 1) === 1, s1 = kindAt(gx, gy + 1) === 1;
-      const w1 = kindAt(gx - 1, gy) === 1, e1 = kindAt(gx + 1, gy) === 1;
-      const isCorner = (n0 && w0) || (n0 && e0) || (s0 && w0) || (s0 && e0) || (n1 && w1) || (n1 && e1) || (s1 && w1) || (s1 && e1);
-      // Also detect concave interior floor corners (diagonal floor with two adjacent wall neighbors)
-      const isDiagCorner =
-        (kindAt(gx + 1, gy + 1) === 1 && kindAt(gx + 1, gy) === 2 && kindAt(gx, gy + 1) === 2) ||
-        (kindAt(gx - 1, gy + 1) === 1 && kindAt(gx - 1, gy) === 2 && kindAt(gx, gy + 1) === 2) ||
-        (kindAt(gx + 1, gy - 1) === 1 && kindAt(gx + 1, gy) === 2 && kindAt(gx, gy - 1) === 2) ||
-        (kindAt(gx - 1, gy - 1) === 1 && kindAt(gx - 1, gy) === 2 && kindAt(gx, gy - 1) === 2);
-      if (isCorner || isDiagCorner) {
-        tryAddPier((gx + 0.5) * cs, (gy + 0.5) * cs, s1 || kindAt(gx, gy + 1) === 1, 2.2, true);
+  // 3. Layer 2 v2: orthogonal 64x64 top-down square corner/jamb caps ONLY at major 90-degree room corners
+  // (convex wall corners + concave inner corners, which include doorway jambs). No mid-wall piers, no isometric octagons.
+  {
+    const floorAt = (gx, gy) => kindAt(gx, gy) === 1;
+    const T = WALL_CAP_THICK;
+    for (let vy = 1; vy < rows; vy++) {
+      for (let vx = 1; vx < cols; vx++) {
+        const q = [floorAt(vx - 1, vy - 1), floorAt(vx, vy - 1), floorAt(vx - 1, vy), floorAt(vx, vy)];
+        const nf = (q[0] ? 1 : 0) + (q[1] ? 1 : 0) + (q[2] ? 1 : 0) + (q[3] ? 1 : 0);
+        if (nf !== 1 && nf !== 3) continue;
+        // wall-side quadrant: the single wall quadrant for concave corners; the quadrant diagonal to the single floor for convex corners
+        let wq = -1;
+        if (nf === 3) wq = q.indexOf(false);
+        else { const fq = q.indexOf(true); wq = 3 - fq; }
+        const X = vx * cs, Y = vy * cs;
+        const x = (wq === 0 || wq === 2) ? X - T : X;
+        const y = (wq === 0 || wq === 1) ? Y - T : Y;
+        scarletAbyssState.gothicButtressPiers.push({ x, y, w: T, h: T, vx: X, vy: Y, concave: nf === 3 });
       }
-    }
-  }
-  // 3b. Flanking every doorway (endpoints of south/north/west/east wall runs that open onto walkable floor)
-  for (const run of scarletAbyssState.southWallRuns) {
-    tryAddPier(run.x + 8, run.y + 8, true, 2.0);
-    tryAddPier(run.x + run.w - 8, run.y + 8, true, 2.0);
-    if (run.w >= cs * 6) {
-      const step = 4 * cs;
-      for (let ox = step; ox <= run.w - step * 0.6; ox += step) {
-        tryAddPier(run.x + ox, run.y + 6, true, 2.6);
-      }
-    }
-  }
-  // 3c. Along LEFT & RIGHT room walls every 4 tiles + flanking every doorway
-  for (const wc of scarletAbyssState.westWallCaps) {
-    const px = wc.x + wc.w - 18;
-    tryAddPier(px, wc.y + 12, false, 2.0);
-    tryAddPier(px, wc.y + wc.h - 12, false, 2.0);
-    for (let oy = 4 * cs; oy <= wc.h - 2 * cs; oy += 4 * cs) {
-      tryAddPier(px, wc.y + oy, false, 2.6);
-    }
-  }
-  for (const ec of scarletAbyssState.eastWallCaps) {
-    const px = ec.x + 18;
-    tryAddPier(px, ec.y + 12, false, 2.0);
-    tryAddPier(px, ec.y + ec.h - 12, false, 2.0);
-    for (let oy = 4 * cs; oy <= ec.h - 2 * cs; oy += 4 * cs) {
-      tryAddPier(px, ec.y + oy, false, 2.6);
     }
   }
 
@@ -1919,10 +2059,12 @@ function initScarletParallaxAbyss(dmap) {
   } else {
     const mapCx = (dmap.width || 4000) * 0.5;
     const mapCy = (dmap.height || 3200) * 0.5;
+    // Spine medallions take their X from the N-S carpet runner centreline (never a hardcoded pixel).
+    const spineCx = carpetSpineCenterX();
     scarletAbyssState.floorMedallions.push(
-      { x: mapCx, y: mapCy, size: 224 },
-      { x: mapCx, y: mapCy - 480, size: 176 },
-      { x: mapCx, y: mapCy + 480, size: 176 },
+      { x: spineCx, y: mapCy, size: 224 },
+      { x: spineCx, y: mapCy - 480, size: 176 },
+      { x: spineCx, y: mapCy + 480, size: 176 },
       { x: mapCx - 640, y: mapCy, size: 176 },
       { x: mapCx + 640, y: mapCy, size: 176 }
     );
@@ -2026,15 +2168,16 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
   const relX = ovMode ? 0 : (camX - mapCx);
   const relY = ovMode ? 0 : (camY - mapCy);
 
-  // Layer 0 — Deep Chasm Atmosphere (Parallax 0.05x): midnight indigo-sapphire gradient + emerald-teal abyssal depth glow
+  // Layer 0 — Deep Chasm Atmosphere (Parallax 0.05x): midnight indigo-sapphire gradient (#0b1126 -> #161436)
   const l0x = ovMode ? 0 : Math.round(-relX * ABYSS_PARALLAX.base);
   const l0y = ovMode ? 0 : Math.round(-relY * ABYSS_PARALLAX.base);
   drawRect(targetCtx, 0, 0, VIEW_W, VIEW_H, "#0b1126", 1);
+  drawRect(targetCtx, 0, Math.round(VIEW_H * 0.35), VIEW_W, Math.round(VIEW_H * 0.65), "#161436", 0.55);
   if (IMG.abyssChasmBase) {
     const bw = VIEW_W + 260, bh = VIEW_H + 180;
     const cx0 = Math.round(VIEW_W * 0.5 + clamp(l0x, -120, 120));
     const cy0 = Math.round(VIEW_H * 0.5 + clamp(l0y, -80, 80));
-    drawSprite(targetCtx, IMG.abyssChasmBase, cx0, cy0, { w: bw, h: bh, alpha: 1 });
+    drawSprite(targetCtx, IMG.abyssChasmBase, cx0, cy0, { w: bw, h: bh, alpha: 0.92 });
   }
 
   // Layer 1 — Sunken Cathedral & Stained-Glass Spires (Parallax 0.14x, Grok Imagine Plate A)
@@ -2056,8 +2199,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
     }
   }
 
-  // Arcane Energy Conduits: pulsing cyan-gold and ruby ley-line streams feeding the 4 tactical basins
-  drawScarletLeyLineConduits(targetCtx, dmap, camX, camY, ovMode);
+  // Clean gothic chasm framing (no straight vector ley-line bars)
 
   // Layer 2 — Sharp Counter-Rotating Celestial & Blood-Gold Astrolabe (Parallax 0.24x: outer +0.025 rad/s, inner -0.04 rad/s)
   const l2x = ovMode ? 0 : Math.round(-relX * ABYSS_PARALLAX.astrolabe);
@@ -2108,9 +2250,20 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
     }
   }
 
-  // Layer 3 — Drifting Cathedral Lanterns & Rising Spirit Motes (Parallax 0.38x, zero muddy fog)
+  // Layer 3 — Drifting Translucent Twilight Mist Ribbons (alpha 0.16-0.22) + Sparse Gold/Violet Spirit Motes (Parallax 0.38x, strictly beneath Layers 1-4)
   const l3x = ovMode ? Math.round(state.t * 10) : Math.round(camX * ABYSS_PARALLAX.mist + state.t * 12);
   const l3y = ovMode ? Math.round(-state.t * 4) : Math.round(camY * ABYSS_PARALLAX.mist - state.t * 5);
+  const mistImg = IMG.abyssTwilightMist || IMG.abyssChasmMist;
+  if (mistImg) {
+    const mw = ovMode ? 360 : 540, mh = ovMode ? 240 : 340;
+    const mox = ((l3x % mw) + mw) % mw;
+    const moy = ((l3y % mh) + mh) % mh;
+    for (let my = -moy - mh * 0.5; my < VIEW_H + mh; my += mh) {
+      for (let mx = -mox - mw * 0.5; mx < VIEW_W + mw; mx += mw) {
+        drawSprite(targetCtx, mistImg, Math.round(mx + mw * 0.5), Math.round(my + mh * 0.5), { w: mw * 1.15, h: mh * 1.15, alpha: 0.19 });
+      }
+    }
+  }
   if (IMG.abyssLanternSprite) {
     for (let i = 0; i < ABYSS_LANTERN_SPOTS.length; i++) {
       const lt = ABYSS_LANTERN_SPOTS[i];
@@ -2169,6 +2322,12 @@ function drawSoftAOShadow(targetCtx, x, y, span, depthPx, baseAlpha, dir = "sout
   }
 }
 
+// Crisp inner stone rim highlight strip (carved bevel catching light) drawn with Sprite System rect helper.
+function drawScarletInnerStoneRim(targetCtx, x, y, w, h) {
+  drawRect(targetCtx, Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), "#8d99ad", 0.42);
+  drawRect(targetCtx, Math.round(x + (w > h ? 0 : 1)), Math.round(y + (w > h ? 1 : 0)), Math.max(1, Math.round(w > h ? w : 1)), Math.max(1, Math.round(w > h ? 1 : h)), "#c3ccda", 0.30);
+}
+
 function drawTiledObsidianCap(targetCtx, x, y, w, h) {
   const capImg = IMG.gothicWallCap || IMG.wallCapObsidian;
   if (!capImg) return;
@@ -2186,18 +2345,75 @@ function drawTiledObsidianCap(targetCtx, x, y, w, h) {
   }
 }
 
-function drawScarletPaintedRoomPlates(targetCtx, visX, visY, visW, visH) {
-  if (!isScarletChasmActive() || smartTileDebugMode) return;
+function scarletFloorChunkHash(tx, ty) {
+  let h = ((Math.imul(tx | 0, 374761393) ^ Math.imul(ty | 0, 668265263)) >>> 0);
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h;
+}
+
+function scarletFloorChunkImage(tx, ty) {
+  if (!IMG.floorStoneA) return IMG.floorStoneB || null;
+  if (!IMG.floorStoneB) return IMG.floorStoneA;
+  return (scarletFloorChunkHash(tx, ty) & 1) === 0 ? IMG.floorStoneA : IMG.floorStoneB;
+}
+
+function drawScarletBareFloor1to1(targetCtx, visX, visY, visW, visH) {
+  if (!IMG.floorStoneA && !IMG.floorStoneB) return;
+  const CHUNK = 1024;
+  const tx0 = Math.floor(visX / CHUNK) - 1;
+  const tx1 = Math.floor((visX + visW) / CHUNK) + 1;
+  const ty0 = Math.floor(visY / CHUNK) - 1;
+  const ty1 = Math.floor((visY + visH) / CHUNK) + 1;
+  for (let ty = ty0; ty <= ty1; ty++) {
+    const cy = ty * CHUNK + CHUNK * 0.5;
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const img = scarletFloorChunkImage(tx, ty);
+      if (!img) continue;
+      drawSprite(targetCtx, img, tx * CHUNK + CHUNK * 0.5, cy, { w: CHUNK, h: CHUNK, alpha: 1 });
+    }
+  }
+}
+
+function drawScarletWalkableFloor1to1(targetCtx, visX, visY, visW, visH) {
   const walk = scarletAbyssState.walk;
-  if (!walk || !IMG.scarletPlateNW || !IMG.scarletPlateNE || !IMG.scarletPlateSW || !IMG.scarletPlateSE) return;
+  if (!walk || (!IMG.floorStoneA && !IMG.floorStoneB)) return;
   const cols = scarletAbyssState.cols || 100, rows = scarletAbyssState.rows || 80, cs = scarletAbyssState.cs || 40;
-  const halfC = Math.floor(cols * 0.5), halfR = Math.floor(rows * 0.5);
-  const plates = [IMG.scarletPlateNW, IMG.scarletPlateNE, IMG.scarletPlateSW, IMG.scarletPlateSE];
   const gx0 = Math.max(0, Math.floor(visX / cs) - 1);
   const gx1 = Math.min(cols - 1, Math.ceil((visX + visW) / cs) + 1);
   const gy0 = Math.max(0, Math.floor(visY / cs) - 1);
   const gy1 = Math.min(rows - 1, Math.ceil((visY + visH) / cs) + 1);
-  // Build fast basin + 1-cell feathered edge lookup so Slot 2 water basins blend organically into the painted flagstones
+  const CELLS_PER_CHUNK = 26;
+  const drawW = cs + 0.75, drawH = cs + 0.75;
+  for (let gy = gy0; gy <= gy1; gy++) {
+    const rowOff = gy * cols;
+    const ty = Math.floor(gy / CELLS_PER_CHUNK);
+    const ly = gy - ty * CELLS_PER_CHUNK;
+    const cy = (gy + 0.5) * cs;
+    for (let gx = gx0; gx <= gx1; gx++) {
+      if (walk[rowOff + gx] !== 1) continue;
+      const tx = Math.floor(gx / CELLS_PER_CHUNK);
+      const lx = gx - tx * CELLS_PER_CHUNK;
+      const plateImg = scarletFloorChunkImage(tx, ty);
+      if (!plateImg) continue;
+      const pw = plateImg.naturalWidth || plateImg.width || 1024;
+      const ph = plateImg.naturalHeight || plateImg.height || 1024;
+      const fw = pw / CELLS_PER_CHUNK, fh = ph / CELLS_PER_CHUNK;
+      drawSpriteFrame(targetCtx, plateImg, lx, fw, fh, (gx + 0.5) * cs, cy, { row: ly, w: drawW, h: drawH, alpha: 1 });
+    }
+  }
+}
+
+function drawScarletPaintedRoomPlates(targetCtx, visX, visY, visW, visH) {
+  if (!isScarletChasmActive() || smartTileDebugMode) return;
+  const walk = scarletAbyssState.walk;
+  if (!walk || (!IMG.floorStoneA && !IMG.floorStoneB)) return;
+  const cols = scarletAbyssState.cols || 100, rows = scarletAbyssState.rows || 80, cs = scarletAbyssState.cs || 40;
+  const gx0 = Math.max(0, Math.floor(visX / cs) - 1);
+  const gx1 = Math.min(cols - 1, Math.ceil((visX + visW) / cs) + 1);
+  const gy0 = Math.max(0, Math.floor(visY / cs) - 1);
+  const gy1 = Math.min(rows - 1, Math.ceil((visY + visH) / cs) + 1);
+  // Build fast basin + 1-cell feathered edge lookup so Slot 2 water basins blend organically into the 1:1 flagstones
   let basinSet = null, basinEdgeSet = null;
   if (Array.isArray(smartTileBasins) && smartTileBasins.length) {
     basinSet = new Set(); basinEdgeSet = new Set();
@@ -2216,26 +2432,555 @@ function drawScarletPaintedRoomPlates(targetCtx, visX, visY, visW, visH) {
       }
     }
   }
+  // 26 cells * 40px = 1040px per 1024px seamless chunk (~1.015x native 1:1 texel density, zero stretched upscaling)
+  const CELLS_PER_CHUNK = 26;
   const drawW = cs + 0.75, drawH = cs + 0.75;
   for (let gy = gy0; gy <= gy1; gy++) {
     const rowOff = gy * cols;
-    const qRow = gy < halfR ? 0 : 1;
-    const ly = gy - qRow * halfR;
+    const ty = Math.floor(gy / CELLS_PER_CHUNK);
+    const ly = gy - ty * CELLS_PER_CHUNK;
     const cy = (gy + 0.5) * cs;
     for (let gx = gx0; gx <= gx1; gx++) {
       const idx = rowOff + gx;
       if (walk[idx] !== 1) continue;
-      const qCol = gx < halfC ? 0 : 1;
-      const lx = gx - qCol * halfC;
-      const plateImg = plates[qRow * 2 + qCol];
+      const tx = Math.floor(gx / CELLS_PER_CHUNK);
+      const lx = gx - tx * CELLS_PER_CHUNK;
+      const plateImg = scarletFloorChunkImage(tx, ty);
+      if (!plateImg) continue;
       const pw = plateImg.naturalWidth || plateImg.width || 1024;
-      const ph = plateImg.naturalHeight || plateImg.height || 819;
-      const fw = pw / halfC, fh = ph / halfR;
+      const ph = plateImg.naturalHeight || plateImg.height || 1024;
+      const fw = pw / CELLS_PER_CHUNK, fh = ph / CELLS_PER_CHUNK;
       const isBasin = basinSet ? basinSet.has(idx) : false;
       const isEdge = !isBasin && basinEdgeSet ? basinEdgeSet.has(idx) : false;
-      // combineAB: out = alpha * PaintedPlate + (1 - alpha) * SmartTile(10+6 dynamic lights + animated water + combat wear)
-      const alpha = isBasin ? 0.24 : (isEdge ? 0.52 : 0.76);
+      // combineAB: out = alpha * 1:1PaintedStone + (1 - alpha) * SmartTile(10+6 dynamic lights + animated water + combat wear)
+      const alpha = 0.86;
       drawSpriteFrame(targetCtx, plateImg, lx, fw, fh, (gx + 0.5) * cs, cy, { row: ly, w: drawW, h: drawH, alpha });
+    }
+  }
+}
+
+// Layer 3 (?layer=3): Floor Architecture overlay, drawn 1:1 (native texel density) over the Layer 1 floor + Layer 2 walls.
+// Muted burgundy woven carpet runner along the central N-S nave spine + North High Altar dais (4px dark border),
+// and 4 framed walkable ritual water basins (carved dark-slate rim, sapphire-cyan water hard-clipped inside the inner rim).
+// Purely visual: no collision is added, every basin and rim cell stays walkable.
+function drawScarletLayer3FloorArchitecture(targetCtx, alpha = 1) {
+  const img = isSunkenReliquary() ? IMG.layer3FloorArchReliquary : IMG.layer3FloorArchScarlet;
+  if (!img) return;
+  const dmap = state.dungeonMap;
+  if (!dmap) return;
+  drawSprite(targetCtx, img, dmap.width * 0.5, dmap.height * 0.5, { w: dmap.width, h: dmap.height, alpha });
+}
+
+// ======================= Layer 4 (?layer=4): architectural props + split-budget lighting =======================
+// Floor decal pass: muted carved stone medallions (L* 20-26), drawn under contact shadows, Crimson and props.
+function drawScarletLayer4Medallions(targetCtx, visX, visY, visW, visH) {
+  const img = IMG.layer4MedallionMutedStone;
+  if (!img) return;
+  const pad = 260;
+  for (const m of scarletAbyssState.floorMedallions) {
+    if (m.x + m.size < visX - pad || m.x - m.size > visX + visW + pad || m.y + m.size < visY - pad || m.y - m.size > visY + visH + pad) continue;
+    drawSprite(targetCtx, img, Math.round(m.x), Math.round(m.y), { w: m.size, h: m.size, alpha: 0.9 });
+  }
+  drawReliquaryMonolithRubbleDecals(targetCtx, visX, visY, visW, visH);
+}
+
+// Wall sconces (both Crimson stages) mounted on the south-facing blind-arch facades.
+function drawScarletLayer4Sconces(targetCtx, visX, visY, visW, visH) {
+  if (!IMG.wallSconceScarlet || !Array.isArray(state.dungeonSconces)) return;
+  for (const sc of state.dungeonSconces) {
+    if (sc.x + 60 < visX || sc.x - 60 > visX + visW || sc.y + 80 < visY || sc.y - 80 > visY + visH) continue;
+    drawSprite(targetCtx, IMG.wallSconceScarlet, sc.x, sc.y + 20, { w: 28, h: 42, anchorY: 1 });
+  }
+}
+
+// Destructible Slot 3 props: Sunken Reliquary 2x2 gothic pillars, Scarlet Nave breakable barricades.
+function scarletLayer4Destructibles() {
+  const dm = state.dungeonMap;
+  const out = [];
+  if (!dm || !Array.isArray(dm.barricades)) return out;
+  const cs = dm.cellSize || 40;
+  for (const b of dm.barricades) {
+    if (b.broken) continue;
+    const cells = Array.isArray(b.cells) ? b.cells : [];
+    let gx0 = Infinity, gx1 = -Infinity, gy0 = Infinity, gy1 = -Infinity;
+    for (const c of cells) {
+      const idx = typeof c === "number" ? c : (c.gy * dm.cols + c.gx);
+      const gx = idx % dm.cols, gy = (idx - gx) / dm.cols;
+      gx0 = Math.min(gx0, gx); gx1 = Math.max(gx1, gx); gy0 = Math.min(gy0, gy); gy1 = Math.max(gy1, gy);
+    }
+    if (!Number.isFinite(gx0)) continue;
+    out.push({ b, x0: gx0 * cs, y0: gy0 * cs, x1: (gx1 + 1) * cs, y1: (gy1 + 1) * cs, pillar: !!dm._reliquary });
+  }
+  return out;
+}
+
+function drawScarletLayer4Destructible(targetCtx, p) {
+  const cx = (p.x0 + p.x1) * 0.5;
+  if (p.pillar) {
+    // crisp dark directional contact shadow (cast down-right) under the pillar base
+    drawDecal(targetCtx, IMG.shadow, cx + 6, p.y1 - 2, 92, 28, 0.86);
+    drawDecal(targetCtx, IMG.shadow, cx, p.y1 - 4, 62, 20, 0.7);
+    const img = IMG.sideJambScarlet;
+    if (img) drawSprite(targetCtx, img, cx, p.y1 + 2, { w: 58, h: 132, anchorY: 1 });
+  } else {
+    drawDecal(targetCtx, IMG.shadow, cx + 6, p.y1 - 2, (p.x1 - p.x0) * 0.98, 26, 0.8);
+    const img = IMG.barricadeScarlet;
+    if (!img) return;
+    const cs = 40;
+    for (let y = p.y0; y < p.y1 - 0.5; y += cs) {
+      for (let x = p.x0; x < p.x1 - 0.5; x += cs) {
+        drawSprite(targetCtx, img, x + cs * 0.5, y + cs * 0.5, { w: cs + 0.5, h: cs + 0.5 });
+      }
+    }
+  }
+}
+
+function drawScarletLayer4Brazier(targetCtx, l) {
+  // crisp dark directional contact shadow beneath the base (no warm floor-bounce decal: lighting comes from the split-budget pools)
+  // softened: two overlapping decals tucked directly under the legs, lower opacity, still crisp dark grounding
+  drawDecal(targetCtx, IMG.shadow, l.x + 4, l.y - 1, 72, 22, 0.62);
+  drawDecal(targetCtx, IMG.shadow, l.x + 1, l.y - 2, 50, 15, 0.58);
+  const img = IMG.brazier;
+  if (img) drawSprite(targetCtx, img, l.x, l.y, { w: 78, h: 104, anchorY: 1 });
+}
+
+
+// ======================= Living Stone & Destructible Reliquary Monoliths =======================
+const RELIQUARY_MONOLITH_R = 28;
+const RELIQUARY_MONOLITH_CLEARANCE = 150;
+let waveIntensitySmooth = 0;
+let waveIntensityOverride = null;
+
+function getWaveChoreographyIntensity() {
+  if (typeof waveIntensityOverride === "number") return clamp(waveIntensityOverride, 0, 1);
+  return waveIntensitySmooth;
+}
+
+function stepWaveChoreographyIntensity(dt) {
+  let target = 0;
+  if (choreo && typeof choreo.activePatterns === "function") {
+    const ap = choreo.activePatterns();
+    if (ap && ap.length > 0) {
+      for (const p of ap) {
+        if (p.pattern === "encirclement" || p.pattern === "pack-burst" || p.pattern === "stampede") target = Math.max(target, 0.92);
+        else target = Math.max(target, 0.65);
+      }
+    }
+  }
+  if (state && Array.isArray(state.enemies) && state.enemies.some((e) => !e.dead && (e.isBoss || e.role === "miniboss"))) {
+    target = Math.max(target, 1.0);
+  }
+  const rate = target > waveIntensitySmooth ? 3.2 : 1.6;
+  waveIntensitySmooth += (target - waveIntensitySmooth) * Math.min(1, dt * rate);
+}
+
+function inDeformerViewport(x, y, vx, vy, vw, vh) {
+  const margin = 128;
+  return x >= vx - margin && x <= vx + vw + margin && y >= vy - margin && y <= vy + vh + margin;
+}
+
+function applyBrazierWaveSwell(mesh, intensity, t, phase) {
+  if (!mesh || !mesh.verts || intensity <= 0.01) return;
+  const pulse = 0.85 + 0.15 * Math.sin(t * 7.5 + phase);
+  const stretchY = 0.15 * intensity * pulse;
+  const flareX = 0.045 * intensity * pulse;
+  for (let i = 0; i < mesh.verts.length; i++) {
+    const v = mesh.verts[i];
+    const lift = Math.pow(1 - v.v, 1.35);
+    v.dy -= stretchY * lift;
+    v.dx += (v.u - 0.5) * flareX * lift;
+  }
+}
+
+function monolithClearancesAt(x, y, dmap, braziers, basins, existing) {
+  const cs = (dmap && dmap.cellSize) || 40;
+  const wallDist = dmap && typeof dmap.getSDF === "function" ? dmap.getSDF(x, y) : 0;
+  let minBrazier = Infinity;
+  for (const b of braziers) {
+    const d = Math.hypot(x - b.x, y - b.y);
+    if (d < minBrazier) minBrazier = d;
+  }
+  let minBasin = Infinity;
+  for (const [bx, by, bw, bh] of basins) {
+    const rx0 = bx * cs, ry0 = by * cs, rx1 = (bx + bw) * cs, ry1 = (by + bh) * cs;
+    const dx = x < rx0 ? rx0 - x : (x > rx1 ? x - rx1 : 0);
+    const dy = y < ry0 ? ry0 - y : (y > ry1 ? y - ry1 : 0);
+    const d = Math.hypot(dx, dy);
+    if (d < minBasin) minBasin = d;
+  }
+  let minMono = Infinity;
+  for (const o of existing) {
+    const d = Math.hypot(x - o.x, y - o.y);
+    if (d < minMono) minMono = d;
+  }
+  return { wallDist, minBrazier, minBasin, minMono };
+}
+
+function buildScarletReliquaryMonoliths(dmap) {
+  const out = [];
+  if (!dmap || !isScarletChasmActive()) return out;
+  const relq = isSunkenReliquary();
+  const spineCx = carpetSpineCenterX();
+  const braziers = (state && Array.isArray(state.landmarks) ? state.landmarks : []).filter((l) => l.kind === "brazier");
+  const basins = l3FloorArch().basins;
+  const meds = Array.isArray(scarletAbyssState.floorMedallions) ? scarletAbyssState.floorMedallions : [];
+  const centerMed = meds.length ? meds.reduce((best, m) => (Math.abs(m.y - 1600) < Math.abs(best.y - 1600) ? m : best), meds[0]) : { x: spineCx, y: 1620 };
+  const medY = centerMed.y || 1620;
+
+  const targets = relq
+    ? [
+        { id: "mono_nw", x: spineCx - 240, y: medY - 220 },
+        { id: "mono_ne", x: spineCx + 240, y: medY - 220 },
+        { id: "mono_sw", x: spineCx - 240, y: medY + 220 },
+        { id: "mono_se", x: spineCx + 240, y: medY + 220 },
+      ]
+    : [
+        { id: "mono_nw", x: spineCx - 240, y: medY - 240 },
+        { id: "mono_ne", x: spineCx + 240, y: medY - 240 },
+        { id: "mono_sw", x: spineCx - 240, y: medY + 240 },
+        { id: "mono_se", x: spineCx + 240, y: medY + 240 },
+      ];
+
+  const minWallReq = RELIQUARY_MONOLITH_CLEARANCE + 4;
+  const minBrazierReq = RELIQUARY_MONOLITH_CLEARANCE + 4;
+  const minBasinReq = RELIQUARY_MONOLITH_CLEARANCE + 4;
+  const minMonoReq = 180;
+
+  for (const tgt of targets) {
+    let chosen = null;
+    for (let rad = 0; rad <= 640 && !chosen; rad += 20) {
+      const steps = rad === 0 ? 1 : Math.max(12, Math.round((2 * Math.PI * rad) / 24));
+      for (let s = 0; s < steps; s++) {
+        const ang = (s / steps) * Math.PI * 2;
+        const cx = Math.round(tgt.x + Math.cos(ang) * rad);
+        const cy = Math.round(tgt.y + Math.sin(ang) * rad);
+        if (cx < 200 || cx > dmap.width - 200 || cy < 200 || cy > dmap.height - 200) continue;
+        if (typeof dmap.isWalkable === "function" && !dmap.isWalkable(cx, cy, RELIQUARY_MONOLITH_R)) continue;
+        if (dmap.start && Math.hypot(cx - dmap.start.x, cy - dmap.start.y) < 140) continue;
+        const cl = monolithClearancesAt(cx, cy, dmap, braziers, basins, out);
+        if (cl.wallDist >= minWallReq && cl.minBrazier >= minBrazierReq && cl.minBasin >= minBasinReq && cl.minMono >= minMonoReq) {
+          chosen = { x: cx, y: cy, ...cl };
+          break;
+        }
+      }
+    }
+    if (chosen) {
+      out.push({
+        id: tgt.id,
+        x: chosen.x,
+        y: chosen.y,
+        r: RELIQUARY_MONOLITH_R,
+        hp: 100,
+        maxHp: 100,
+        state: "intact",
+        colliderActive: true,
+        recoilT: 0,
+        recoilDir: 1,
+        shatterT: 0,
+        trashHitsIgnored: 0,
+        lightAllocated: false,
+        wallClearance: +chosen.wallDist.toFixed(1),
+        brazierClearance: +chosen.minBrazier.toFixed(1),
+        basinClearance: +chosen.minBasin.toFixed(1),
+      });
+    }
+  }
+  return out;
+}
+
+function resolveReliquaryMonolithCollision(x, y, rad, actorKind) {
+  if (!state || !Array.isArray(state.reliquaryMonoliths)) return { x, y, hit: null };
+  let nx = x, ny = y, hit = null;
+  for (const m of state.reliquaryMonoliths) {
+    if (!m.colliderActive) continue;
+    const minD = m.r + rad;
+    const dx = nx - m.x, dy = ny - m.y;
+    const d = Math.hypot(dx, dy);
+    if (d < minD) {
+      const ux = d > 0.001 ? dx / d : 1;
+      const uy = d > 0.001 ? dy / d : 0;
+      nx = m.x + ux * minD;
+      ny = m.y + uy * minD;
+      hit = m;
+      if (actorKind === "trash") {
+        damageReliquaryMonolith(m, 8, "trash", x, y);
+      }
+    }
+  }
+  return { x: nx, y: ny, hit };
+}
+
+function damageReliquaryMonolith(m, dmg, source, hitX, hitY) {
+  if (!m || m.state === "shattered" || !isScarletChasmActive()) return false;
+  if (source !== "player" && source !== "boss") {
+    m.trashHitsIgnored = (m.trashHitsIgnored || 0) + 1;
+    return false;
+  }
+  const prevState = m.state;
+  m.hp = Math.max(0, m.hp - Math.max(1, dmg));
+  m.recoilT = 0.28;
+  m.recoilDir = (hitX != null && hitX < m.x) ? 1 : -1;
+  const hx = hitX != null ? hitX : m.x;
+  const hy = hitY != null ? hitY : m.y - 36;
+  fx.burst("slashspark", hx, hy, { count: 8, colorOverLife: ["#ffd8e2", "#e02454", "#4a0818"], blend: "lighter" });
+  fx.shake(0.10, 0.07);
+
+  if (m.hp > 0 && m.hp <= m.maxHp * 0.6 && m.state === "intact") {
+    m.state = "cracked";
+    m.lightAllocated = true;
+    fx.burst("spark", m.x, m.y - 44, { count: 14, colorOverLife: ["#ffffff", "#ff3b6b", "#7a0c28"], blend: "lighter" });
+    state.popups.push({ x: m.x, y: m.y - 64, text: "RELIQUARY CRACKED!", t: 0, color: "#ff6b8b" });
+  } else if (m.hp <= 0) {
+    m.state = "shattered";
+    m.colliderActive = false;
+    m.lightAllocated = false;
+    m.recoilT = 0;
+    m.shatterT = state.t || 0;
+    layer4LightFade.delete("m_" + m.id);
+
+    addScarletTransientLight(m.x, m.y - 16, { radius: 165, intensity: 2.8, color: [1.0, 0.20, 0.40], life: 0.22, kind: "monolithShatter" });
+    markPermanentScarletFracture(m.x, m.y, 128);
+    stampScarletWearKind(m.x, m.y, "monolithShatter");
+    scarletShockPools(m.x, m.y, 190);
+
+    fx.shockwave(m.x, m.y, { startRadius: 14, endRadius: 230, lifeSec: 0.42, lineWidth: 6.5, colorOverLife: ["#ffffff", "#ff3864", "#6e0820"], blend: "lighter" });
+    fx.shockwave(m.x, m.y, { startRadius: 8, endRadius: 155, lifeSec: 0.30, lineWidth: 4.0, colorOverLife: ["#ffe6b3", "#ff5a7a", "#4a0818"], blend: "lighter" });
+    fx.burst("spark", m.x, m.y - 24, { count: 24, colorOverLife: ["#ffffff", "#ff3b6b", "#5c0a1e"], blend: "lighter" });
+    fx.burst("slashspark", m.x, m.y - 18, { count: 16, colorOverLife: ["#ffd8a8", "#c81e3a", "#2c0610"], blend: "lighter" });
+    fx.shake(0.42, 0.28);
+
+    let waveHits = 0;
+    if (Array.isArray(state.enemies)) {
+      for (const e of state.enemies) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - m.x, e.y - m.y);
+        if (d <= 230) {
+          waveHits++;
+          const ux = d > 0.001 ? (e.x - m.x) / d : 1;
+          const uy = d > 0.001 ? (e.y - m.y) / d : 0;
+          hitJuice(E, { target: e, dirX: ux, dirY: uy, knockback: 420, flashSec: 0.14, freezeSec: 0.02, shakeAmp: 0.18, shakeSec: 0.12 });
+          damageEnemy(e, 48, m.x, m.y, { knock: 420, sound: "sigil", particles: "spark" });
+        }
+      }
+    }
+    m.bloodWaveHits = waveHits;
+    state.monolithsShattered = (state.monolithsShattered || 0) + 1;
+    state.popups.push({ x: m.x, y: m.y - 48, text: "BLOOD-WAVE SHATTER!", t: 0, color: "#ff5a7a" });
+    toasts.push("RELIQUARY SHATTERED · KITING LANE OPENED!");
+  }
+  return prevState !== m.state || true;
+}
+
+function drawReliquaryMonolithRubbleDecals(targetCtx, visX, visY, visW, visH) {
+  if (!isScarletChasmActive() || !Array.isArray(state.reliquaryMonoliths)) return;
+  const img = IMG.reliquaryMonolithRubble;
+  if (!img) return;
+  for (const m of state.reliquaryMonoliths) {
+    if (m.state !== "shattered") continue;
+    if (m.x + 120 < visX || m.x - 120 > visX + visW || m.y + 120 < visY || m.y - 120 > visY + visH) continue;
+    drawSprite(targetCtx, img, Math.round(m.x), Math.round(m.y), { w: 108, h: 108, alpha: 0.96 });
+  }
+}
+
+function drawReliquaryMonolith(targetCtx, m, visX, visY, visW, visH) {
+  if (!m || m.state === "shattered") return;
+  const img = m.state === "cracked" ? IMG.reliquaryMonolithCracked : IMG.reliquaryMonolithIntact;
+  if (!img) return;
+  drawDecal(targetCtx, IMG.shadow, m.x + 5, m.y - 1, 78, 24, 0.72);
+  drawDecal(targetCtx, IMG.shadow, m.x + 1, m.y - 2, 54, 16, 0.62);
+  const mw = 90, mh = 120;
+  if (m.recoilT > 0) {
+    if (inDeformerViewport(m.x, m.y, visX, visY, visW, visH)) {
+      resetMesh(MONOLITH_DEFORM_MESH);
+      applyHitRecoil(MONOLITH_DEFORM_MESH, { progress: 1 - clamp(m.recoilT / 0.28, 0, 1), dirX: m.recoilDir || 1, dirY: -0.25, strength: 0.14 });
+      guardAndRecordMesh(MONOLITH_DEFORM_MESH);
+      drawDeformedSprite(targetCtx, img, MONOLITH_DEFORM_MESH, { x: m.x - mw * 0.5, y: m.y - mh, w: mw, h: mh }, { uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true });
+      meshDeformerStats.monolithMeshDraws++;
+      meshDeformerStats.propDraws++;
+    } else {
+      meshDeformerStats.viewportCulled++;
+    }
+  } else {
+    drawSprite(targetCtx, img, m.x, m.y, { w: mw, h: mh, anchorY: 1 });
+    meshDeformerStats.idleMonolithPlainDraws++;
+  }
+}
+
+// Base/foot Y-sorting across Crimson, braziers, Reliquary Monoliths and destructible props.
+function drawScarletLayer4SortedProps(targetCtx) {
+  const solids = [];
+  const vx = viewX(), vy = viewY();
+  for (const l of state.landmarks) if (l.kind === "brazier") solids.push({ kind: "brazier", l, y: l.y });
+  if (Array.isArray(state.reliquaryMonoliths)) {
+    for (const m of state.reliquaryMonoliths) if (m.state !== "shattered") solids.push({ kind: "monolith", m, y: m.y });
+  }
+  for (const p of scarletLayer4Destructibles()) solids.push({ kind: "dest", p, y: p.y1 });
+  solids.push({ kind: "hero", y: state.hero.y });
+  for (const s of sortByY(solids, (q) => q.y)) {
+    if (s.kind === "hero") drawHero();
+    else if (s.kind === "brazier") drawScarletLayer4Brazier(targetCtx, s.l);
+    else if (s.kind === "monolith") drawReliquaryMonolith(targetCtx, s.m, vx, vy, VIEW_W, VIEW_H);
+    else drawScarletLayer4Destructible(targetCtx, s.p);
+  }
+}
+
+// ---- Split-budget lighting: slots 0-9 persistent room lights (Crimson aura + nearest 9 braziers / sconces / basin glints) ----
+const L4_FADE_SEC = 0.25;           // smooth entry/exit fade when a room light enters / leaves the nearest-9 set
+const L4_LIGHT_RADIUS = { aura: 80, brazier: 82, sconce: 72, basin: 76, monolithRuby: 80 };
+const L4_LIGHT_ALPHA = { aura: 0.55, brazier: 0.82, sconce: 0.68, basin: 0.018, monolithRuby: 0.76 };
+const L4_FLOOR_CEILING_L = 31.6;    // clamp combined overlapping light so lit floor stays <= L* 32
+const layer4LightFade = new Map();  // id -> { v: 0..1, t: last update time }
+let layer4LightStats = { persistent: 0, combat: 0, fading: 0, overlapClamped: 0, maxFloorL: 0, lights: [] };
+
+function l4ToLin(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+function l4FromLin(c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
+function l4YToL(Y) { return Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 116 * (7.787 * Y + 16 / 116) - 16; }
+function l4LToY(L) { if (L > 8) { const f = (L + 16) / 116; return f * f * f; } return L / 903.3; }
+// floor colour under a light: carpet / basin colours from the Layer 3 architecture, otherwise Layer 1 slate
+// Layer 3 floor-architecture layout (same definition the carpet runner / framed basins were painted from).
+const L3_FLOOR_ARCH = {
+  scarlet: { spine: [50, 5, 53, 74], basins: [[11, 32, 6, 4], [7, 50, 6, 4], [78, 22, 6, 4], [86, 40, 6, 4]] },
+  reliquary: { spine: [48, 10, 51, 61], basins: [[14, 31, 6, 4], [14, 46, 6, 4], [80, 31, 6, 4], [80, 46, 6, 4]] },
+};
+function l3FloorArch() { return isSunkenReliquary() ? L3_FLOOR_ARCH.reliquary : L3_FLOOR_ARCH.scarlet; }
+// N-S burgundy carpet runner centreline in world px, derived from the spine column span.
+function carpetSpineCenterX() {
+  const dm = state.dungeonMap;
+  const cs = (dm && dm.cellSize) || 40;
+  const [sx0, , sx1] = l3FloorArch().spine;
+  return (sx0 + sx1 + 1) * 0.5 * cs;
+}
+function l4FloorUnder(x, y) {
+  const dm = state.dungeonMap;
+  const relq = isSunkenReliquary();
+  const gx = Math.floor(x / 40), gy = Math.floor(y / 40);
+  const basins = l3FloorArch().basins;
+  for (const [bx, by, bw, bh] of basins) if (gx >= bx && gx < bx + bw && gy >= by && gy < by + bh) return [17, 75, 115];
+  const sx0 = l3FloorArch().spine[0], sx1 = l3FloorArch().spine[2], sy0 = relq ? 10 : 5, sy1 = relq ? 61 : 74;
+  const dx0 = relq ? 45 : 47, dx1 = relq ? 54 : 56, dy0 = relq ? 10 : 9, dy1 = relq ? 19 : 16;
+  if ((gx >= sx0 && gx <= sx1 && gy >= sy0 && gy <= sy1) || (gx >= dx0 && gx <= dx1 && gy >= dy0 && gy <= dy1)) return [92, 38, 36];
+  return [66, 71, 77];
+}
+
+function collectLayer4RoomLights() {
+  const t = state.t;
+  const hx = state.hero.x, hy = state.hero.y;
+  const pulse = (ph, amp) => 1 + amp * Math.sin(2 * Math.PI * 1.3 * t + ph); // calm 6-8% candlelight pulse @ 1.3 Hz
+  const all = [];
+  let i = 0;
+  const waveInt = getWaveChoreographyIntensity();
+  for (const l of state.landmarks) {
+    if (l.kind !== "brazier") continue;
+    const ph = l.light && Number.isFinite(l.light.phase) ? l.light.phase : i * 1.7;
+    all.push({ id: "b" + i, kind: "brazier", waveTint: waveInt, x: l.x, y: l.y - 6, r: L4_LIGHT_RADIUS.brazier, a: L4_LIGHT_ALPHA.brazier * pulse(ph, 0.07), d: Math.hypot(l.x - hx, l.y - hy) });
+    i++;
+  }
+  if (Array.isArray(state.reliquaryMonoliths)) {
+    for (const m of state.reliquaryMonoliths) {
+      if (m.state !== "cracked") continue;
+      all.push({ id: "m_" + m.id, kind: "monolithRuby", x: m.x, y: m.y - 8, r: L4_LIGHT_RADIUS.monolithRuby, a: L4_LIGHT_ALPHA.monolithRuby * pulse(m.x * 0.017, 0.07), d: Math.hypot(m.x - hx, m.y - hy) });
+    }
+  }
+  if (Array.isArray(state.dungeonSconces)) {
+    state.dungeonSconces.forEach((sc, k) => {
+      all.push({ id: "s" + k, kind: "sconce", x: sc.x, y: sc.y + 4, r: L4_LIGHT_RADIUS.sconce, a: L4_LIGHT_ALPHA.sconce * pulse(sc.phase || k * 1.37, 0.065), d: Math.hypot(sc.x - hx, sc.y - hy) });
+    });
+  }
+  const relq = isSunkenReliquary();
+  const basins = relq ? [[14, 31, 6, 4], [14, 46, 6, 4], [80, 31, 6, 4], [80, 46, 6, 4]] : [[11, 32, 6, 4], [7, 50, 6, 4], [78, 22, 6, 4], [86, 40, 6, 4]];
+  basins.forEach(([bx, by, bw, bh], k) => {
+    const cx = (bx + bw * 0.5) * 40, cy = (by + bh * 0.5) * 40;
+    all.push({ id: "w" + k, kind: "basin", x: cx, y: cy, r: L4_LIGHT_RADIUS.basin, a: L4_LIGHT_ALPHA.basin * pulse(k * 1.9, 0.06), d: Math.hypot(cx - hx, cy - hy) });
+  });
+  all.sort((a, b) => a.d - b.d);
+  const keep = new Set(all.slice(0, SMART_TILE_PERSISTENT_LIGHT_SLOTS - 1).map((l) => l.id));
+  // temporal entry/exit fade (~0.25 s) toward membership in the nearest-9 set
+  const step = 1 / 60;
+  const out = [];
+  let fading = 0;
+  for (const l of all) {
+    let f = layer4LightFade.get(l.id);
+    if (!f) { f = { v: keep.has(l.id) ? 1 : 0, t }; layer4LightFade.set(l.id, f); }
+    const dt = clamp(t - f.t, 0, 0.1);
+    f.t = t;
+    const target = keep.has(l.id) ? 1 : 0;
+    if (f.v < target) f.v = Math.min(target, f.v + dt / L4_FADE_SEC);
+    else if (f.v > target) f.v = Math.max(target, f.v - dt / L4_FADE_SEC);
+    if (f.v > 0.001 && f.v < 0.999) fading++;
+    if (f.v > 0.001) out.push({ ...l, fade: f.v, a: l.a * stSmooth(0, 1, f.v) });
+  }
+  const breathe = 0.97 + 0.03 * Math.sin(t * 2.4);
+  out.unshift({ id: "aura", kind: "aura", x: hx, y: hy - 10, r: L4_LIGHT_RADIUS.aura, a: L4_LIGHT_ALPHA.aura * breathe, fade: 1 });
+  // overlap clamp: at each light centre and at midpoints between close lights, combined lift must keep floor <= L* 32
+  const falloff = (L, px, py) => {
+    const d = Math.hypot(px - L.x, py - L.y) / L.r;
+    if (d >= 1) return 0;
+    return Math.pow(1 - d * d, 1.6);
+  };
+  // overlap clamp: sample a grid around every active light; base = bright flagstone highlight (L* ~29) or basin water (L* ~31),
+  // so combined overlapping light can never push walkable floor above L* 32 (checked at the candlelight pulse peak).
+  const samples = [];
+  for (const L of out) {
+    for (let oy = -L.r; oy <= L.r; oy += 10) for (let ox = -L.r; ox <= L.r; ox += 10) {
+      if (ox * ox + oy * oy <= L.r * L.r) samples.push({ x: L.x + ox, y: L.y + oy });
+    }
+  }
+  const peakOf = (L) => L.kind === "aura" ? L.a : L.a * (1.08 / 0.92);
+  let clamped = 0, maxL = 0;
+  const evalAt = (sp, usePeak) => {
+    const base = l4FloorUnder(sp.x, sp.y);
+    const res = base.slice();
+    for (const L of out) {
+      const w = Math.min(1, (usePeak ? peakOf(L) : L.a) * falloff(L, sp.x, sp.y));
+      if (w <= 0) continue;
+      const wt = L.waveTint || 0;
+      const c = L.kind === "basin" ? [164, 239, 251] : (L.kind === "monolithRuby" ? [112, 34, 62] : [88 + 24 * wt, 72 - 38 * wt, 42 + 20 * wt]);
+      for (let k = 0; k < 3; k++) res[k] = res[k] + w * (c[k] - res[k]);
+    }
+    return { base, res, Lv: l4YToL(0.2126 * l4ToLin(res[0]) + 0.7152 * l4ToLin(res[1]) + 0.0722 * l4ToLin(res[2])) };
+  };
+  for (let iter = 0; iter < 6; iter++) {
+    let changed = false;
+    for (const sp of samples) {
+      const e = evalAt(sp, true);
+      if (e.Lv > L4_FLOOR_CEILING_L) {
+        const Yc = l4LToY(L4_FLOOR_CEILING_L);
+        const Yb = 0.2126 * l4ToLin(e.base[0]) + 0.7152 * l4ToLin(e.base[1]) + 0.0722 * l4ToLin(e.base[2]);
+        const Yr = l4LToY(Math.min(99, e.Lv));
+        const scale = Yr > Yb + 1e-6 ? clamp((Yc - Yb) / (Yr - Yb), 0, 1) : 1;
+        for (const L of out) if (L.kind !== "aura" && falloff(L, sp.x, sp.y) > 0) L.a *= Math.min(scale, 0.97);
+        clamped++; changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  for (const sp of samples) maxL = Math.max(maxL, evalAt(sp, true).Lv);
+  layer4LightStats = {
+    persistent: out.length,
+    combat: 0, // slots 10-15 reserved for heavy combat flashes; none on the Layer 4 architectural inspection
+    fading,
+    overlapClamped: clamped,
+    maxFloorL: +maxL.toFixed(2),
+    lights: out.map((L) => ({ id: L.id, kind: L.kind, r: L.r, alpha: +L.a.toFixed(3), fade: +L.fade.toFixed(3) })),
+  };
+  if (typeof window !== "undefined") window.__layer4Lights = layer4LightStats;
+  return out;
+}
+
+function drawScarletLayer4Lighting(targetCtx) {
+  const lights = collectLayer4RoomLights();
+  for (const L of lights) {
+    if (L.a <= 0.002) continue;
+    if (L.kind === "monolithRuby") {
+      const rImg = IMG.layer4LightPoolRuby || IMG.layer4LightPoolWarm;
+      if (rImg) drawSprite(targetCtx, rImg, L.x, L.y, { w: L.r * 2, h: L.r * 2, alpha: clamp(L.a, 0, 1) });
+    } else if (L.kind === "brazier" && (L.waveTint || 0) > 0.05 && IMG.layer4LightPoolRuby && IMG.layer4LightPoolWarm) {
+      const wt = clamp(L.waveTint, 0, 1);
+      drawSprite(targetCtx, IMG.layer4LightPoolWarm, L.x, L.y, { w: L.r * 2, h: L.r * 2, alpha: clamp(L.a * (1 - wt * 0.72), 0, 1) });
+      drawSprite(targetCtx, IMG.layer4LightPoolRuby, L.x, L.y, { w: L.r * 2, h: L.r * 2, alpha: clamp(L.a * wt * 0.92, 0, 1) });
+    } else {
+      const img = L.kind === "basin" ? IMG.layer4LightPoolCyan : IMG.layer4LightPoolWarm;
+      if (img) drawSprite(targetCtx, img, L.x, L.y, { w: L.r * 2, h: L.r * 2, alpha: clamp(L.a, 0, 1) });
     }
   }
 }
@@ -2245,7 +2990,7 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
   if (!skirtImg) return;
   const pad = 120;
   const tileW = 160;
-  // 1. 64px dark craggy obsidian-slate foundation skirt along outer chasm drop-offs
+  // 1. 48px vertical masonry drop-off skirt along outer chasm drop-offs + subtle L* 18 top rim lip (#2c3342)
   for (const run of scarletAbyssState.southRuns) {
     if (run.x + run.w < visX - pad || run.x > visX + visW + pad || run.y + run.h < visY - pad || run.y > visY + visH + pad) continue;
     let x = run.x;
@@ -2259,18 +3004,26 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
       });
       x += segW;
     }
+    // Subtle L* 18 top rim lip separating playable stone from the chasm below
+    drawRect(targetCtx, run.x, run.y, run.w, 2, "#2c3342", 0.92);
+  }
+  for (const nr of scarletAbyssState.northRims) {
+    if (nr.x + nr.w < visX - pad || nr.x > visX + visW + pad || nr.y + nr.h < visY - pad || nr.y > visY + visH + pad) continue;
+    drawRect(targetCtx, nr.x, nr.y, nr.w, 2, "#2c3342", 0.85);
   }
 
   // 2. Thick 64px carved charcoal-stone wall caps on LEFT & RIGHT vertical walls + 20px soft contact AO (zero flat stripes)
   for (const wc of scarletAbyssState.westWallCaps) {
     if (wc.x + wc.w + 24 < visX - pad || wc.x > visX + visW + pad || wc.y + wc.h < visY - pad || wc.y > visY + visH + pad) continue;
-    drawSoftAOShadow(targetCtx, wc.x + wc.w, wc.y, wc.h, 20, 0.64, "east");
+    drawSoftAOShadow(targetCtx, wc.x + wc.w, wc.y, wc.h, 16, 0.64, "east");
     drawTiledObsidianCap(targetCtx, wc.x, wc.y, wc.w, wc.h);
+    drawScarletInnerStoneRim(targetCtx, wc.x + wc.w - 3, wc.y, 3, wc.h);
   }
   for (const ec of scarletAbyssState.eastWallCaps) {
     if (ec.x + ec.w < visX - pad || ec.x - 24 > visX + visW + pad || ec.y + ec.h < visY - pad || ec.y > visY + visH + pad) continue;
-    drawSoftAOShadow(targetCtx, ec.x, ec.y, ec.h, 20, 0.64, "west");
+    drawSoftAOShadow(targetCtx, ec.x, ec.y, ec.h, 16, 0.64, "west");
     drawTiledObsidianCap(targetCtx, ec.x, ec.y, ec.w, ec.h);
+    drawScarletInnerStoneRim(targetCtx, ec.x, ec.y, 3, ec.h);
   }
 
   // 3. Thick 64px carved charcoal-stone wall caps on BOTTOM (north-facing) walls + 20px soft contact AO
@@ -2287,34 +3040,35 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
       if (sr.x + sr.w < visX - pad || sr.x > visX + visW + pad || sr.y + sr.h + 24 < visY - pad || sr.y - sr.capThick > visY + visH + pad) continue;
       drawTiledObsidianCap(targetCtx, sr.x, sr.y - sr.capThick, sr.w, sr.capThick);
       drawSoftAOShadow(targetCtx, sr.x, sr.y + sr.h - 2, sr.w, 20, 0.66, "south");
+      const sw = southImg.naturalWidth || southImg.width || 320;
+      const sh = southImg.naturalHeight || southImg.height || 128;
+      const archCols = 5;
+      const archSrcW = sw / archCols;
+      const archWorldW = 64;
       let x = sr.x;
       const endX = sr.x + sr.w;
+      let archIdx = 0;
       while (x < endX) {
-        const segW = Math.min(160, endX - x);
-        drawSprite(targetCtx, southImg, Math.round(x + segW * 0.5), Math.round(sr.y + sr.h * 0.5), {
+        const segW = Math.min(archWorldW, endX - x);
+        drawSpriteFrame(targetCtx, southImg, archIdx % archCols, archSrcW, sh, Math.round(x + segW * 0.5), Math.round(sr.y + sr.h * 0.5), {
           w: segW + 1,
           h: sr.h,
           alpha: 1.0,
         });
         x += segW;
+        archIdx++;
       }
     }
   }
 
-  // 5. Heavy carved 2.5D Gothic Buttress Pillars (64x96px) at all corners, every 4 tiles on left/right walls, & flanking doorways
-  const pierImg = IMG.gothicButtressPier || IMG.wallPierGothic;
-  const cornerImg = IMG.gothicCornerButtress2x || null;
-  if (pierImg || cornerImg) {
+  // 5. Layer 2 v2: orthogonal 64x64 top-down square corner/jamb caps flush with the 64px wall caps
+  // (gothicCornerButtress2x isometric octagon is never drawn).
+  const capImg = IMG.gothicCornerCapSquare || null;
+  if (capImg) {
     for (const p of scarletAbyssState.gothicButtressPiers) {
-      // Corner buttress plate is square (160x160): draw it square at the pier height so it keeps its proportions
-      const useCorner = !!(p.isCorner && cornerImg);
-      const img = useCorner ? cornerImg : pierImg;
-      if (!img) continue;
-      const dw = useCorner ? p.h : p.w;
-      if (p.x + dw < visX - pad || p.x - dw > visX + visW + pad || p.y + p.h + 24 < visY - pad || p.y - p.h > visY + visH + pad) continue;
-      drawSoftAOShadow(targetCtx, p.x - dw * 0.44, p.y + p.h * 0.40, dw * 0.88, 20, 0.65, "south");
-      drawSprite(targetCtx, img, Math.round(p.x), Math.round(p.y), {
-        w: dw,
+      if (p.x + p.w < visX - pad || p.x > visX + visW + pad || p.y + p.h < visY - pad || p.y > visY + visH + pad) continue;
+      drawSprite(targetCtx, capImg, Math.round(p.x + p.w * 0.5), Math.round(p.y + p.h * 0.5), {
+        w: p.w,
         h: p.h,
         alpha: 1.0,
       });
@@ -2402,6 +3156,7 @@ const ART = {
   abyssCathedralSpires: "./assets/abyss-cathedral-spires.png",
   abyssAstrolabeRings: "./assets/abyss-astrolabe-rings.png",
   abyssChasmMist: "./assets/abyss-chasm-mist.png",
+  abyssTwilightMist: "./assets/abyss-twilight-mist.png",
   dropOffSkirtScarlet: "./assets/drop-off-skirt-scarlet.png",
   wallCapObsidian: "./assets/wall-cap-obsidian.png",
   wallFacadeGothic: "./assets/wall-facade-gothic.png",
@@ -2409,10 +3164,20 @@ const ART = {
   gothicWallCap: "./assets/gothic-wall-cap.png",
   gothicWallSouth: "./assets/gothic-wall-south.png",
   gothicButtressPier: "./assets/gothic-buttress-pier.png",
+  gothicCornerCapSquare: "./assets/gothic-corner-cap-square.png",
   scarletPlateNW: "./assets/scarlet-plate-nw.png",
   scarletPlateNE: "./assets/scarlet-plate-ne.png",
   scarletPlateSW: "./assets/scarlet-plate-sw.png",
   scarletPlateSE: "./assets/scarlet-plate-se.png",
+  floorStoneA: "./assets/floor-stone-a.png",
+  // Layer 3 floor architecture (?layer=3 only): muted burgundy carpet runner + framed walkable ritual water basins
+  layer3FloorArchScarlet: "./assets/layer3-floor-architecture-scarlet_nave.png",
+  layer3FloorArchReliquary: "./assets/layer3-floor-architecture-reliquary.png",
+  // Layer 4 (?layer=4): muted stone floor medallion + split-budget light pools
+  layer4MedallionMutedStone: "./assets/gothic-floor-medallion-muted-stone.png",
+  layer4LightPoolWarm: "./assets/light-pool-warm.png",
+  layer4LightPoolCyan: "./assets/light-pool-cyan.png",
+  floorStoneB: "./assets/floor-stone-b.png",
   wallSkirtAbyss: "./assets/wall-skirt-abyss.png",
   gothicCornerButtress2x: "./assets/gothic-corner-buttress-2x.png",
   gothicArchPortal2x: "./assets/gothic-arch-portal-2x.png",
@@ -2442,6 +3207,10 @@ const ART = {
   hero: "./assets/hero.png",
   shadow: "./assets/shadow.png",
   brazier: "./assets/brazier.png",
+  reliquaryMonolithIntact: "./assets/reliquary-monolith-intact.png",
+  reliquaryMonolithCracked: "./assets/reliquary-monolith-cracked.png",
+  reliquaryMonolithRubble: "./assets/reliquary-monolith-rubble.png",
+  layer4LightPoolRuby: "./assets/light-pool-ruby.png",
   rune: "./assets/rune-circle.png",
   aura: "./assets/aura-ring.png",
   imp: "./assets/enemy-imp.png",
@@ -2644,6 +3413,122 @@ function buildConservatoryLandmarks() {
   for (const [x, y] of [[170, 190], [WORLD_W - 170, 190], [170, WORLD_H - 150], [WORLD_W - 170, WORLD_H - 150]]) list.push({ kind: "brazier", x, y });
   return list;
 }
+// ---- Layer 4 placement cleanup: >= 150px walkable clearance for freestanding floor props ----
+const L4_PROP_WALL_CLEARANCE = 150;   // min prop-footprint-edge to wall distance (px)
+const L4_BRAZIER_HALF = 30;           // brazier base footprint half-extent (px)
+const L4_PROP_BASIN_MARGIN = 40;      // min gap from prop footprint to a framed basin rect (clears the carved rim)
+const L4_PROP_PROP_GAP = 120;         // min footprint gap between freestanding floor props
+function l4RectDist(a, b) {
+  const dx = Math.max(0, b[0] - a[2], a[0] - b[2]);
+  const dy = Math.max(0, b[1] - a[3], a[1] - b[3]);
+  return Math.hypot(dx, dy);
+}
+function l4WallRects(dmap) {
+  const g = dmap._internal && dmap._internal.grid;
+  const cols = dmap.cols, rows = dmap.rows, cs = dmap.cellSize || 40;
+  const barr = new Set();
+  for (const b of (dmap.barricades || [])) for (const c of (b.cells || [])) barr.add(typeof c === "number" ? c : c.gy * cols + c.gx);
+  const out = [];
+  if (!g) return out;
+  for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+    const i = gy * cols + gx;
+    if (g[i] !== 1 && !barr.has(i)) out.push([gx * cs, gy * cs, (gx + 1) * cs, (gy + 1) * cs]);
+  }
+  return out;
+}
+function l4BarricadeRects(dmap) {
+  const cols = dmap.cols, cs = dmap.cellSize || 40;
+  const out = [];
+  for (const b of (dmap.barricades || [])) {
+    const cells = b.cells || [];
+    if (!cells.length) continue;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const c of cells) { const i = typeof c === "number" ? c : c.gy * cols + c.gx; const gx = i % cols, gy = (i - gx) / cols; x0 = Math.min(x0, gx); x1 = Math.max(x1, gx); y0 = Math.min(y0, gy); y1 = Math.max(y1, gy); }
+    out.push([x0 * cs, y0 * cs, (x1 + 1) * cs, (y1 + 1) * cs]);
+  }
+  return out;
+}
+function l4BasinRects(dmap) {
+  const cs = dmap.cellSize || 40;
+  const arch = dmap._reliquary ? L3_FLOOR_ARCH.reliquary : L3_FLOOR_ARCH.scarlet;
+  return arch.basins.map(([bx, by, bw, bh]) => [bx * cs, by * cs, (bx + bw) * cs, (by + bh) * cs]);
+}
+function l4FootprintClear(dmap, fp, walls) {
+  let wc = Infinity;
+  for (const w of walls) { const d = l4RectDist(fp, w); if (d < wc) wc = d; }
+  return wc;
+}
+// Nudge freestanding braziers (and freestanding gothic pillars) until every one keeps >= 150px from walls,
+// a clean margin outside every basin rect and a gap from other props; remove any that cannot fit.
+function cleanupLayer4FloorProps(dmap, list) {
+  if (!dmap || !dmap._internal) return list;
+  const walls = l4WallRects(dmap);
+  const barrs = l4BarricadeRects(dmap);
+  const basins = l4BasinRects(dmap);
+  const isFree = (l) => l.kind === "brazier" || l.kind === "gothicPillar";
+  const half = (l) => (l.kind === "gothicPillar" ? 27 : L4_BRAZIER_HALF);
+  const fpOf = (l, x = l.x, y = l.y) => { const h = half(l); return [x - h, y - h, x + h, y + h]; };
+  const ok = (l, x, y, others) => {
+    const fp = fpOf(l, x, y);
+    if (!dmap.isWalkable(x, y, half(l) * 0.6)) return false;
+    if (l4FootprintClear(dmap, fp, walls) < L4_PROP_WALL_CLEARANCE) return false;
+    for (const b of basins) if (l4RectDist(fp, b) < L4_PROP_BASIN_MARGIN) return false;
+    for (const b of barrs) if (l4RectDist(fp, b) < L4_PROP_PROP_GAP) return false;
+    for (const o of others) if (o !== l && l4RectDist(fp, fpOf(o)) < L4_PROP_PROP_GAP) return false;
+    return true;
+  };
+  const free = list.filter(isFree);
+  const removed = new Set();
+  for (const l of free) {
+    if (ok(l, l.x, l.y, free.filter((o) => !removed.has(o)))) continue;
+    let best = null;
+    for (let r = 10; r <= 420 && !best; r += 10) {
+      const steps = Math.max(16, Math.round(r * 0.6));
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2;
+        const x = Math.round(l.x + Math.cos(a) * r), y = Math.round(l.y + Math.sin(a) * r);
+        if (ok(l, x, y, free.filter((o) => !removed.has(o)))) { best = [x, y]; break; }
+      }
+    }
+    if (best) { l.x = best[0]; l.y = best[1]; if (l.light) { l.light.x = l.x; l.light.y = l.y - 78; } }
+    else removed.add(l);
+  }
+  return removed.size ? list.filter((l) => !removed.has(l)) : list;
+}
+// Snap sconces that are not on a south-facing wall face (wall cell with walkable floor directly south) onto the
+// nearest such wall face; delete any sconce that has no south-facing wall within reach.
+let l4DeletedSconces = [];
+function cleanupLayer4Sconces(dmap, sconces) {
+  if (!dmap || !dmap._internal || !Array.isArray(sconces)) return sconces;
+  const g = dmap._internal.grid, cols = dmap.cols, rows = dmap.rows, cs = dmap.cellSize || 40;
+  const faces = [];
+  for (let gy = 1; gy < rows - 1; gy++) for (let gx = 1; gx < cols - 1; gx++) {
+    const i = gy * cols + gx;
+    if (g[i] !== 0 || g[i + cols] !== 1) continue;
+    faces.push({ gx, gy, x: (gx + 0.5) * cs, y: (gy + 0.72) * cs });
+  }
+  const onFace = (sc) => {
+    const gx = Math.floor(sc.x / cs), gy = Math.floor(sc.y / cs);
+    if (gx < 0 || gy < 0 || gx >= cols || gy >= rows - 1) return false;
+    const i = gy * cols + gx;
+    return g[i] === 0 && g[i + cols] === 1;
+  };
+  const out = [];
+  l4DeletedSconces = [];
+  for (const sc of sconces) {
+    if (onFace(sc)) { out.push(sc); continue; }
+    let best = null, bd = Infinity;
+    for (const f of faces) {
+      if (out.some((o) => Math.hypot(o.x - f.x, o.y - f.y) < cs * 3)) continue;
+      const d = Math.hypot(f.x - sc.x, f.y - sc.y);
+      if (d < bd) { bd = d; best = f; }
+    }
+    if (best && bd <= cs * 14) { sc.x = best.x; sc.y = best.y; out.push(sc); }
+    else l4DeletedSconces.push(sc); // orphaned sconce with no south-facing wall behind it -> deleted
+  }
+  return out;
+}
+
 function buildDungeonLandmarks(dmap) {
   const list = [];
   if (dmap && dmap._reliquary) {
@@ -2670,7 +3555,7 @@ function buildDungeonLandmarks(dmap) {
     for (const [gx, gy] of [[40, 10], [59, 10], [37, 15.5], [62, 15.5], [41, 20], [58, 20]]) {
       list.push({ kind: "gothicPillar", x: gx * cs, y: gy * cs });
     }
-    return list;
+    return cleanupLayer4FloorProps(dmap, list);
   }
   list.push({ kind: "rune", x: dmap.start.x, y: dmap.start.y + 8, w: 280, h: 140 });
   if (dmap.bossDen) list.push({ kind: "rune", x: dmap.bossDen.x, y: dmap.bossDen.y + 8, w: 340, h: 170 });
@@ -2694,7 +3579,13 @@ function buildDungeonLandmarks(dmap) {
       addBrazierNear(ch.anchorX, ch.anchorY, r * 0.85, r * 0.45);
     }
   }
-  return list;
+  // Drop braziers that neighbouring chambers placed on top of each other (centres < 120px apart).
+  const kept = [];
+  for (const l of list) {
+    if (l.kind === "brazier" && kept.some((k) => k.kind === "brazier" && Math.hypot(k.x - l.x, k.y - l.y) < 120)) continue;
+    kept.push(l);
+  }
+  return cleanupLayer4FloorProps(dmap, kept);
 }
 function buildGlacialCloisterLandmarks() {
   const cs = (state && state.dungeonMap && state.dungeonMap.cellSize) || 40;
@@ -2736,6 +3627,8 @@ function stageLandmarks() {
 function applyStageLights() {
   lighting.clear();
   state.landmarks = stageLandmarks();
+  state.reliquaryMonoliths = isScarletChasmActive() ? buildScarletReliquaryMonoliths(state.dungeonMap) : [];
+  state.monolithsShattered = 0;
   const clo = isCloister();
   const con = isConservatory();
   const dng = isCrimsonDungeon();
@@ -2779,6 +3672,11 @@ function applyStageLights() {
         bloom: isGlac ? (isChamber ? 0.30 : 0.26) : 0.05,
       });
       state.dungeonSconces.push(sc);
+    }
+    if (isCrimsonDungeon() && !isGlacialCloisterDungeon()) {
+      state.dungeonSconces = cleanupLayer4Sconces(state.dungeonMap, state.dungeonSconces);
+      for (const sc of l4DeletedSconces) lighting.remove(sc); // no orphan engine glow left at a deleted sconce
+      l4DeletedSconces = [];
     }
   }
   if (clo) lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
@@ -4855,6 +5753,13 @@ function stepCombat(dt) {
         juiceLight(cx, cy, { color: "#ff6a2a", radius: rr * 2.2, intensity: 1.3, life: 0.32 });
         juiceDecal(cx, cy, { rx: rr * 0.7, ry: rr * 0.3, scorch: true, life: 9 });
         // heavy slam (elite miniboss or bruiser ground slam): one of the few heavy-moment wear stamps
+        if ((re.role === "miniboss" || re.role === "boss") && Array.isArray(state.reliquaryMonoliths)) {
+          for (const rm of state.reliquaryMonoliths) {
+            if (rm.state !== "shattered" && dist(cx, cy, rm.x, rm.y) <= rr + 64) {
+              damageReliquaryMonolith(rm, 60, "boss", cx, cy);
+            }
+          }
+        }
         stampScarletWearKind(cx, cy, "bossSlam", re.role === "miniboss" ? 1.2 : 1);
         addScarletTransientLight(cx, cy, { radius: 140, intensity: 2.6, color: [1.0, 0.50, 0.22], life: 0.18, kind: "bossSlam" });
         if (re.role === "miniboss") fx.shake(0.28, 0.22);
@@ -5106,6 +6011,17 @@ function stepCombat(dt) {
             break;
           }
         }
+        if (!hitBar && Array.isArray(state.reliquaryMonoliths)) {
+          for (const rm of state.reliquaryMonoliths) {
+            if (!rm.colliderActive) continue;
+            if (dist(b.x, b.y, rm.x, rm.y - 28) <= rm.r + 18) {
+              damageReliquaryMonolith(rm, Math.max(16, b.dmg * 14), "player", b.x, b.y);
+              b.dead = true;
+              hitBar = true;
+              break;
+            }
+          }
+        }
         if (!hitBar && !dm.isWalkable(b.x, b.y, 4)) {
           fx.burst("boltimpact", b.x, b.y, { count: 4, blend: "lighter" });
           b.dead = true;
@@ -5223,7 +6139,27 @@ function stepCombat(dt) {
       }
     }
     for (const e of contactHits) hurtHero(e);
-    // Crimson melee slashes & orbiting sigils can smash breakable shortcut barricades
+    // Crimson melee slashes & orbiting sigils can smash Destructible Reliquary Monoliths & shortcut barricades
+    if (isCrimsonDungeon() && Array.isArray(state.reliquaryMonoliths)) {
+      for (const rm of state.reliquaryMonoliths) {
+        if (rm.state === "shattered") continue;
+        for (const sl of state.slashes) {
+          if (sl.hit.has(rm)) continue;
+          if (dist(h.x, h.y - 24, rm.x, rm.y - 20) <= sl.reach + rm.r + 24) {
+            sl.hit.add(rm);
+            damageReliquaryMonolith(rm, Math.max(24, sl.dmg * 20), "player", h.x, h.y);
+            if (rm.state === "shattered") break;
+          }
+        }
+        if (rm.state === "shattered") continue;
+        for (const sg of state.sigils) {
+          if (dist(sg.x, sg.y, rm.x, rm.y - 16) <= SG.r + rm.r + 16) {
+            damageReliquaryMonolith(rm, Math.max(10, SG.dmg * 16) * dt * 5, "player", sg.x, sg.y);
+            if (rm.state === "shattered") break;
+          }
+        }
+      }
+    }
     if (isCrimsonDungeon()) {
       for (const bar of state.dungeonMap.barricades) {
         if (bar.broken) continue;
@@ -5248,6 +6184,12 @@ function stepCombat(dt) {
     // retire finished slashes, bolts, and dead enemies
     for (let i = state.slashes.length - 1; i >= 0; i--) if (state.slashes[i].dead || state.slashes[i].t >= state.slashes[i].life) { E.hits.remove(state.slashes[i]); state.slashes.splice(i, 1); }
     for (let i = state.bolts.length - 1; i >= 0; i--) if (state.bolts[i].dead) { const db = state.bolts[i]; E.hits.remove(db); lighting.remove(db); if (db._tid) fx.clearTrail(db._tid); state.bolts.splice(i, 1); if (db._pooled && isCrimsonDungeon() && state.naveV113 && state.naveV113.boltPool) state.naveV113.boltPool.release(db); }
+  }
+  stepWaveChoreographyIntensity(dt);
+  if (Array.isArray(state.reliquaryMonoliths)) {
+    for (const rm of state.reliquaryMonoliths) {
+      if (rm.recoilT > 0) rm.recoilT = Math.max(0, rm.recoilT - dt);
+    }
   }
   stepJuice(dt);
   stepScarletSmartTile(dt);
@@ -5499,6 +6441,7 @@ function reset() {
     });
     if (isGl) applyGlacialCloisterLayout(dmap);
     else if (state.crimsonStage === "reliquary") applySunkenReliquaryLayout(dmap);
+    if (!isGl) smoothCrimsonStageGrid(dmap);
     state.dungeonMap = dmap;
     initScarletSmartTileBridge(dmap);
     dungeonAnalyzer = dmap.createRunAnalyzer({ snagWindowSec: 1.2, playerRadius: 18, ignoreStates: DEFAULT_IGNORE_STATES, stationaryRoles: DEFAULT_STATIONARY_ROLES });
@@ -5674,7 +6617,8 @@ function step(dt) {
   if (isCrimsonDungeon()) {
     const dm = state.dungeonMap;
     const pSlide = dm.resolveCircleCollision(h.x + h.vx * dt, h.y + h.vy * dt, 18);
-    h.x = pSlide.x; h.y = pSlide.y;
+    const pm = resolveReliquaryMonolithCollision(pSlide.x, pSlide.y, 18, "hero");
+    h.x = pm.x; h.y = pm.y;
     dm.updateFlowField(h.x, h.y);
     dm.revealFog(h.x, h.y, 440, state.t);
   } else {
@@ -5746,6 +6690,8 @@ function step(dt) {
         e.x = sl.x; e.y = sl.y;
         if (e.actor) e.actor.setPosition(e.x, e.y);
       }
+      const em = resolveReliquaryMonolithCollision(e.x, e.y, rad, (e.isBoss || e.role === "miniboss") ? "boss" : "trash");
+      if (em.hit) { e.x = em.x; e.y = em.y; if (e.actor) e.actor.setPosition(e.x, e.y); }
     }
   }
   if (state.hero) {
@@ -5920,21 +6866,37 @@ function drawLandmark(l) {
       meshDeformerStats.propDraws++;
     }
   } else if (l.kind === "brazier") {
-    // Grounded directional dark contact shadow + tight warm-amber floor bounce (zero muddy fog smear)
-    drawDecal(ctx, IMG.shadow, l.x + 5, l.y + 1, 82, 26, 0.86);
-    drawDecal(ctx, IMG.shadow, l.x, l.y - 1, 56, 18, 0.70);
-    if (!clo && !con && IMG.aura) {
-      const flicker = 0.22 + 0.04 * Math.sin(state.t * 6.8 + l.x * 0.03);
-      drawDecal(ctx, IMG.aura, l.x, l.y - 2, 132, 54, flicker);
+    // Grounded directional dark contact shadow tucked beneath the legs (zero muddy IMG.aura floor smear on Scarlet Chasm)
+    if (isScarletChasmActive()) {
+      drawDecal(ctx, IMG.shadow, l.x + 4, l.y - 1, 72, 22, 0.62);
+      drawDecal(ctx, IMG.shadow, l.x + 1, l.y - 2, 50, 15, 0.58);
+    } else {
+      drawDecal(ctx, IMG.shadow, l.x + 5, l.y + 1, 82, 26, 0.86);
+      drawDecal(ctx, IMG.shadow, l.x, l.y - 1, 56, 18, 0.70);
+      if (!clo && !con && IMG.aura) {
+        const flicker = 0.22 + 0.04 * Math.sin(state.t * 6.8 + l.x * 0.03);
+        drawDecal(ctx, IMG.aura, l.x, l.y - 2, 132, 54, flicker);
+      }
     }
     const bImg = clo ? IMG.lantern : (con && IMG.sporeLantern ? IMG.sporeLantern : IMG.brazier);
     const bw = clo ? 74 : (con ? 70 : 78), bh = clo ? 104 : (con ? 108 : 104);
-    if (bImg && isHandcraftedDungeon()) {
-      resetMesh(PROP_DEFORM_MESH);
-      applyBendSway(PROP_DEFORM_MESH, { time: state.t, phase: l.x * 0.011, amplitude: 0.024, frequency: 1.25, anchorY: 1 });
-      guardAndRecordMesh(PROP_DEFORM_MESH);
-      drawDeformedSprite(ctx, bImg, PROP_DEFORM_MESH, { x: l.x - bw * 0.5, y: l.y - bh, w: bw, h: bh }, { uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true });
-      meshDeformerStats.propDraws++;
+    const bvx = viewX(), bvy = viewY();
+    if (bImg && (isHandcraftedDungeon() || isScarletChasmActive())) {
+      if (inDeformerViewport(l.x, l.y, bvx, bvy, VIEW_W, VIEW_H)) {
+        const wInt = getWaveChoreographyIntensity();
+        resetMesh(BRAZIER_DEFORM_MESH);
+        applyBendSway(BRAZIER_DEFORM_MESH, { time: state.t, phase: l.x * 0.011, amplitude: 0.022 + 0.018 * wInt, frequency: 1.3 + 0.6 * wInt, anchorY: 1 });
+        if (wInt > 0.05) {
+          applyBrazierWaveSwell(BRAZIER_DEFORM_MESH, wInt, state.t, l.x * 0.017);
+          meshDeformerStats.brazierWaveSwells++;
+        }
+        guardAndRecordMesh(BRAZIER_DEFORM_MESH);
+        drawDeformedSprite(ctx, bImg, BRAZIER_DEFORM_MESH, { x: l.x - bw * 0.5, y: l.y - bh, w: bw, h: bh }, { uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true });
+        meshDeformerStats.brazierMeshDraws++;
+        meshDeformerStats.propDraws++;
+      } else {
+        meshDeformerStats.viewportCulled++;
+      }
     } else if (bImg) {
       drawSprite(ctx, bImg, l.x, l.y, { w: bw, h: bh, anchorY: 1 });
     }
@@ -6004,7 +6966,7 @@ function drawHero() {
   const squash = 1 + 0.03 * h.moveBlend * (bob / 4) + animRunWave + animStrike;
   const shW = 70 * (1 + bob / 40);
   drawDecal(ctx, IMG.shadow, h.x, h.y + 2, shW, 24, 0.9);
-  drawDecal(ctx, IMG.aura, h.x, h.y + 2, 92, 34, 0.55 + 0.15 * Math.sin(state.t * 2.4));
+  if (!(isScarletChasmActive() && renderLayer <= 3)) drawDecal(ctx, IMG.aura, h.x, h.y + 2, 92, 34, 0.55 + 0.15 * Math.sin(state.t * 2.4));
   const blink = h.inv > 0 && Math.floor(h.inv * 18) % 2 === 0 ? 0.45 : 1;
   const dw = HERO_H * aspect / breath, dh = HERO_H * breath * squash;
   withTransform(ctx, h.x, h.y, h.lean, h.facing, 1, () => {
@@ -6027,8 +6989,10 @@ function drawHero() {
       drawSprite(ctx, heroImg, 0, bob, { w: dw, h: dh, anchorY: 1, alpha: blink });
     }
   });
-  drawBar(ctx, h.x, h.y + 21, 64, 7, h.hp / h.maxHp, { anchorX: 0.5, bg: "rgba(10,4,6,0.8)", fill: isVespera() ? "#3f8fe8" : (isDrya() ? "#28d668" : "#d81f3f") });
-  drawRect(ctx, h.x - 32, h.y + 21, 64, 1, GOLD_DIM);
+  if (!(isScarletChasmActive() && renderLayer <= 4)) {
+    drawBar(ctx, h.x, h.y + 21, 64, 7, h.hp / h.maxHp, { anchorX: 0.5, bg: "rgba(10,4,6,0.8)", fill: isVespera() ? "#3f8fe8" : (isDrya() ? "#28d668" : "#d81f3f") });
+    drawRect(ctx, h.x - 32, h.y + 21, 64, 1, GOLD_DIM);
+  }
 }
 
 function fmtTime(t) {
@@ -6756,6 +7720,45 @@ function render() {
   const ovOffY = ovMode ? Math.round((VIEW_H - state.dungeonMap.rows * ovTilePx) * 0.5) : 0;
   const useScarletChasm = isScarletChasmActive();
   const abyssTick = useScarletChasm ? Math.floor(state.t * 10) : 0;
+  // Non-destructive progressive layer toggle (?layer=1 bare floor+Crimson, ?layer=2 +walls, ?layer=3 +inlays/props, ?layer=4 full game)
+  if (useScarletChasm && renderLayer < 5) {
+    if (scarletAbyssState.mapId !== state.dungeonMap) initScarletParallaxAbyss(state.dungeonMap);
+    const lScale = ovMode ? ovScale : inspectZoom;
+    const lVisW = ovMode ? state.dungeonMap.width : (VIEW_W / lScale);
+    const lVisH = ovMode ? state.dungeonMap.height : (VIEW_H / lScale);
+    const lCamX = ovMode ? 0 : Math.round(state.hero.x - lVisW * 0.5);
+    const lCamY = ovMode ? 0 : Math.round(state.hero.y - lVisH * 0.5);
+    const lTx = ovMode ? ovOffX : (-lCamX * lScale);
+    const lTy = ovMode ? ovOffY : (-lCamY * lScale);
+    if (renderLayer >= 2) clearFrame(ctx, VIEW_W, VIEW_H, "#0c1018");
+    withTransform(ctx, lTx, lTy, 0, lScale, lScale, () => {
+      if (renderLayer === 1) {
+        drawScarletBareFloor1to1(ctx, lCamX, lCamY, lVisW, lVisH);
+      } else {
+        drawScarletWalkableFloor1to1(ctx, lCamX, lCamY, lVisW, lVisH);
+        drawScarletDropOffSkirt(ctx, lCamX, lCamY, lVisW, lVisH);
+      }
+      // Layer 3 isolation: ONLY floor + walls + floor architecture (carpet runner + framed basins) + Crimson.
+      // Braziers, sconces, inlays/shafts, props, rune landmarks, doorways, enemies, combat FX, lighting and abyss stay hidden.
+      if (renderLayer >= 3) drawScarletLayer3FloorArchitecture(ctx);
+      if (renderLayer === 4) {
+        // Layer 4: floor medallion decals (under everything), wall sconces, split-budget lighting on the floor, then
+        // base/foot Y-sorted braziers, destructible pillars and Crimson. Outer parallax abyss, enemies and combat FX stay hidden.
+        drawScarletLayer4Medallions(ctx, lCamX, lCamY, lVisW, lVisH);
+        drawScarletLayer4Sconces(ctx, lCamX, lCamY, lVisW, lVisH);
+        drawScarletLayer4Lighting(ctx);
+        drawScarletLayer4SortedProps(ctx);
+      } else {
+        drawHero();
+      }
+      if (camOn()) drawObserverWorld();
+    });
+    if (DBG && camOn()) {
+      updateBotSight();
+      DBG.drawOverlay(ctx, VIEW_W, VIEW_H, { viewX: lCamX, viewY: lCamY, edgeArrows: true });
+    }
+    return;
+  }
   if (useScarletSmartTile) {
     withTransform(ctx, ovMode ? 0 : shake.x, ovMode ? 0 : shake.y, 0, 1, 1, () => {
       const stSprites = dungeonSprites();
@@ -6794,15 +7797,15 @@ function render() {
               abyssParallax: ovMode ? 0 : 0.35,
               floorZones: !useSmartMask,
               floorVariation: !useSmartMask,
-              lightShafts: !relq,
+              lightShafts: !relq && !useScarletChasm,
               lightShaftColors: ["#dc2626", "#f59e0b", "#b91c3c", "#fbbf24"],
               groundMist: false,
               mistAlpha: 0.15,
-              drawSconces: !relq,
-              wallShadows: true,
+              drawSconces: !relq && !useScarletChasm,
+              wallShadows: !useScarletChasm,
               shadowOffset: { x: 8, y: 12 },
               shadowAlpha: 0.34,
-              seamAO: true,
+              seamAO: !useScarletChasm,
               floorDim: useSmartMask ? 0 : 0.2,
               carpetDim: useSmartMask ? 0 : 0.22,
               wallAOHeight: 18,
@@ -6813,10 +7816,16 @@ function render() {
               useStaticCache: !useSmartMask,
               sprites: useSmartMask ? stMaskSprites : stSprites,
             });
-            // High-res 2x2 painted cathedral room plates layered via A/B combine with Smart Tile dynamic lighting, Slot 2 water & combat wear
-            if (useScarletChasm) drawScarletPaintedRoomPlates(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
-            // Hybrid pass: 2.5D drop-off skirt drawn AFTER the wall pass so wall drop-shadows never bury the bevel or masonry
-            if (useScarletChasm) drawScarletDropOffSkirt(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
+            // Approved Layers 1-4 interior layered cleanly over the 4-layer Parallax Abyss (combineAB preserves Smart Tile CA water, combat wear & Slots 10-15 flashes)
+            if (useScarletChasm && !smartTileDebugMode) {
+              drawScarletPaintedRoomPlates(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
+              drawScarletDropOffSkirt(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
+              drawScarletLayer3FloorArchitecture(targetCtx, 0.92);
+              drawScarletLayer4Medallions(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
+              drawScarletLayer4Sconces(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
+            } else if (useScarletChasm) {
+              drawScarletDropOffSkirt(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
+            }
           });
         },
         {
@@ -6889,9 +7898,26 @@ function render() {
         if (useScarletChasm) drawScarletPaintedRoomPlates(ctx, camX, camY, VIEW_W, VIEW_H);
         if (useScarletChasm) drawScarletDropOffSkirt(ctx, camX, camY, VIEW_W, VIEW_H);
       }
-      if (useScarletChasm && !smartTileDebugMode) drawScarletFloorInlaysAndShafts(ctx, visX, visY, visW, visH);
-      drawReliquarySconces(visX, visY, visW, visH);
-      for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
+      if (useScarletChasm && !smartTileDebugMode) {
+        drawScarletLayer4Lighting(ctx);
+        // CA water shock visual feedback strictly inside basin interior cells (zero rim bleed)
+        if (scarletCaReady() && IMG.layer4LightPoolCyan && Array.isArray(smartTileBasins)) {
+          const cs = state.dungeonMap.cellSize || 40;
+          for (const bs of smartTileBasins) {
+            if (!bs || !Array.isArray(bs.cells)) continue;
+            for (const c of bs.cells) {
+              if (scarletFrostStateAt(c.gx, c.gy) === ST_CA.ELECTRIFIED_WATER) {
+                const wx = (c.gx + 0.5) * cs, wy = (c.gy + 0.5) * cs;
+                const sh = 0.22 + 0.10 * Math.sin(state.t * 14 + c.gx * 1.3 + c.gy * 0.9);
+                drawSprite(ctx, IMG.layer4LightPoolCyan, wx, wy, { w: cs * 1.15, h: cs * 1.15, alpha: sh });
+              }
+            }
+          }
+        }
+      } else {
+        drawReliquarySconces(visX, visY, visW, visH);
+      }
+      if (!useScarletChasm) for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
       drawJuiceGround();
       drawDungeonWorldProps(visX, visY);
       if (Array.isArray(state.ambientCritters) && state.ambientCritters.length) {
@@ -6917,10 +7943,19 @@ function render() {
     drawPickups();
     if (isVespera()) drawIceShards(true); else if (isDrya()) drawSporeRing(true); else drawSigils(true);
     const solids = state.landmarks.filter((l) => l.kind !== "rune").map((l) => ({ l, y: l.y }));
+    if (Array.isArray(state.reliquaryMonoliths)) {
+      for (const m of state.reliquaryMonoliths) if (m.state !== "shattered") solids.push({ monolith: m, y: m.y });
+    }
     solids.push({ hero: true, y: state.hero.y });
     if (state.activeSimp) solids.push({ simp: true, y: state.activeSimp.y });
     for (const e of state.enemies) solids.push({ e, y: e.y });
-    for (const s of sortByY(solids, (q) => q.y)) { if (s.hero) drawHero(); else if (s.simp) drawActiveSimp(); else if (s.e) drawEnemy(s.e); else drawLandmark(s.l); }
+    for (const s of sortByY(solids, (q) => q.y)) {
+      if (s.hero) drawHero();
+      else if (s.simp) drawActiveSimp();
+      else if (s.e) drawEnemy(s.e);
+      else if (s.monolith) drawReliquaryMonolith(ctx, s.monolith, visX, visY, visW, visH);
+      else drawLandmark(s.l);
+    }
     if (isVespera()) drawIceShards(false); else if (isDrya()) drawSporeRing(false); else drawSigils(false);
     if (isVespera()) drawIceLances(); else if (isDrya()) drawSeedPods(); else drawBolts();
     drawSlashes();
@@ -6933,7 +7968,7 @@ function render() {
       drawEllipseStroke(ctx, pr.x, pr.y, pr.r + 3, pr.r + 3, { color: isVespera() ? "#5cf0ff" : (isDrya() ? "#d8ff3b" : "#ff4080"), width: 2.5, alpha: 0.95 });
       drawRect(ctx, pr.x - pr.r * 0.6, pr.y - pr.r * 0.6, pr.r * 1.2, pr.r * 1.2, isVespera() ? "#f2e8ff" : (isDrya() ? "#fff6b0" : "#ffd0e4"), 0.98);
     }
-    if (isCrimsonDungeon() && typeof state.dungeonMap.drawMapForeground === "function") {
+    if (isCrimsonDungeon() && !useScarletChasm && typeof state.dungeonMap.drawMapForeground === "function") {
       state.dungeonMap.drawMapForeground(ctx, { x: visX, y: visY, w: visW, h: visH }, {
         // Phase 3 fix: foreground South-wall lip uses the warm Scarlet Nave theme (wallRim #7d293e) instead of the classic-dungeon slate fallback.
         theme: activeDungeonTheme(),
@@ -6946,7 +7981,7 @@ function render() {
         // survivors-map-v1.4 draws N-S doorway arches with archLintelSprite and E-W doorways with upright
         // sideJambSprite posts natively (no rotated-arch workaround). Reliquary draws its handcrafted portals below.
         doorwayArches: !relq,
-        chandeliers: !relq,
+        chandeliers: !relq && !useScarletChasm,
         ceilingRibs: false,
         foregroundParallax: ovMode ? 1.0 : 1.14,
         // survivors-map-v1.4 South-wall occlusion cutaway: south-facing wall faces fade smoothly when Crimson walks behind them.
@@ -6957,7 +7992,7 @@ function render() {
       drawReliquaryDoorways(visX, visY, visW, visH);
     }
     drawPopups(ctx, state.popups, { font: "bold 20px Georgia, 'Times New Roman', serif", rise: 46 });
-    lighting.draw();
+    if (!useScarletChasm) lighting.draw();
     if (camOn()) drawObserverWorld();
   });
   // Effects System v2 screen pass: radial low-HP edge vignette + hit pulse (above lighting, below HUD)
@@ -7120,7 +8155,55 @@ function obsHitboxes() {
 
 // verification hook (read-only snapshot for deterministic replay checks)
 if (typeof window !== "undefined") {
+  window.__livingStone = {
+    snapshot: () => ({
+      stage: state && state.dungeonMap && state.dungeonMap._reliquary ? "reliquary" : "scarlet_nave",
+      waveIntensity: +getWaveChoreographyIntensity().toFixed(3),
+      monoliths: (state && Array.isArray(state.reliquaryMonoliths) ? state.reliquaryMonoliths : []).map((m) => ({
+        id: m.id, x: m.x, y: m.y, r: m.r, hp: m.hp, maxHp: m.maxHp, state: m.state,
+        colliderActive: m.colliderActive, recoilT: +m.recoilT.toFixed(3),
+        lightAllocated: m.lightAllocated, trashHitsIgnored: m.trashHitsIgnored || 0,
+        bloodWaveHits: m.bloodWaveHits || 0,
+        wallClearance: m.wallClearance, brazierClearance: m.brazierClearance, basinClearance: m.basinClearance,
+      })),
+      meshStats: { ...meshDeformerStats },
+      lights: layer4LightStats,
+      smartTile: {
+        persistentLights: smartTilePersistentLightCount,
+        combatLights: smartTileCombatLightCount,
+        persistentEvictions: smartTilePersistentEvictions,
+        wearUploads: smartTileWearUploads,
+        wearMaxUploadsInFrame: smartTileWearMaxUploadsInFrame,
+        wearByKind: { ...smartTileWearByKind },
+      },
+    }),
+    damageMonolith: (id, dmg, source) => {
+      const m = (state.reliquaryMonoliths || []).find((q) => q.id === id) || (state.reliquaryMonoliths || [])[0];
+      return m ? damageReliquaryMonolith(m, dmg, source, m.x - 20, m.y - 20) : false;
+    },
+    setWaveIntensity: (v) => { waveIntensityOverride = (v === null || v === undefined) ? null : clamp(Number(v), 0, 1); },
+    moveHeroTo: (x, y) => { if (state && state.hero) { state.hero.x = x; state.hero.y = y; } },
+    testCollision: (x, y, rad, actorKind) => resolveReliquaryMonolithCollision(x, y, rad || 18, actorKind || "hero"),
+    spawnEnemiesNear: (x, y, count) => {
+      if (!state || !Array.isArray(state.enemies)) return 0;
+      let n = 0;
+      for (let i = 0; i < (count || 6); i++) {
+        const ang = (i / (count || 6)) * Math.PI * 2;
+        const ex = x + Math.cos(ang) * 95, ey = y + Math.sin(ang) * 95;
+        if (typeof spawnEnemyAt === "function") { spawnEnemyAt(ex, ey); n++; }
+        else if (state.enemies.length > 0) {
+          const tmpl = state.enemies[0];
+          state.enemies.push({ ...tmpl, id: "ls_test_" + i + "_" + Math.floor(state.t * 100), x: ex, y: ey, hp: 30, maxHp: 30, dead: false, isBoss: false });
+          n++;
+        }
+      }
+      return n;
+    },
+  };
   window.__booba = {
+    get layer() { return renderLayer; },
+    setLayer(n) { renderLayer = clamp(Number(n) | 0, 1, 5); return renderLayer; },
+    floorHash(tx, ty) { return scarletFloorChunkHash(tx, ty); },
     snapshot() {
       const h = state.hero;
       return {

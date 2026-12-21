@@ -159,25 +159,25 @@
     {
       "id": "src.covenantThrall",
       "path": "sources/covenant-thrall.png",
-      "description": "Blood Thrall (fodder) — compact hunched Scarlet Covenant cultist acolyte",
+      "description": "Blood Thrall (fodder) \u2014 compact hunched Scarlet Covenant cultist acolyte",
       "sha256": "f86f3678f214d4eec8b4bdc6313f94c358f83561b95ca9fa57d51e68e9e604ee"
     },
     {
       "id": "src.covenantWarden",
       "path": "sources/covenant-warden.png",
-      "description": "Sanctum Warden (bruiser) — hulking broad-shouldered Scarlet Covenant cathedral knight",
+      "description": "Sanctum Warden (bruiser) \u2014 hulking broad-shouldered Scarlet Covenant cathedral knight",
       "sha256": "5db2e6260b37438d47a587e2ae0d0377bc4f30841c8f7af88a449ace12bb05c4"
     },
     {
       "id": "src.covenantHexer",
       "path": "sources/covenant-hexer.png",
-      "description": "Choir Hexer (ranged) — veiled levitating Scarlet Covenant blood-priestess",
+      "description": "Choir Hexer (ranged) \u2014 veiled levitating Scarlet Covenant blood-priestess",
       "sha256": "3f20324216b754bf839cf1a3127dba38efe3aec19367f29e1fbf02d25db769f3"
     },
     {
       "id": "src.covenantVowhunter",
       "path": "sources/covenant-vowhunter.png",
-      "description": "Vow-Hunter (dasher) — sleek hooded Scarlet Covenant inquisitor assassin",
+      "description": "Vow-Hunter (dasher) \u2014 sleek hooded Scarlet Covenant inquisitor assassin",
       "sha256": "690387991ee75310269f16c5c0a6b7c503b3115317b9e1bcc996c9d8de7a0cb9"
     },
     {
@@ -801,19 +801,19 @@
     {
       "id": "src.gothicWallCap",
       "path": "sources/gothic-wall-cap-src.png",
-      "sha256": "616a1d17358d2aecf02734cc5e50fcb6a20103e4e38f0685456e19465149d0e0",
+      "sha256": "2dba9b469635fa2544a36ffa1ed454de8ea4e384f8935d677f1bde63c54e7cec",
       "description": "64px carved dark charcoal-stone gothic wall top cap with beveled slabs and tarnished gold trim (Grok Imagine + Sprite Maker v1.2)"
     },
     {
       "id": "src.gothicWallSouth",
       "path": "sources/gothic-wall-south-src.png",
-      "sha256": "9e2671002359f509e21d5a3b52f247e219f9190e4241c8d31c8198532862522e",
+      "sha256": "f370f4a21af0512c099fba381dfef36cdc20a03a8b9fb42df43e0fb10daf9ab8",
       "description": "64px tall 2.5D south-facing gothic blind-arch stone wall facade with carved ribs (Grok Imagine + Sprite Maker v1.2)"
     },
     {
       "id": "src.gothicButtressPier",
       "path": "sources/gothic-buttress-pier-src.png",
-      "sha256": "364a26e406496a8a6fa70c7b37b0833fb8b3b454dd8915a1ef4b6d39527156b0",
+      "sha256": "202c405ec00683d7d160dfde4b7aa5b267da92f52a8ac6b84f72905cb0adbe36",
       "description": "64x96px carved 2.5D gothic stone buttress pillar cut via Sprite Maker v1.2 cut-prop (Grok Imagine + Sprite Maker v1.2)"
     },
     {
@@ -839,6 +839,96 @@
       "path": "sources/scarlet-plate-se-src.png",
       "sha256": "7eddb340ce61dd31e5930d1b000339d27f79de66b0860427f0c120a692148d97",
       "description": "2x painted gothic cathedral SE quadrant room plate (1024x819, Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.floorStoneA",
+      "path": "sources/floor-stone-a-src.png",
+      "sha256": "9cc16374c452c2b706be605eea4c9158c10a89e898c23974c16c5804d836ab78",
+      "description": "90-degree flat top-down orthographic 1024x1024 seamless gothic cathedral flagstone floor plate A (Grok Imagine + Sprite Maker v1.2, L* 21.94)"
+    },
+    {
+      "id": "src.floorStoneB",
+      "path": "sources/floor-stone-b-src.png",
+      "sha256": "46d6caf5cdbbc133937cbb1e96047d5160353b7d8e8f1b0cf384275b8bec5890",
+      "description": "90-degree flat top-down orthographic 1024x1024 seamless gothic cathedral flagstone floor plate B weathering/crack variant (Grok Imagine + Sprite Maker v1.2, L* 21.94)"
+    },
+    {
+      "id": "src.gothicCornerCapSquare",
+      "path": "sources/gothic-corner-cap-square-src.png",
+      "sha256": "8fee9512f04365711f1f42914c7a7d552e2de57a141aaa9084971066cea45c0e",
+      "description": "Strictly 90-degree flat top-down orthogonal square carved dark-slate cathedral corner/jamb cap with tarnished-gold inset trim (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.layer3FloorArchScarlet",
+      "path": "sources/layer3-floor-architecture-scarlet_nave.png",
+      "sha256": "9d6e6e9c30ac8029ab4b45fb32c98265481dbdac223b1b593c2c285e8a8bdc33",
+      "description": "Layer 3 floor architecture overlay for The Scarlet Nave (4000x3200 RGBA): 1:1 muted burgundy woven carpet runner (Grok Imagine, body L* 18-24, antique gold trim <= 30) along the central N-S nave spine + North High Altar dais with 4px dark border, plus 4 framed walkable ritual water basins (Grok Imagine carved dark-slate rim + sapphire-cyan water L* 24-28 hard-clipped inside the inner rim). Processed via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.layer3FloorArchReliquary",
+      "path": "sources/layer3-floor-architecture-reliquary.png",
+      "sha256": "9b3544bfe96c32696a6e1b263bbc4108cb77595cd5f132ff33d25bd1bab77a0d",
+      "description": "Layer 3 floor architecture overlay for The Sunken Reliquary (4000x3200 RGBA): 1:1 muted burgundy woven carpet runner (Grok Imagine, body L* 18-24, antique gold trim <= 30) along the central N-S nave spine + North High Altar dais with 4px dark border, plus 4 framed walkable ritual water basins in the East & West side chapels (Grok Imagine carved dark-slate rim + sapphire-cyan water L* 24-28 hard-clipped inside the inner rim). Processed via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.layer4MedallionMutedStone",
+      "path": "sources/gothic-floor-medallion-muted-stone.png",
+      "sha256": "e5556359a4e188cfe5cd291a0ef03243d304bbc0f50b34a93fbbbf0823f2550e",
+      "description": "Layer 4 floor medallion: strictly 90-degree top-down circular carved muted dark-slate gothic floor medallion (Grok Imagine), circular alpha, luminance clamped to muted stone L* 20-26 (max <= 30). Processed via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.layer4LightPoolWarm",
+      "path": "sources/light-pool-warm.png",
+      "sha256": "0c1440b7c40a2e07734fe2494d20889638a7a92da8761aadd3ba1d410fc446b9",
+      "description": "Layer 4 split-budget lighting: tight warm-gold candlelight pool with steep falloff on transparent surround, derived from a Grok Imagine glow plate (luminance as alpha). Processed via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.layer4LightPoolCyan",
+      "path": "sources/light-pool-cyan.png",
+      "sha256": "1e7981e462c5e5c06e74818578c79810d2b914ea586773e0175f81fc6454eed8",
+      "description": "Layer 4 split-budget lighting: subtle cool cyan ritual basin glint pool with steep falloff on transparent surround, derived from a Grok Imagine glow plate (luminance as alpha). Processed via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.abyssSpiresPlateL5",
+      "path": "sources/abyss-spires-plate.png",
+      "sha256": "fec574fdaacdb3d2cab10a2dfbe211a0ffbf94188b2625818e9a153611ac9fa5",
+      "description": "Layer 5 Parallax Abyss Layer 1 (0.14x): sunken gothic cathedral buttresses and stained-glass lancet arches with clean transparent alpha cutout (border_a_max=0) and sapphire/violet/amber shafts. Processed via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.abyssAstrolabeInnerPlateL5",
+      "path": "sources/abyss-astrolabe-inner-plate.png",
+      "sha256": "1b88593b8efe48dfed3697128f8bacbbdb9d87b64f253bbab6406cabba6d3d59",
+      "description": "Layer 5 Parallax Abyss Layer 2 inner (0.24x): counter-rotating celestial & blood-gold astrolabe ring with clean transparent alpha cutout and 0 border clipping. Processed via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.abyssTwilightMist",
+      "path": "sources/abyss-twilight-mist.png",
+      "sha256": "44350016e2630fad72f7f4c179fa85ba6f1dba9fdf4330592bd52c26295f8e58",
+      "description": "Layer 5 Parallax Abyss Layer 3 (0.38x): translucent twilight indigo-violet mist ribbons with clean transparent surround (border_a_max=0). Processed via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.reliquaryMonolithIntact",
+      "path": "sources/reliquary-monolith-intact.png",
+      "sha256": "41d2b70dddce7b977b9ca9ca7642bcec861150221870a4a90417a431f3816e9d",
+      "description": "Destructible Reliquary Monolith (intact): carved dark-obsidian & crimson-veined gothic monolith with ruby crystal core, clean alpha cutout (border_a_max=0), generated with Grok Imagine and adopted via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.reliquaryMonolithCracked",
+      "path": "sources/reliquary-monolith-cracked.png",
+      "sha256": "517ba3f97e1c2a306a92520efedd47c5b359e572b2100923063fb48515db267f",
+      "description": "Destructible Reliquary Monolith (cracked): glowing ruby fissures splitting the stone before shatter, clean alpha cutout (border_a_max=0), generated with Grok Imagine and adopted via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.reliquaryMonolithRubble",
+      "path": "sources/reliquary-monolith-rubble.png",
+      "sha256": "5473053ee55a6a3f211c499a30296268349146014bb2a1390d33e6be4be33f94",
+      "description": "Destructible Reliquary Monolith (shattered pedestal/rubble): low-profile walkable floor decal clamped <= L* 32 (mean 17.0, max 31.1), clean alpha cutout (border_a_max=0), generated with Grok Imagine and adopted via Sprite Maker v1.2."
+    },
+    {
+      "id": "src.layer4LightPoolRuby",
+      "path": "sources/light-pool-ruby.png",
+      "sha256": "af9bbbbd36bb061b653e5c1441b0fdd79c6b45b6a0d1d1f70f965f95605da056",
+      "description": "Localized steep-falloff ruby/crimson-violet light pool for cracked Reliquary Monolith Slot 0-9 glow and wave-responsive crimson-violet braziers (L* clamped <= 32). Adopted via Sprite Maker v1.2."
     }
   ],
   "steps": [
@@ -2936,6 +3026,126 @@
         "src.scarletPlateSE"
       ],
       "out": "scarletPlateSE"
+    },
+    {
+      "id": "adopt.floorStoneA",
+      "op": "adopt",
+      "in": [
+        "src.floorStoneA"
+      ],
+      "out": "floorStoneA"
+    },
+    {
+      "id": "adopt.floorStoneB",
+      "op": "adopt",
+      "in": [
+        "src.floorStoneB"
+      ],
+      "out": "floorStoneB"
+    },
+    {
+      "id": "adopt.gothicCornerCapSquare",
+      "op": "adopt",
+      "in": [
+        "src.gothicCornerCapSquare"
+      ],
+      "out": "gothicCornerCapSquare"
+    },
+    {
+      "id": "adopt.layer3FloorArchScarlet",
+      "op": "adopt",
+      "in": [
+        "src.layer3FloorArchScarlet"
+      ],
+      "out": "layer3FloorArchScarlet"
+    },
+    {
+      "id": "adopt.layer3FloorArchReliquary",
+      "op": "adopt",
+      "in": [
+        "src.layer3FloorArchReliquary"
+      ],
+      "out": "layer3FloorArchReliquary"
+    },
+    {
+      "id": "adopt.layer4MedallionMutedStone",
+      "op": "adopt",
+      "in": [
+        "src.layer4MedallionMutedStone"
+      ],
+      "out": "layer4MedallionMutedStone"
+    },
+    {
+      "id": "adopt.layer4LightPoolWarm",
+      "op": "adopt",
+      "in": [
+        "src.layer4LightPoolWarm"
+      ],
+      "out": "layer4LightPoolWarm"
+    },
+    {
+      "id": "adopt.layer4LightPoolCyan",
+      "op": "adopt",
+      "in": [
+        "src.layer4LightPoolCyan"
+      ],
+      "out": "layer4LightPoolCyan"
+    },
+    {
+      "id": "adopt.abyssSpiresPlateL5",
+      "op": "adopt",
+      "in": [
+        "src.abyssSpiresPlateL5"
+      ],
+      "out": "abyssSpiresPlateL5"
+    },
+    {
+      "id": "adopt.abyssAstrolabeInnerPlateL5",
+      "op": "adopt",
+      "in": [
+        "src.abyssAstrolabeInnerPlateL5"
+      ],
+      "out": "abyssAstrolabeInnerPlateL5"
+    },
+    {
+      "id": "adopt.abyssTwilightMist",
+      "op": "adopt",
+      "in": [
+        "src.abyssTwilightMist"
+      ],
+      "out": "abyssTwilightMist"
+    },
+    {
+      "id": "adopt.reliquaryMonolithIntact",
+      "op": "adopt",
+      "in": [
+        "src.reliquaryMonolithIntact"
+      ],
+      "out": "reliquaryMonolithIntact"
+    },
+    {
+      "id": "adopt.reliquaryMonolithCracked",
+      "op": "adopt",
+      "in": [
+        "src.reliquaryMonolithCracked"
+      ],
+      "out": "reliquaryMonolithCracked"
+    },
+    {
+      "id": "adopt.reliquaryMonolithRubble",
+      "op": "adopt",
+      "in": [
+        "src.reliquaryMonolithRubble"
+      ],
+      "out": "reliquaryMonolithRubble"
+    },
+    {
+      "id": "adopt.layer4LightPoolRuby",
+      "op": "adopt",
+      "in": [
+        "src.layer4LightPoolRuby"
+      ],
+      "out": "layer4LightPoolRuby"
     }
   ],
   "outputs": [
@@ -3570,22 +3780,10 @@
       "sha256": "c97222310011daf7a5f25e53cc630ceeb3f4edd0c1a73e7e9665a4fe4a39f1c0"
     },
     {
-      "file": "assets/abyss-spires-plate.png",
-      "from": "abyssSpiresPlateTwilight",
-      "kind": "declared-source",
-      "sha256": "ed721b0fe182cc8dc4173720ace92ff0f75e956ad7181ec259e32f345b52f736"
-    },
-    {
       "file": "assets/abyss-astrolabe-plate.png",
       "from": "abyssAstrolabePlateTwilight",
       "kind": "declared-source",
       "sha256": "3ef36b5fbceb1c9f7ad7a66f7264531de22a0950bda7454068c57fc25730134b"
-    },
-    {
-      "file": "assets/abyss-astrolabe-inner-plate.png",
-      "from": "abyssAstrolabeInnerTwilight",
-      "kind": "declared-source",
-      "sha256": "62f6cee97bb9c3b18ac0b6e78ecdef590371374d44863abae47031a7ab4cd514"
     },
     {
       "file": "assets/abyss-lantern-sprite.png",
@@ -3657,19 +3855,19 @@
       "file": "assets/gothic-wall-cap.png",
       "from": "gothicWallCap",
       "kind": "declared-source",
-      "sha256": "616a1d17358d2aecf02734cc5e50fcb6a20103e4e38f0685456e19465149d0e0"
+      "sha256": "2dba9b469635fa2544a36ffa1ed454de8ea4e384f8935d677f1bde63c54e7cec"
     },
     {
       "file": "assets/gothic-wall-south.png",
       "from": "gothicWallSouth",
       "kind": "declared-source",
-      "sha256": "9e2671002359f509e21d5a3b52f247e219f9190e4241c8d31c8198532862522e"
+      "sha256": "f370f4a21af0512c099fba381dfef36cdc20a03a8b9fb42df43e0fb10daf9ab8"
     },
     {
       "file": "assets/gothic-buttress-pier.png",
       "from": "gothicButtressPier",
       "kind": "declared-source",
-      "sha256": "364a26e406496a8a6fa70c7b37b0833fb8b3b454dd8915a1ef4b6d39527156b0"
+      "sha256": "202c405ec00683d7d160dfde4b7aa5b267da92f52a8ac6b84f72905cb0adbe36"
     },
     {
       "file": "assets/scarlet-plate-nw.png",
@@ -3694,6 +3892,96 @@
       "from": "scarletPlateSE",
       "kind": "declared-source",
       "sha256": "7eddb340ce61dd31e5930d1b000339d27f79de66b0860427f0c120a692148d97"
+    },
+    {
+      "file": "assets/floor-stone-a.png",
+      "from": "floorStoneA",
+      "kind": "declared-source",
+      "sha256": "9cc16374c452c2b706be605eea4c9158c10a89e898c23974c16c5804d836ab78"
+    },
+    {
+      "file": "assets/floor-stone-b.png",
+      "from": "floorStoneB",
+      "kind": "declared-source",
+      "sha256": "46d6caf5cdbbc133937cbb1e96047d5160353b7d8e8f1b0cf384275b8bec5890"
+    },
+    {
+      "file": "assets/gothic-corner-cap-square.png",
+      "from": "gothicCornerCapSquare",
+      "kind": "declared-source",
+      "sha256": "8fee9512f04365711f1f42914c7a7d552e2de57a141aaa9084971066cea45c0e"
+    },
+    {
+      "file": "assets/layer3-floor-architecture-scarlet_nave.png",
+      "from": "layer3FloorArchScarlet",
+      "kind": "declared-source",
+      "sha256": "9d6e6e9c30ac8029ab4b45fb32c98265481dbdac223b1b593c2c285e8a8bdc33"
+    },
+    {
+      "file": "assets/layer3-floor-architecture-reliquary.png",
+      "from": "layer3FloorArchReliquary",
+      "kind": "declared-source",
+      "sha256": "9b3544bfe96c32696a6e1b263bbc4108cb77595cd5f132ff33d25bd1bab77a0d"
+    },
+    {
+      "file": "assets/gothic-floor-medallion-muted-stone.png",
+      "from": "layer4MedallionMutedStone",
+      "kind": "declared-source",
+      "sha256": "e5556359a4e188cfe5cd291a0ef03243d304bbc0f50b34a93fbbbf0823f2550e"
+    },
+    {
+      "file": "assets/light-pool-warm.png",
+      "from": "layer4LightPoolWarm",
+      "kind": "declared-source",
+      "sha256": "0c1440b7c40a2e07734fe2494d20889638a7a92da8761aadd3ba1d410fc446b9"
+    },
+    {
+      "file": "assets/light-pool-cyan.png",
+      "from": "layer4LightPoolCyan",
+      "kind": "declared-source",
+      "sha256": "1e7981e462c5e5c06e74818578c79810d2b914ea586773e0175f81fc6454eed8"
+    },
+    {
+      "file": "assets/abyss-spires-plate.png",
+      "from": "abyssSpiresPlateL5",
+      "kind": "declared-source",
+      "sha256": "fec574fdaacdb3d2cab10a2dfbe211a0ffbf94188b2625818e9a153611ac9fa5"
+    },
+    {
+      "file": "assets/abyss-astrolabe-inner-plate.png",
+      "from": "abyssAstrolabeInnerPlateL5",
+      "kind": "declared-source",
+      "sha256": "1b88593b8efe48dfed3697128f8bacbbdb9d87b64f253bbab6406cabba6d3d59"
+    },
+    {
+      "file": "assets/abyss-twilight-mist.png",
+      "from": "abyssTwilightMist",
+      "kind": "declared-source",
+      "sha256": "44350016e2630fad72f7f4c179fa85ba6f1dba9fdf4330592bd52c26295f8e58"
+    },
+    {
+      "file": "assets/reliquary-monolith-intact.png",
+      "from": "reliquaryMonolithIntact",
+      "kind": "declared-source",
+      "sha256": "41d2b70dddce7b977b9ca9ca7642bcec861150221870a4a90417a431f3816e9d"
+    },
+    {
+      "file": "assets/reliquary-monolith-cracked.png",
+      "from": "reliquaryMonolithCracked",
+      "kind": "declared-source",
+      "sha256": "517ba3f97e1c2a306a92520efedd47c5b359e572b2100923063fb48515db267f"
+    },
+    {
+      "file": "assets/reliquary-monolith-rubble.png",
+      "from": "reliquaryMonolithRubble",
+      "kind": "declared-source",
+      "sha256": "5473053ee55a6a3f211c499a30296268349146014bb2a1390d33e6be4be33f94"
+    },
+    {
+      "file": "assets/light-pool-ruby.png",
+      "from": "layer4LightPoolRuby",
+      "kind": "declared-source",
+      "sha256": "af9bbbbd36bb061b653e5c1441b0fdd79c6b45b6a0d1d1f70f965f95605da056"
     }
   ],
   "listing": {
