@@ -4425,7 +4425,7 @@ function stepCombat(dt) {
   if (state.gems.length > 0) {
     magneticPickup(pPos, state.gems, {
       pullRadius: pullR, collectRadius: 26, accel: state.vacuumT > 0 ? 2800 : 1400, maxSpeed: maxSpd, curve: "smooth", dt, removeCollected: true,
-      onCollect: (g) => { const xpAmt = fastMode ? g.xp * 3 : g.xp; gainXp(xpAmt); ev("pickup", { xp: xpAmt, level: state.level }); if (g._pooled && isCrimsonDungeon() && state.naveV113 && state.naveV113.gemPool) state.naveV113.gemPool.release(g); if (E.audio) { const pitch = gemPitchChain ? gemPitchChain.next(state.t) : 1; E.audio.play("gem", { vol: 0.45, rate: pitch }); } },
+      onCollect: (g) => { const xpAmt = fastMode ? g.xp * 3 : g.xp; gainXp(xpAmt); ev("pickup", { xp: xpAmt, level: state.level }); if (g._pooled && isCrimsonDungeon() && state.naveV113 && state.naveV113.gemPool) state.naveV113.gemPool.release(g); if (E.audio) { const pc = gemPitchChain ? gemPitchChain.trigger(state.t) : null; if (!pc || pc.played) E.audio.play("gem", { vol: 0.45, rate: pc && Number.isFinite(pc.rate) && pc.rate > 0 ? pc.rate : 1 }); } },
     });
   }
   if (state.heals.length > 0) {
@@ -4514,7 +4514,8 @@ function drawEnemy(e) {
   const sx = sq ? sq.sx : 1, sy = sq ? sq.sy : 1;
   withTransform(ctx, e.x, e.y, 0, e.facing * sx, sy, () => {
     const eImg = IMG[e.sprite];
-    const useMesh = eImg && isCrimsonDungeon() && (e.isBoss || e.isElite || meshDeformEnemiesThisFrame < MESH_DEFORM_MAX_ENEMIES_PER_FRAME);
+    // Sprite Mesh Deformer v1 on heroes, bosses and elites only; regular swarm mobs use the standard fast sprite draw.
+    const useMesh = eImg && isCrimsonDungeon() && (e.isBoss || e.isElite);
     if (useMesh) {
       const m = (e.isBoss || e.isElite) ? BOSS_DEFORM_MESH : ENEMY_DEFORM_MESH;
       resetMesh(m);
