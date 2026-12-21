@@ -1594,28 +1594,69 @@ const ABYSS_PARALLAX = Object.freeze({
   astrolabe: 0.24,
   mist: 0.38,
 });
-const ABYSS_ASTROLABE_RAD_PER_SEC = 0.02;
+const ABYSS_ASTROLABE_OUTER_RAD_PER_SEC = 0.025;
+const ABYSS_ASTROLABE_INNER_RAD_PER_SEC = -0.04;
+const ABYSS_ASTROLABE_RAD_PER_SEC = ABYSS_ASTROLABE_OUTER_RAD_PER_SEC;
 const DROP_OFF_SKIRT_DEPTH_PX = 48;
 
 const abyssFx = modules.effectsSystem.createEffects({
-  maxParticles: 96,
+  maxParticles: 128,
   seed: SEED + 913,
   presets: {
-    chasmEmber: {
+    chasmGoldSpark: {
       count: 1,
-      speed: [8, 20],
-      angle: [-Math.PI * 0.62, -Math.PI * 0.38],
-      life: [3.2, 5.6],
-      size: [3.5, 6.2],
-      grow: 0.55,
-      gravity: -7,
-      drag: 0.25,
-      alpha: 0.46,
+      speed: [10, 24],
+      angle: [-Math.PI * 0.64, -Math.PI * 0.36],
+      life: [3.0, 5.4],
+      size: [2.4, 4.4],
+      grow: 0.45,
+      gravity: -8,
+      drag: 0.22,
+      alpha: 0.62,
       shape: "circle",
-      colorOverLife: ["#621c26", "#46131c", "#26090f"],
+      colorOverLife: ["#c8a44e", "#9a6c28", "#422a12"],
+    },
+    chasmVioletWisp: {
+      count: 1,
+      speed: [7, 18],
+      angle: [-Math.PI * 0.68, -Math.PI * 0.32],
+      life: [3.8, 6.4],
+      size: [3.2, 5.8],
+      grow: 0.65,
+      gravity: -6,
+      drag: 0.28,
+      alpha: 0.56,
+      shape: "circle",
+      colorOverLife: ["#9868d8", "#6236a8", "#24124e"],
+    },
+    chasmCyanMote: {
+      count: 1,
+      speed: [9, 21],
+      angle: [-Math.PI * 0.60, -Math.PI * 0.40],
+      life: [3.2, 5.2],
+      size: [2.2, 4.0],
+      grow: 0.5,
+      gravity: -7,
+      drag: 0.24,
+      alpha: 0.52,
+      shape: "circle",
+      colorOverLife: ["#4eb8cc", "#267c98", "#102e46"],
     },
   },
 });
+
+const ABYSS_LANTERN_SPOTS = Object.freeze([
+  { x: 110, y: 140, depth: 0.32, scale: 0.85, phase: 0.3 },
+  { x: 260, y: 420, depth: 0.38, scale: 1.05, phase: 1.4 },
+  { x: 430, y: 210, depth: 0.32, scale: 0.80, phase: 2.6 },
+  { x: 610, y: 470, depth: 0.38, scale: 1.00, phase: 3.8 },
+  { x: 780, y: 165, depth: 0.32, scale: 0.88, phase: 4.9 },
+  { x: 890, y: 390, depth: 0.38, scale: 1.02, phase: 5.7 },
+  { x: 185, y: 290, depth: 0.38, scale: 0.96, phase: 0.9 },
+  { x: 520, y: 95,  depth: 0.32, scale: 0.78, phase: 2.1 },
+  { x: 720, y: 310, depth: 0.38, scale: 0.94, phase: 3.3 },
+  { x: 350, y: 495, depth: 0.32, scale: 0.84, phase: 4.4 },
+]);
 
 const scarletAbyssState = {
   mapId: null,
@@ -1739,10 +1780,11 @@ function initScarletParallaxAbyss(dmap) {
 
   const cx = (dmap.width || 4000) * 0.5;
   const cy = (dmap.height || 3200) * 0.65;
-  for (let i = 0; i < 28; i++) {
+  const presets = ["chasmGoldSpark", "chasmVioletWisp", "chasmCyanMote"];
+  for (let i = 0; i < 36; i++) {
     const px = cx * ABYSS_PARALLAX.mist + (E.rng() - 0.5) * VIEW_W * 1.6;
     const py = cy * ABYSS_PARALLAX.mist + (E.rng() - 0.5) * VIEW_H * 1.6;
-    abyssFx.burst("chasmEmber", px, py);
+    abyssFx.burst(presets[i % presets.length], px, py);
   }
   abyssFx.step(0.5);
   scarletAbyssState.lastOffsets.skirtSegments =
@@ -1755,12 +1797,62 @@ function stepScarletParallaxAbyss(dt) {
   const camX = Math.round(viewX()), camY = Math.round(viewY());
   const p3x = Math.round(camX * ABYSS_PARALLAX.mist);
   const p3y = Math.round(camY * ABYSS_PARALLAX.mist);
-  scarletAbyssState.emberAcc += dt * 4.5;
+  const presets = ["chasmGoldSpark", "chasmVioletWisp", "chasmCyanMote"];
+  scarletAbyssState.emberAcc += dt * 5.5;
   while (scarletAbyssState.emberAcc >= 1) {
     scarletAbyssState.emberAcc -= 1;
-    abyssFx.burst("chasmEmber", p3x + E.rng() * VIEW_W, p3y + VIEW_H * (0.2 + E.rng() * 0.85));
+    const kind = presets[Math.floor(E.rng() * presets.length)];
+    abyssFx.burst(kind, p3x + E.rng() * VIEW_W, p3y + VIEW_H * (0.15 + E.rng() * 0.85));
   }
   abyssFx.step(dt);
+}
+
+function drawScarletLeyLineConduits(targetCtx, dmap, camX, camY, ovMode) {
+  const cs = dmap.cellSize || 40;
+  const ovTile = 7;
+  const pxs = ovMode ? ovTile / cs : 1;
+  const pox = ovMode ? Math.round((VIEW_W - dmap.cols * ovTile) * 0.5) : -camX;
+  const poy = ovMode ? Math.round((VIEW_H - dmap.rows * ovTile) * 0.5) : -camY;
+  const mapCx = (dmap.width || 4000) * 0.5;
+  const mapCy = (dmap.height || 3200) * 0.5;
+  const specs = (smartTileBasins && smartTileBasins.length >= 4)
+    ? smartTileBasins
+    : (dmap._reliquary ? RELIQUARY_BASIN_SPECS : SCARLET_BASIN_SPECS).map((sp) => ({
+        cx: (sp.gx0 + sp.w * 0.5) * cs,
+        cy: (sp.gy0 + sp.h * 0.5) * cs,
+      }));
+  for (let i = 0; i < specs.length; i++) {
+    const b = specs[i];
+    const dx = b.cx - mapCx;
+    const dy = b.cy - mapCy;
+    const len = Math.hypot(dx, dy) || 1;
+    // Start deep in the outer chasm outside the arena perimeter and feed inward toward the basin
+    const ox = b.cx + (dx / len) * 920;
+    const oy = b.cy + (dy / len) * 920;
+    const sx0 = Math.round(pox + ox * pxs);
+    const sy0 = Math.round(poy + oy * pxs);
+    const sx1 = Math.round(pox + b.cx * pxs);
+    const sy1 = Math.round(poy + b.cy * pxs);
+    const segDx = sx1 - sx0, segDy = sy1 - sy0;
+    const segLen = Math.hypot(segDx, segDy);
+    if (segLen < 8) continue;
+    const ang = Math.atan2(segDy, segDx);
+    const isRuby = (i & 1) === 1;
+    const coreColor = isRuby ? "#d84878" : "#3ad8e8";
+    const glowColor = isRuby ? "#8c2448" : "#c8a248";
+    const pulse = 0.20 + 0.10 * Math.sin(state.t * 2.2 + i * 1.57);
+    withTransform(targetCtx, sx0, sy0, ang, 1, 1, () => {
+      drawRect(targetCtx, 0, -3, segLen, 6, glowColor, pulse * 0.55);
+      drawRect(targetCtx, 0, -1, segLen, 2, coreColor, pulse);
+      // Traveling arcane energy packets flowing upward from chasm toward the basin
+      for (let k = 0; k < 3; k++) {
+        const u = ((state.t * 0.32 + i * 0.19 + k / 3) % 1);
+        const px = Math.round(u * segLen);
+        const pktW = Math.max(10, Math.round((ovMode ? 18 : 34)));
+        drawRect(targetCtx, px - pktW * 0.5, -2, pktW, 4, isRuby ? "#ff7ca8" : "#ffe694", 0.36 * Math.sin(u * Math.PI));
+      }
+    });
+  }
 }
 
 function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
@@ -1772,10 +1864,10 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
   const relX = ovMode ? 0 : (camX - mapCx);
   const relY = ovMode ? 0 : (camY - mapCy);
 
-  // Layer 0 — Deep Crimson Abyss Base (Parallax 0.05x, strictly L* 3-7)
+  // Layer 0 — Deep Chasm Atmosphere (Parallax 0.05x): midnight indigo-sapphire gradient + emerald-teal abyssal depth glow
   const l0x = ovMode ? 0 : Math.round(-relX * ABYSS_PARALLAX.base);
   const l0y = ovMode ? 0 : Math.round(-relY * ABYSS_PARALLAX.base);
-  drawRect(targetCtx, 0, 0, VIEW_W, VIEW_H, "#241420", 1);
+  drawRect(targetCtx, 0, 0, VIEW_W, VIEW_H, "#0b1126", 1);
   if (IMG.abyssChasmBase) {
     const bw = VIEW_W + 260, bh = VIEW_H + 180;
     const cx0 = Math.round(VIEW_W * 0.5 + clamp(l0x, -120, 120));
@@ -1783,80 +1875,92 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
     drawSprite(targetCtx, IMG.abyssChasmBase, cx0, cy0, { w: bw, h: bh, alpha: 1 });
   }
 
-  // Layer 1 — Distant Sunken Cathedral Spires & Inverted Arches (Parallax 0.14x, strictly L* 6-10)
+  // Layer 1 — Sunken Cathedral & Stained-Glass Spires (Parallax 0.14x, Grok Imagine Plate A)
   const l1x = ovMode ? 0 : Math.round(camX * ABYSS_PARALLAX.spires);
   const l1y = ovMode ? 0 : Math.round(camY * ABYSS_PARALLAX.spires);
   const spiresImg = IMG.abyssSpiresPlate || IMG.abyssCathedralSpires;
   if (spiresImg) {
-    const tw = ovMode ? 360 : 512;
-    const th = ovMode ? 360 : 512;
+    const tw = ovMode ? 420 : 640;
+    const th = ovMode ? 420 : 640;
     const oy = ((l1y % th) + th) % th;
     let rowIdx = Math.floor(l1y / th);
     for (let y = -oy - th * 0.5; y < VIEW_H + th; y += th) {
       const stagger = (rowIdx & 1) ? Math.round(tw * 0.5) : 0;
       const sx0 = ((l1x + stagger) % tw + tw) % tw;
       for (let x = -sx0 - tw * 0.5; x < VIEW_W + tw; x += tw) {
-        drawSprite(targetCtx, spiresImg, Math.round(x + tw * 0.5), Math.round(y + th * 0.5), { w: tw + 24, h: th + 24, alpha: 1 });
+        drawSprite(targetCtx, spiresImg, Math.round(x + tw * 0.5), Math.round(y + th * 0.5), { w: tw + 16, h: th + 16, alpha: 0.92 });
       }
       rowIdx++;
     }
   }
 
-  // Layer 2 — Giant Slowly Rotating Astrolabe / Blood-Sigil Rings (Parallax 0.24x, 0.02 rad/s, L* 8-12, alpha ~0.16)
+  // Arcane Energy Conduits: pulsing cyan-gold and ruby ley-line streams feeding the 4 tactical basins
+  drawScarletLeyLineConduits(targetCtx, dmap, camX, camY, ovMode);
+
+  // Layer 2 — Sharp Counter-Rotating Celestial & Blood-Gold Astrolabe (Parallax 0.24x: outer +0.025 rad/s, inner -0.04 rad/s)
   const l2x = ovMode ? 0 : Math.round(-relX * ABYSS_PARALLAX.astrolabe);
   const l2y = ovMode ? 0 : Math.round(-relY * ABYSS_PARALLAX.astrolabe);
-  const astroAngle = state.t * ABYSS_ASTROLABE_RAD_PER_SEC;
-  const astroImg = IMG.abyssAstrolabePlate || IMG.abyssAstrolabeRings;
-  if (astroImg) {
-    const mainR = ovMode ? 740 : 820;
+  const astroOuterAngle = state.t * ABYSS_ASTROLABE_OUTER_RAD_PER_SEC;
+  const astroInnerAngle = state.t * ABYSS_ASTROLABE_INNER_RAD_PER_SEC;
+  const astroOuterImg = IMG.abyssAstrolabePlate || IMG.abyssAstrolabeRings;
+  const astroInnerImg = IMG.abyssAstrolabeInnerPlate || null;
+  if (astroOuterImg) {
+    const mainR = ovMode ? 760 : 840;
     const sideR = ovMode ? 480 : 620;
     const ringCenters = [
-      { cx: Math.round(VIEW_W * 0.5 + l2x), cy: Math.round(VIEW_H * 0.5 + l2y), size: mainR, angle: astroAngle, alpha: 0.62 },
-      { cx: Math.round(VIEW_W * 0.5 + l2x - 620), cy: Math.round(VIEW_H * 0.5 + l2y + 220), size: sideR, angle: -astroAngle * 0.85, alpha: 0.5 },
-      { cx: Math.round(VIEW_W * 0.5 + l2x + 620), cy: Math.round(VIEW_H * 0.5 + l2y - 220), size: sideR, angle: -astroAngle * 0.85, alpha: 0.5 },
+      { cx: Math.round(VIEW_W * 0.5 + l2x), cy: Math.round(VIEW_H * 0.5 + l2y), size: mainR, outerAng: astroOuterAngle, innerAng: astroInnerAngle, alpha: 0.72 },
+      { cx: Math.round(VIEW_W * 0.5 + l2x - 620), cy: Math.round(VIEW_H * 0.5 + l2y + 220), size: sideR, outerAng: -astroOuterAngle, innerAng: -astroInnerAngle, alpha: 0.62 },
+      { cx: Math.round(VIEW_W * 0.5 + l2x + 620), cy: Math.round(VIEW_H * 0.5 + l2y - 220), size: sideR, outerAng: -astroOuterAngle, innerAng: -astroInnerAngle, alpha: 0.62 },
     ];
-    // Hybrid pass: outer chasm astrolabe discs anchored in WORLD space inside the exposed void flanking the arena,
-    // so the engraved rotating disc is visible beside the cantilevered floor in overview and at the arena edges.
+    // World-anchored outer-chasm counter-rotating astrolabes in the exposed void flanking the arena
     const astroWorld = [
-      { x: 5.2 * 40, y: 57.0 * 40, size: 560, dir: 1 },
-      { x: 94.8 * 40, y: 25.0 * 40, size: 560, dir: -1 },
-      { x: 80.0 * 40, y: 75.0 * 40, size: 440, dir: -1 },
-      { x: 21.0 * 40, y: 6.0 * 40, size: 440, dir: 1 },
+      { x: 5.5 * 40, y: 56.0 * 40, size: 580, dir: 1 },
+      { x: 94.5 * 40, y: 26.0 * 40, size: 580, dir: -1 },
+      { x: 82.0 * 40, y: 74.0 * 40, size: 460, dir: -1 },
+      { x: 20.0 * 40, y: 7.0 * 40, size: 460, dir: 1 },
     ];
     const ovTile = 7;
     const pxs = ovMode ? ovTile / (dmap.cellSize || 40) : 1;
     const pox = ovMode ? Math.round((VIEW_W - dmap.cols * ovTile) * 0.5) : -camX;
     const poy = ovMode ? Math.round((VIEW_H - dmap.rows * ovTile) * 0.5) : -camY;
     for (const aw of astroWorld) {
-      const wx = aw.x, wy = aw.y;
       ringCenters.push({
-        cx: Math.round(pox + wx * pxs),
-        cy: Math.round(poy + wy * pxs),
-        size: Math.max(24, Math.round(aw.size * pxs)),
-        angle: aw.dir * astroAngle,
-        alpha: 0.78,
+        cx: Math.round(pox + aw.x * pxs),
+        cy: Math.round(poy + aw.y * pxs),
+        size: Math.max(32, Math.round(aw.size * pxs)),
+        outerAng: aw.dir * astroOuterAngle,
+        innerAng: aw.dir * astroInnerAngle,
+        alpha: 0.86,
         flat: 1.0,
       });
     }
     for (const rc of ringCenters) {
-      if (rc.cx + rc.size < -120 || rc.cx - rc.size > VIEW_W + 120 || rc.cy + rc.size < -120 || rc.cy - rc.size > VIEW_H + 120) continue;
-      withTransform(targetCtx, rc.cx, rc.cy, 0, 1.0, rc.flat || 0.72, () => {
-        drawSprite(targetCtx, astroImg, 0, 0, { w: rc.size, h: rc.size, angle: rc.angle, alpha: rc.alpha });
+      if (rc.cx + rc.size < -140 || rc.cx - rc.size > VIEW_W + 140 || rc.cy + rc.size < -140 || rc.cy - rc.size > VIEW_H + 140) continue;
+      withTransform(targetCtx, rc.cx, rc.cy, 0, 1.0, rc.flat || 0.76, () => {
+        drawSprite(targetCtx, astroOuterImg, 0, 0, { w: rc.size, h: rc.size, angle: rc.outerAng, alpha: rc.alpha });
+        if (astroInnerImg) {
+          const innerSize = Math.round(rc.size * 0.60);
+          drawSprite(targetCtx, astroInnerImg, 0, 0, { w: innerSize, h: innerSize, angle: rc.innerAng, alpha: Math.min(0.92, rc.alpha + 0.06) });
+        }
       });
     }
   }
 
-  // Layer 3 — Drifting Chasm Mist & Rising Ritual Embers (Parallax 0.38x, strictly muted L* <= 14)
+  // Layer 3 — Drifting Cathedral Lanterns & Rising Spirit Motes (Parallax 0.38x, zero muddy fog)
   const l3x = ovMode ? Math.round(state.t * 10) : Math.round(camX * ABYSS_PARALLAX.mist + state.t * 12);
   const l3y = ovMode ? Math.round(-state.t * 4) : Math.round(camY * ABYSS_PARALLAX.mist - state.t * 5);
-  if (IMG.abyssChasmMist) {
-    const mw = 540, mh = 540;
-    const mx = ((l3x % mw) + mw) % mw;
-    const my = ((l3y % mh) + mh) % mh;
-    for (let y = -my - mh * 0.5; y < VIEW_H + mh; y += mh) {
-      for (let x = -mx - mw * 0.5; x < VIEW_W + mw; x += mw) {
-        drawSprite(targetCtx, IMG.abyssChasmMist, Math.round(x + mw * 0.5), Math.round(y + mh * 0.5), { w: mw + 32, h: mh + 32, alpha: 0.22 });
-      }
+  if (IMG.abyssLanternSprite) {
+    for (let i = 0; i < ABYSS_LANTERN_SPOTS.length; i++) {
+      const lt = ABYSS_LANTERN_SPOTS[i];
+      const lx = ovMode
+        ? lt.x
+        : ((((lt.x - Math.round(camX * lt.depth)) % (VIEW_W + 140)) + (VIEW_W + 140)) % (VIEW_W + 140)) - 70;
+      const ly = ovMode
+        ? lt.y
+        : ((((lt.y - Math.round(camY * lt.depth) - Math.round(state.t * (4 + (i % 3) * 2))) % (VIEW_H + 120)) + (VIEW_H + 120)) % (VIEW_H + 120)) - 60;
+      const sway = Math.sin(state.t * (1.2 + (i % 4) * 0.25) + lt.phase) * 0.09;
+      const sz = Math.round((ovMode ? 24 : 38) * lt.scale);
+      drawSprite(targetCtx, IMG.abyssLanternSprite, lx, ly, { w: sz, h: sz, angle: sway, alpha: 0.90 });
     }
   }
   const fxOffX = ovMode ? Math.round((dmap.width * 0.5) * ABYSS_PARALLAX.mist - VIEW_W * 0.5) : Math.round(camX * ABYSS_PARALLAX.mist);
@@ -1872,8 +1976,10 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
     l1x, l1y,
     l2x, l2y,
     l3x, l3y,
-    astrolabeAngle: +astroAngle.toFixed(5),
+    astrolabeAngle: +astroOuterAngle.toFixed(5),
+    astrolabeInnerAngle: +astroInnerAngle.toFixed(5),
     activeEmbers: fxStats.activeParticles || 0,
+    lanternCount: ABYSS_LANTERN_SPOTS.length,
     skirtSegments: scarletAbyssState.southRuns.length + scarletAbyssState.westFlanks.length + scarletAbyssState.eastFlanks.length,
     active: true,
   };
@@ -1893,25 +1999,26 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
       drawSprite(targetCtx, IMG.dropOffSkirtScarlet, Math.round(x + segW * 0.5), Math.round(run.y + run.h * 0.5), {
         w: segW + 1,
         h: run.h,
-        alpha: 0.98,
+        alpha: 0.99,
       });
       x += segW;
     }
-    drawRect(targetCtx, run.x, run.y, run.w, 2, "#8f4b5e", 0.55);
+    // Crisp cool-cyan / moonlight bevel rim separating playable floor from the abyss (L* ~19 rendered)
+    drawRect(targetCtx, run.x, run.y, run.w, 3, "#7ce2ff", 0.72);
   }
   for (const fl of scarletAbyssState.westFlanks) {
     if (fl.x + fl.w < visX - pad || fl.x > visX + visW + pad || fl.y + fl.h < visY - pad || fl.y > visY + visH + pad) continue;
-    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#22141a", 0.92);
-    drawRect(targetCtx, fl.x, fl.y, 2, fl.h, "#6f3c4c", 0.45);
+    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#0d1628", 0.95);
+    drawRect(targetCtx, fl.x, fl.y, 2, fl.h, "#5cc0e0", 0.52);
   }
   for (const fl of scarletAbyssState.eastFlanks) {
     if (fl.x + fl.w < visX - pad || fl.x > visX + visW + pad || fl.y + fl.h < visY - pad || fl.y > visY + visH + pad) continue;
-    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#180d12", 0.94);
-    drawRect(targetCtx, fl.x + fl.w - 2, fl.y, 2, fl.h, "#0c0508", 0.65);
+    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#080e1c", 0.96);
+    drawRect(targetCtx, fl.x + fl.w - 2, fl.y, 2, fl.h, "#040812", 0.72);
   }
   for (const nr of scarletAbyssState.northRims) {
     if (nr.x + nr.w < visX - pad || nr.x > visX + visW + pad || nr.y + nr.h < visY - pad || nr.y > visY + visH + pad) continue;
-    drawRect(targetCtx, nr.x, nr.y, nr.w, nr.h, "#7d4556", 0.48);
+    drawRect(targetCtx, nr.x, nr.y, nr.w, nr.h, "#64c6e4", 0.54);
   }
 }
 
@@ -1932,9 +2039,11 @@ const ART = {
   abyssAstrolabeRings: "./assets/abyss-astrolabe-rings.png",
   abyssChasmMist: "./assets/abyss-chasm-mist.png",
   dropOffSkirtScarlet: "./assets/drop-off-skirt-scarlet.png",
-  // Hybrid lifted-visibility plates (Grok Imagine + Sprite Maker v1.2)
+  // Twilight lifted-visibility plates (Grok Imagine + Sprite Maker v1.2)
   abyssSpiresPlate: "./assets/abyss-spires-plate.png",
   abyssAstrolabePlate: "./assets/abyss-astrolabe-plate.png",
+  abyssAstrolabeInnerPlate: "./assets/abyss-astrolabe-inner-plate.png",
+  abyssLanternSprite: "./assets/abyss-lantern-sprite.png",
   floorScarletV2: "./assets/floor-scarlet-v2.png",
   borderTrimScarlet: "./assets/border-trim-scarlet.png",
   carpetScarlet: "./assets/carpet-scarlet.png",
@@ -5277,14 +5386,14 @@ function step(dt) {
 // ---------- drawing ----------
 const GOLD = "#e8c36a", GOLD_DIM = "#8a6a2e", CRIMSON = "#b3122e", INK = "#12060a";
 function label(text, x, y, size, color) {
-  nameTag(ctx, x, y, text, color, { font: "bold " + size + "px Georgia, 'Times New Roman', serif", stroke: INK, lineWidth: Math.max(3, size * 0.28) });
+  nameTag(ctx, x, y, text, color, { font: "bold " + size + "px Georgia, 'Times New Roman', serif", stroke: INK, lineWidth: Math.max(2, size * 0.22) });
 }
 // Sprite System v2.7 nameTag align
 function labelLeft(text, x, y, size, color) {
-  nameTag(ctx, x, y, text, color, { font: "bold " + size + "px Georgia, 'Times New Roman', serif", stroke: INK, lineWidth: Math.max(3, size * 0.28), align: "left" });
+  nameTag(ctx, x, y, text, color, { font: "bold " + size + "px Georgia, 'Times New Roman', serif", stroke: INK, lineWidth: Math.max(2, size * 0.22), align: "left" });
 }
 function labelRight(text, x, y, size, color) {
-  nameTag(ctx, x, y, text, color, { font: "bold " + size + "px Georgia, 'Times New Roman', serif", stroke: INK, lineWidth: Math.max(3, size * 0.28), align: "right" });
+  nameTag(ctx, x, y, text, color, { font: "bold " + size + "px Georgia, 'Times New Roman', serif", stroke: INK, lineWidth: Math.max(2, size * 0.22), align: "right" });
 }
 
 function drawBorder(vx, vy) {
@@ -6112,7 +6221,23 @@ function drawEndOverlay() {
 
 function render() {
   cardRenderCount++;
-  clearFrame(ctx, VIEW_W, VIEW_H, "#0c0608");
+  const isTitleHi = state.mode === "title";
+  syncCanvasResolution(isTitleHi);
+  if (isTitleHi) {
+    const hs = Display.hiScale || 1;
+    clearFrame(ctx, canvas.width, canvas.height, "#0b1126");
+    withTransform(ctx, 0, 0, 0, hs, hs, () => {
+      const vxT = Math.round(viewX()), vyT = Math.round(viewY());
+      if (isScarletChasmActive()) {
+        drawScarletParallaxAbyss(ctx, vxT, vyT, false);
+      } else if (IMG.floor) {
+        drawTiledFloor(ctx, IMG.floor, vxT, vyT, VIEW_W, VIEW_H, TILE);
+      }
+      drawTitleOverlay();
+    });
+    return;
+  }
+  clearFrame(ctx, VIEW_W, VIEW_H, "#0b1126");
   const shake = fx.getShakeOffset ? fx.getShakeOffset() : fx.offset();
   const vx = viewX(), vy = viewY();
   // integer-aligned camera so the combineAB mask cache and the live Smart Tile / 2D passes never disagree by 1 px
@@ -6675,14 +6800,27 @@ loadAssets(ART).then((imgs) => {
 // Display only: the simulation keeps its fixed 960x540 logical view, so determinism is unchanged. The canvas is scaled
 // uniformly to the window (centred, dark bars only when the window aspect is not 16:9). Input System v1.1 pointer()
 // reports CSS pixels inside the canvas element, so pointer / joystick coordinates are mapped back to logical pixels.
-const Display = { scale: 1 };
+const Display = { scale: 1, hiScale: 1 };
+function syncCanvasResolution(hiRes) {
+  if (!canvas) return;
+  const targetScale = hiRes ? Display.hiScale : 1;
+  const tw = Math.round(VIEW_W * targetScale);
+  const th = Math.round(VIEW_H * targetScale);
+  if (canvas.width !== tw || canvas.height !== th) {
+    canvas.width = tw;
+    canvas.height = th;
+  }
+}
 function fitCanvas() {
   if (!canvas || typeof window === "undefined") return;
   const ww = window.innerWidth || VIEW_W, wh = window.innerHeight || VIEW_H;
   const s = Math.max(0.05, Math.min(ww / VIEW_W, wh / VIEW_H));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
   Display.scale = s;
+  Display.hiScale = Math.min(2.5, Math.max(1, s * dpr));
   canvas.style.width = (VIEW_W * s) + "px";
   canvas.style.height = (VIEW_H * s) + "px";
+  syncCanvasResolution(state.mode === "title");
 }
 if (typeof window !== "undefined" && canvas) {
   fitCanvas();

@@ -681,6 +681,18 @@
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
+    },
+    "abyss-astrolabe-inner-plate": {
+      "file": "assets/abyss-astrolabe-inner-plate.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "abyss-lantern-sprite": {
+      "file": "assets/abyss-lantern-sprite.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
     }
   }
 }

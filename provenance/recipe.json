@@ -701,6 +701,42 @@
       "path": "sources/drop-off-skirt-hybrid-src.png",
       "sha256": "1fe3c0616744b2ef57cd459d6d0343ee8edbbf3ce025dbf708d4c053c71f6a9c",
       "description": "Hybrid 48px 2.5D vertical weathered gothic masonry drop-off skirt with clear top bevel edge, from the Grok Imagine skirt painting, lifted so masonry reads on standard screens, adopted via Sprite Maker v1.2"
+    },
+    {
+      "id": "src.abyssChasmBaseTwilight",
+      "path": "sources/abyss-chasm-base-twilight-src.png",
+      "sha256": "39f7ecb4dc242fb357c8ff6697ff3bba455eea3a6bc6222f7e3e26f69ee7dcf0",
+      "description": "Twilight midnight indigo-sapphire chasm base with emerald-teal depth glow (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.abyssSpiresPlateTwilight",
+      "path": "sources/abyss-spires-plate-twilight-src.png",
+      "sha256": "ed721b0fe182cc8dc4173720ace92ff0f75e956ad7181ec259e32f345b52f736",
+      "description": "Sharp sunken gothic cathedrals & illuminated sapphire/amethyst/amber stained-glass lancets (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.abyssAstrolabePlateTwilight",
+      "path": "sources/abyss-astrolabe-plate-twilight-src.png",
+      "sha256": "3ef36b5fbceb1c9f7ad7a66f7264531de22a0950bda7454068c57fc25730134b",
+      "description": "Sharp rotating outer celestial gold/cyan-teal/ruby astrolabe ring alpha cutout (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.abyssAstrolabeInnerTwilight",
+      "path": "sources/abyss-astrolabe-inner-twilight-src.png",
+      "sha256": "62f6cee97bb9c3b18ac0b6e78ecdef590371374d44863abae47031a7ab4cd514",
+      "description": "Sharp counter-rotating inner celestial gold/cyan-teal/ruby astrolabe dial alpha cutout (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.dropOffSkirtTwilight",
+      "path": "sources/drop-off-skirt-twilight-src.png",
+      "sha256": "c97222310011daf7a5f25e53cc630ceeb3f4edd0c1a73e7e9665a4fe4a39f1c0",
+      "description": "48px 2.5D gothic obsidian-slate drop-off skirt with cool-cyan moonlight top bevel (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.abyssLanternTwilight",
+      "path": "sources/abyss-lantern-twilight-src.png",
+      "sha256": "189d75f5f706768271ab0b5df179d3b31297feef4d3cbd04fa4b7b0cc1aa4ff6",
+      "description": "Swaying gothic hanging abyssal lantern with amber-gold flame & violet-cyan rim alpha cutout (Grok Imagine + Sprite Maker v1.2)"
     }
   ],
   "steps": [
@@ -2614,6 +2650,54 @@
         "src.dropOffSkirtHybrid"
       ],
       "out": "dropOffSkirtHybrid"
+    },
+    {
+      "id": "adopt.abyssChasmBaseTwilight",
+      "op": "adopt",
+      "in": [
+        "src.abyssChasmBaseTwilight"
+      ],
+      "out": "abyssChasmBaseTwilight"
+    },
+    {
+      "id": "adopt.abyssSpiresPlateTwilight",
+      "op": "adopt",
+      "in": [
+        "src.abyssSpiresPlateTwilight"
+      ],
+      "out": "abyssSpiresPlateTwilight"
+    },
+    {
+      "id": "adopt.abyssAstrolabePlateTwilight",
+      "op": "adopt",
+      "in": [
+        "src.abyssAstrolabePlateTwilight"
+      ],
+      "out": "abyssAstrolabePlateTwilight"
+    },
+    {
+      "id": "adopt.abyssAstrolabeInnerTwilight",
+      "op": "adopt",
+      "in": [
+        "src.abyssAstrolabeInnerTwilight"
+      ],
+      "out": "abyssAstrolabeInnerTwilight"
+    },
+    {
+      "id": "adopt.dropOffSkirtTwilight",
+      "op": "adopt",
+      "in": [
+        "src.dropOffSkirtTwilight"
+      ],
+      "out": "dropOffSkirtTwilight"
+    },
+    {
+      "id": "adopt.abyssLanternTwilight",
+      "op": "adopt",
+      "in": [
+        "src.abyssLanternTwilight"
+      ],
+      "out": "abyssLanternTwilight"
     }
   ],
   "outputs": [
@@ -3219,9 +3303,9 @@
     },
     {
       "file": "assets/abyss-chasm-base.png",
-      "from": "abyssChasmBaseHybrid",
+      "from": "abyssChasmBaseTwilight",
       "kind": "declared-source",
-      "sha256": "82a33d13042800e71e4d912f9eea220aabddd7aef3dab8fd2daff81dd451a807"
+      "sha256": "39f7ecb4dc242fb357c8ff6697ff3bba455eea3a6bc6222f7e3e26f69ee7dcf0"
     },
     {
       "file": "assets/abyss-cathedral-spires.png",
@@ -3243,21 +3327,33 @@
     },
     {
       "file": "assets/drop-off-skirt-scarlet.png",
-      "from": "dropOffSkirtHybrid",
+      "from": "dropOffSkirtTwilight",
       "kind": "declared-source",
-      "sha256": "1fe3c0616744b2ef57cd459d6d0343ee8edbbf3ce025dbf708d4c053c71f6a9c"
+      "sha256": "c97222310011daf7a5f25e53cc630ceeb3f4edd0c1a73e7e9665a4fe4a39f1c0"
     },
     {
       "file": "assets/abyss-spires-plate.png",
-      "from": "abyssSpiresPlate",
+      "from": "abyssSpiresPlateTwilight",
       "kind": "declared-source",
-      "sha256": "f32724bd666cd0c0b51dabee37958d75968bf51c9100bcfe95a4f740d37d6474"
+      "sha256": "ed721b0fe182cc8dc4173720ace92ff0f75e956ad7181ec259e32f345b52f736"
     },
     {
       "file": "assets/abyss-astrolabe-plate.png",
-      "from": "abyssAstrolabePlate",
+      "from": "abyssAstrolabePlateTwilight",
       "kind": "declared-source",
-      "sha256": "4d03f928cd483f56aa1a05a0ed9941c5eedc7567c2b105900176f7a16f29aa9e"
+      "sha256": "3ef36b5fbceb1c9f7ad7a66f7264531de22a0950bda7454068c57fc25730134b"
+    },
+    {
+      "file": "assets/abyss-astrolabe-inner-plate.png",
+      "from": "abyssAstrolabeInnerTwilight",
+      "kind": "declared-source",
+      "sha256": "62f6cee97bb9c3b18ac0b6e78ecdef590371374d44863abae47031a7ab4cd514"
+    },
+    {
+      "file": "assets/abyss-lantern-sprite.png",
+      "from": "abyssLanternTwilight",
+      "kind": "declared-source",
+      "sha256": "189d75f5f706768271ab0b5df179d3b31297feef4d3cbd04fa4b7b0cc1aa4ff6"
     }
   ],
   "listing": {
