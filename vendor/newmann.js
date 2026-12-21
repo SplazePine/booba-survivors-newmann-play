@@ -1,5 +1,5 @@
 /**
- * Newmann Game Engine front door (engine-frontdoor v1.9, PROPOSED 2026-12-20; v1.8 kept unchanged).
+ * Newmann Game Engine front door (engine-frontdoor v1.13, PROPOSED 2026-12-20; v1.12 kept unchanged).
  * ONE import line for a game:  import { createEngine } from "./newmann.js" (inside vendor/);
  * Re-exports the 12 core modules (splazeloop, math-library, input-system v1.1, event-system, hit-check, weight-impact,
  * effects-system, lighting-system, sprite-system v2.7, sidescroll-camera, audio-system, ui-system v3.1) plus
@@ -31,8 +31,11 @@ import * as swarmDensity from "./swarm-density.js";
 import * as waveChoreography from "./wave-choreography.js";
 import * as weaponProgression from "./weapon-progression.js";
 import * as survivorsMap from "./survivors-map.js";
+import * as animationSystem from "./animation-system.js";
+import * as combatMastery from "./combat-mastery.js";
+import * as spatialGrid from "./spatial-grid.js";
 
-export const FRONTDOOR_VERSION = "1.11.0-proposed";
+export const FRONTDOOR_VERSION = "1.13.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -74,8 +77,9 @@ export {
 } from "./sprite-system.js";
 // sidescroll-camera
 export { createCamera, dampY } from "./sidescroll-camera.js";
-// audio-system
-export { createAudio, renderOffline } from "./audio-system.js";
+// audio-system v1.3 (all v1.2 exports + rapid-pickup pitch chains + Grok Voice xAI TTS runtime hook)
+export { audioSystem };
+export { createAudio, renderOffline, PITCH_CHAIN, GROK_VOICES, isGrokVoice, createPitchChain, createGrokVoice } from "./audio-system.js";
 // ui-system v3.1 (+ v3 + v2 peers)
 export { createToasts, createDirty, createInspector, renderDom, syncText, escapeText, escapeAttr, user, ITEM, createUI3, createUI, createHud } from "./ui-system-v3.1.js";
 // gameplay-presets v1.1 (unified hitJuice + weight-impact, hitTarget, stepHitJuice, waveSpawner, magneticPickup)
@@ -140,6 +144,45 @@ export {
   CELL_WALL, CELL_FLOOR_CAVERN, CELL_FLOOR_STONE, CELL_BARRICADE, CELL_PILLAR,
   createSurvivorsMap, verifySurvivorsMap, benchmarkSurvivorsMapSeeds,
 } from "./survivors-map.js";
+
+// ---- v1.12: wire existing sealed tools (Side-Scroll Camera v1.1, Animation System v1, UI System v3.1, Combat Mastery v1) ----
+// Side-Scroll Camera v1.1 (sidescroll-camera.js, vendored since v1.0): createCamera + dampY stay bare; the whole module
+// (DEFAULTS, VERSION, NAME, STEP) is reachable as sidescrollCamera. Top-down free-pan: createCamera({ mode: "free", ... }).
+export { sidescrollCamera };
+// UI System v3.1 (+ v3 + v2 peers, vendored since v1.0): the whole module is reachable as uiSystem. v3.1 panel/inspector/toast
+// renderers and the v3 helpers below are re-exported bare; NAME, VERSION, STEP, TIERS, LAYERS, create and fnv1a stay inside
+// uiSystem so no existing bare export changes meaning.
+export { uiSystem };
+export {
+  itemHtml, panelBodyHtml, panelTab, panelHtml, tabsHtml, chipsHtml, inspectorHtml, inspectorKey,
+  ESCAPE_MODES, PANEL_ITEM_KINDS, TOAST_DEFAULTS, INSPECTOR_DEFAULTS, V31_NAME, V31_VERSION, V3_NAME, V3_VERSION,
+  tabularLayout, baselineAlign, springStep, contrastRatio, over, stableJSON,
+  parseMenu, parseHud, parse as parseUI, HUD_DEFAULTS, HUD_ANCHORS,
+} from "./ui-system-v3.1.js";
+// Animation System v1 (animation-system.js, new in v1.12): sprite frame clips, frame events, tweens + easing, 2-bone IK.
+// animationSystem.create is the alias of createAnimation; NAME, VERSION, STEP and EPS stay inside animationSystem.
+export { animationSystem };
+export {
+  createAnimation, parse as parseAnimation, twoBoneIK, ease, validEase, normalizeEase,
+  clipTotal, clipPos, frameAt, frameEntries, wrapPi, lerpAngle,
+} from "./animation-system.js";
+// Combat Mastery v1 (combat-mastery.js, new in v1.12): move state machine, tells/windups, parry/guard/dodge, hitstop events,
+// gear-feel physics patch. Bare STATES stays Combat Mastery's; Enemy Roles states stay ROLE_STATES.
+export { combatMastery };
+export {
+  createCombat, recoveryCurve, hashString as combatHashString,
+  STATES as COMBAT_STATES, TIERS as COMBAT_TIERS, RULES as COMBAT_RULES, FUNDAMENTALS as COMBAT_FUNDAMENTALS,
+  PHYS_BASE as COMBAT_PHYS_BASE, PHYS_BOUNDS as COMBAT_PHYS_BOUNDS, DEFAULTS as COMBAT_DEFAULTS,
+  TIER_WEIGHT_PCT, TIER_DAMAGE_PCT, TIER_COOLDOWN_PCT, TIER_PALETTE,
+} from "./combat-mastery.js";
+
+// ---- v1.13: Spatial Grid v1 (spatial-grid.js) + Audio System v1.3 (audio-system.js) ----
+// Bare createSpatialGrid stays Enemy Roles v1's so all v1.5-v1.12 floor checks remain 100% unchanged.
+// Spatial Grid v1's uniform spatial hash grid and object pool are exposed via the spatialGrid namespace
+// (spatialGrid.createSpatialGrid, spatialGrid.createPool, spatialGrid.DEFAULT_CELL_SIZE) plus direct bare
+// exports createSpatialHashGrid, createPool, and DEFAULT_CELL_SIZE.
+export { spatialGrid };
+export { createSpatialGrid as createSpatialHashGrid, createPool, DEFAULT_CELL_SIZE } from "./spatial-grid.js";
 
 // ---- ergonomic scalar helpers ----
 export function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }

@@ -10,13 +10,20 @@
  * Copied and generalized from the starter's Soundspell / Tunescript / audio.js (read-only floor). Status: PROPOSED.
  */
 export const NAME = "audio-system-v1";   // unchanged on purpose: snapshots carry it, so v1.1 saves still restore
-export const VERSION = "0.2.0-proposed";
+export const VERSION = "0.3.0-proposed";
 export const STEP = 1 / 60;
 export const BLOCK = 256;
 export const BUSES = ["sfx", "music", "amb"];
 export const QUEUE_TTL = 0.5;
 /** voice defaults (v1.2): duck = music/amb level under speech, gap = seconds between queued lines, maxQueue = waiting lines */
 export const VOICE = { duck: 0.35, gap: 0.15, maxQueue: 8 };
+/** pitch-chain defaults (v1.3): rapid-pickup musical pitch ramp & per-sound cooldown throttling */
+export const PITCH_CHAIN = Object.freeze({ baseRate: 1.0, semitoneStep: 1, maxSteps: 12, resetAfter: 0.65, minInterval: 0.035 });
+/** standard xAI Grok Voice preset names (v1.3) */
+export const GROK_VOICES = Object.freeze(["ara", "rex", "sal", "eve", "leo"]);
+export function isGrokVoice(name) {
+  return typeof name === "string" && GROK_VOICES.includes(name.trim().toLowerCase());
+}
 export const PLACE = { ref: 2, roll: 3, floor: 0.15, near: 0.75, maxPan: 0.9 };
 export const FAULTS = ["PB_DUCK_VS_MUTE", "PB_STEAL_VS_LOOP", "PB_MOOD_VS_HIDDEN", "PB_SNAP_VS_VOICES", "PB_FALL_VS_BUS",
   "PB_UNLOCK_VS_QUEUE", "PB_DUCK_VS_MOOD", "PB_SAMPLE_VS_BUS", "PB_CLOCK_VS_STING", "PB_PAUSE_VS_LOOP", "PB_RNG_MATH",
@@ -643,7 +650,7 @@ function toPCM(raw, R) {
   const k = rate / R, l = rs(chs[0], k), r = chs[1] ? rs(chs[1], k) : null;
   return { l, r, n: l.length, dur: l.length / R };
 }
-const cloneO = (o) => { const c = {}; for (const k of ["at", "pan", "vol", "cam", "beat", "when"]) if (o && o[k] != null) c[k] = JSON.parse(JSON.stringify(o[k])); return c; };
+const cloneO = (o) => { const c = {}; for (const k of ["at", "pan", "vol", "cam", "beat", "when", "rate"]) if (o && o[k] != null) c[k] = JSON.parse(JSON.stringify(o[k])); return c; };
 const nowMs = () => (globalThis.performance && globalThis.performance.now ? globalThis.performance.now() : Date.now());
 
 /**
@@ -651,6 +658,344 @@ const nowMs = () => (globalThis.performance && globalThis.performance.now ? glob
  * Host seams (no hard imports): SplazeLoop calls world.step(dt) on its logic tick and world.unlock() on the first input;
  * Scene is optional (bind / alive); Asset Loader is get / has only (sample PCM); a host AudioContext only after unlock.
  */
+
+function resolveGrokVoice(name, fallback = "ara") {
+  const raw = name == null ? fallback : name;
+  if (typeof raw !== "string") throw new RangeError("Unknown Grok voice: " + String(raw));
+  const norm = raw.trim().toLowerCase();
+  if (!GROK_VOICES.includes(norm)) {
+    throw new RangeError("Unknown Grok voice: " + raw + " (expected one of: " + GROK_VOICES.join(", ") + ")");
+  }
+  return norm;
+}
+
+/**
+ * createPitchChain(opts) — deterministic rapid-pickup pitch ramp & per-sound cooldown state machine (v1.3).
+ * Prevents 30 simultaneous hits from clipping the mixer while advancing musical semitone pitch on sustained pickups.
+ */
+export function createPitchChain(opts = {}) {
+  const baseRate = opts.baseRate != null && Number.isFinite(+opts.baseRate) && +opts.baseRate > 0 ? +opts.baseRate : PITCH_CHAIN.baseRate;
+  const semitoneStep = opts.semitoneStep != null && Number.isFinite(+opts.semitoneStep) ? +opts.semitoneStep : PITCH_CHAIN.semitoneStep;
+  const maxSteps = opts.maxSteps != null && Number.isFinite(+opts.maxSteps) && +opts.maxSteps >= 0 ? Math.floor(+opts.maxSteps) : PITCH_CHAIN.maxSteps;
+  const resetAfter = opts.resetAfter != null && Number.isFinite(+opts.resetAfter) && +opts.resetAfter >= 0 ? +opts.resetAfter : PITCH_CHAIN.resetAfter;
+  const minInterval = opts.minInterval != null && Number.isFinite(+opts.minInterval) && +opts.minInterval >= 0 ? +opts.minInterval : PITCH_CHAIN.minInterval;
+
+  let hasPlayed = false;
+  let step = 0;
+  let rate = baseRate;
+  let lastTime = null;
+  let totalPlayed = 0;
+  let totalSuppressed = 0;
+
+  const rateFor = (st) => baseRate * Math.pow(2, (st * semitoneStep) / 12);
+
+  function trigger(now) {
+    const t = now != null && Number.isFinite(+now) ? +now : Date.now() / 1000;
+    if (!hasPlayed || lastTime === null) {
+      hasPlayed = true;
+      step = 0;
+      rate = rateFor(0);
+      lastTime = t;
+      totalPlayed++;
+      return { played: true, reason: "played", step, rate };
+    }
+    const dt = t - lastTime;
+    if (dt < 0) {
+      step = 0;
+      rate = rateFor(0);
+      lastTime = t;
+      totalPlayed++;
+      return { played: true, reason: "reset", step, rate };
+    }
+    if (dt < minInterval - 1e-12) {
+      totalSuppressed++;
+      return { played: false, reason: "cooldown", step, rate };
+    }
+    if (dt > resetAfter + 1e-12) {
+      step = 0;
+      rate = rateFor(0);
+      lastTime = t;
+      totalPlayed++;
+      return { played: true, reason: "reset", step, rate };
+    }
+    step = Math.min(maxSteps, step + 1);
+    rate = rateFor(step);
+    lastTime = t;
+    totalPlayed++;
+    return { played: true, reason: "played", step, rate };
+  }
+
+  function reset() {
+    hasPlayed = false;
+    step = 0;
+    rate = baseRate;
+    lastTime = null;
+    totalPlayed = 0;
+    totalSuppressed = 0;
+    return state();
+  }
+
+  function state() {
+    return { step: hasPlayed ? step : 0, rate, lastTime, totalPlayed, totalSuppressed };
+  }
+
+  return { trigger, reset, state };
+}
+
+async function decodeGrokAudioResponse(res) {
+  if (res == null) return null;
+  if (res instanceof ArrayBuffer || ArrayBuffer.isView(res)) return decodeWav(res);
+  if (typeof res === "object" && "ok" in res) {
+    if (!res.ok) throw new Error("Grok Voice transport error: HTTP " + (res.status != null ? res.status : "unknown"));
+    if (typeof res.arrayBuffer === "function") {
+      const ab = await res.arrayBuffer();
+      return decodeWav(ab);
+    }
+  }
+  if (typeof res === "object" && (res.l instanceof Float32Array || Array.isArray(res.l) || res.samples instanceof Float32Array)) {
+    return res;
+  }
+  return null;
+}
+
+/**
+ * createGrokVoice(opts) — Grok Voice (xAI TTS) runtime hook (v1.3).
+ * Supports both pre-generated Voice Manifest playback and live/on-demand xAI Grok Voice via an injected fetcher.
+ * Never reads environment keys and never calls global network APIs unless the host explicitly passes a fetcher.
+ */
+export function createGrokVoice(opts = {}) {
+  const defaultVoice = resolveGrokVoice(opts.voice, "ara");
+  const model = opts.model != null ? String(opts.model) : "grok-voice";
+  const endpoint = opts.endpoint != null ? String(opts.endpoint) : "https://api.x.ai/v1/audio/speech";
+  const responseFormat = opts.responseFormat != null ? String(opts.responseFormat) : "wav";
+  const useCache = opts.cache !== false;
+  const fetcher = typeof opts.fetcher === "function" ? opts.fetcher : null;
+  const apiKey = opts.apiKey != null ? String(opts.apiKey) : null;
+  const onFallback = typeof opts.onFallback === "function" ? opts.onFallback : null;
+  let boundAudio = opts.audio || null;
+
+  const manifestMap = Object.create(null);
+  let manifestLoader = typeof opts.loader === "function" ? opts.loader : (opts.loader && typeof opts.loader.get === "function" ? (u) => opts.loader.get(u) : null);
+  const bufferCache = new Map();
+  const statsData = { fetches: 0, cacheHits: 0, fallbacks: 0, errors: 0, manifestPlays: 0, deduped: 0 };
+
+  function cacheKey(voiceName, text) {
+    const v = resolveGrokVoice(voiceName, defaultVoice);
+    const s = String(text == null ? "" : text);
+    return "gv:" + v + ":" + hashS(v + "\u0000" + s).toString(16) + ":" + s.length;
+  }
+
+  function buildPayload(text, overrides = {}) {
+    const v = resolveGrokVoice(overrides.voice, defaultVoice);
+    const payload = {
+      model: overrides.model != null ? String(overrides.model) : model,
+      voice: v,
+      input: String(text == null ? "" : text),
+      response_format: overrides.responseFormat != null ? String(overrides.responseFormat) : responseFormat
+    };
+    if (overrides.speed != null && Number.isFinite(+overrides.speed)) payload.speed = +overrides.speed;
+    return payload;
+  }
+
+  function registerManifest(manifest, loader) {
+    if (typeof loader === "function") manifestLoader = loader;
+    else if (loader && typeof loader.get === "function") manifestLoader = (u) => loader.get(u);
+    const rawEntries = manifest && typeof manifest === "object" ? (manifest.clips && typeof manifest.clips === "object" ? manifest.clips : manifest) : {};
+    const registered = [];
+    const loaded = [];
+    for (const lineId of Object.keys(rawEntries)) {
+      const m = rawEntries[lineId];
+      if (!m || typeof m !== "object") continue;
+      const v = m.voice != null ? resolveGrokVoice(m.voice, defaultVoice) : defaultVoice;
+      const entry = {
+        id: lineId,
+        url: m.url != null ? String(m.url) : (m.file != null ? String(m.file) : null),
+        text: m.caption != null ? String(m.caption) : (m.text != null ? String(m.text) : ""),
+        voice: v,
+        speaker: m.speaker != null ? String(m.speaker) : v,
+        duration: m.duration != null ? +m.duration : null,
+        priority: m.priority != null ? +m.priority : 0,
+        unique: !!(m.unique || m.dedupe),
+        wav: m.wav || null,
+        pcm: m.pcm || m.audio || null
+      };
+      manifestMap[lineId] = entry;
+      registered.push(lineId);
+      const inlineRaw = entry.wav || entry.pcm;
+      if (inlineRaw && boundAudio && boundAudio.voice && typeof boundAudio.voice.register === "function") {
+        const reg = boundAudio.voice.register(lineId, inlineRaw, { text: entry.text, speaker: entry.speaker });
+        if (reg) loaded.push(lineId);
+      } else if (manifestLoader && entry.url && boundAudio && boundAudio.voice && typeof boundAudio.voice.register === "function") {
+        try {
+          const got = manifestLoader(entry.url, lineId, entry);
+          if (got && typeof got.then !== "function") {
+            const reg = boundAudio.voice.register(lineId, got, { text: entry.text, speaker: entry.speaker });
+            if (reg) loaded.push(lineId);
+          }
+        } catch (e) { /* defer to playManifest fallback */ }
+      }
+    }
+    return { registered, loaded };
+  }
+
+  function manifestEntries() {
+    const out = {};
+    for (const id of Object.keys(manifestMap)) {
+      const e = manifestMap[id];
+      out[id] = { id: e.id, url: e.url, text: e.text, voice: e.voice, speaker: e.speaker, duration: e.duration, priority: e.priority, unique: e.unique };
+    }
+    return out;
+  }
+
+  async function playManifest(lineId, playOpts = {}) {
+    const entry = manifestMap[lineId];
+    if (!entry) return { ok: false, reason: "unknown", id: lineId, handle: null };
+    const target = playOpts.audio || boundAudio;
+    const prio = playOpts.priority != null ? +playOpts.priority : entry.priority;
+    const wantUnique = playOpts.unique != null ? !!playOpts.unique : entry.unique;
+    if (wantUnique && target && target.voice) {
+      const cur = target.voice.current;
+      if ((cur && cur.id === lineId) || target.voice.queued.includes(lineId)) {
+        statsData.deduped++;
+        return { ok: false, reason: "deduped", id: lineId, handle: null };
+      }
+    }
+    if (target && target.voice && !target.voice.has(lineId)) {
+      let decoded = null;
+      const inlineRaw = entry.wav || entry.pcm;
+      if (inlineRaw) {
+        decoded = await decodeGrokAudioResponse(inlineRaw);
+      } else {
+        const ldr = typeof playOpts.loader === "function" ? playOpts.loader : manifestLoader;
+        const activeFetcher = typeof playOpts.fetcher === "function" ? playOpts.fetcher : fetcher;
+        if (ldr && entry.url) {
+          try { decoded = await decodeGrokAudioResponse(await ldr(entry.url, lineId, entry)); } catch (e) { decoded = null; statsData.errors++; }
+        } else if (activeFetcher && entry.url) {
+          const ck = "manifest:" + lineId + ":" + entry.url;
+          if (useCache && bufferCache.has(ck)) {
+            decoded = bufferCache.get(ck);
+            statsData.cacheHits++;
+          } else {
+            try {
+              const res = await activeFetcher(entry.url, { method: "GET" });
+              decoded = await decodeGrokAudioResponse(res);
+              if (decoded) {
+                statsData.fetches++;
+                if (useCache) bufferCache.set(ck, decoded);
+              }
+            } catch (e) {
+              decoded = null;
+              statsData.errors++;
+            }
+          }
+        }
+      }
+      if (!decoded) {
+        statsData.fallbacks++;
+        const fb = { ok: false, reason: "offline", id: lineId, text: entry.text, voice: entry.voice, fallback: true, handle: null };
+        if (onFallback) { try { onFallback(fb); } catch (e) { /* silent */ } }
+        return fb;
+      }
+      target.voice.register(lineId, decoded, { text: entry.text, speaker: entry.speaker });
+    }
+    if (!target || !target.voice) {
+      statsData.fallbacks++;
+      return { ok: false, reason: "no_audio", id: lineId, text: entry.text, voice: entry.voice, fallback: true, handle: null };
+    }
+    const sayOpts = {
+      vol: playOpts.vol,
+      unique: wantUnique,
+      interrupt: !!(playOpts.interrupt || prio >= 2),
+      next: !!(playOpts.next || (!(playOpts.interrupt || prio >= 2) && prio === 1)),
+      onStart: playOpts.onStart,
+      onEnd: playOpts.onEnd
+    };
+    const handle = target.voice.say(lineId, sayOpts);
+    if (!handle) {
+      statsData.deduped++;
+      return { ok: false, reason: "deduped", id: lineId, handle: null };
+    }
+    statsData.manifestPlays++;
+    return { ok: true, id: lineId, text: entry.text, voice: entry.voice, priority: prio, handle };
+  }
+
+  async function speak(text, speakOpts = {}) {
+    const v = resolveGrokVoice(speakOpts.voice, defaultVoice);
+    const s = String(text == null ? "" : text);
+    const key = cacheKey(v, s);
+    const target = speakOpts.audio || boundAudio;
+    const activeFetcher = typeof speakOpts.fetcher === "function" ? speakOpts.fetcher : fetcher;
+    let decoded = null;
+    let wasCached = false;
+
+    if (useCache && bufferCache.has(key)) {
+      decoded = bufferCache.get(key);
+      wasCached = true;
+      statsData.cacheHits++;
+    } else {
+      if (!activeFetcher) {
+        statsData.fallbacks++;
+        const fb = { ok: false, reason: "offline", cached: false, voice: v, text: s, key, fallback: true, handle: null };
+        if (onFallback) { try { onFallback(fb); } catch (e) { /* silent */ } }
+        return fb;
+      }
+      const payload = buildPayload(s, speakOpts);
+      const headers = { "Content-Type": "application/json" };
+      const tok = speakOpts.apiKey != null ? String(speakOpts.apiKey) : apiKey;
+      if (tok) headers["Authorization"] = "Bearer " + tok;
+      try {
+        const res = await activeFetcher(endpoint, { method: "POST", headers, body: JSON.stringify(payload) });
+        decoded = await decodeGrokAudioResponse(res);
+        if (!decoded) throw new Error("Grok Voice: undecodable audio payload");
+        statsData.fetches++;
+        if (useCache) bufferCache.set(key, decoded);
+      } catch (e) {
+        statsData.errors++;
+        statsData.fallbacks++;
+        const fb = { ok: false, reason: "fetch_error", error: e && e.message ? e.message : String(e), cached: false, voice: v, text: s, key, fallback: true, handle: null };
+        if (onFallback) { try { onFallback(fb); } catch (err) { /* silent */ } }
+        return fb;
+      }
+    }
+
+    let handle = null;
+    let dur = null;
+    if (target && target.voice) {
+      const reg = target.voice.register(key, decoded, { text: s, speaker: speakOpts.speaker != null ? String(speakOpts.speaker) : v });
+      if (reg) dur = reg.dur;
+      const prio = speakOpts.priority != null ? +speakOpts.priority : 0;
+      handle = target.voice.say(key, {
+        vol: speakOpts.vol,
+        unique: !!speakOpts.unique,
+        interrupt: !!(speakOpts.interrupt || prio >= 2),
+        next: !!(speakOpts.next || (!(speakOpts.interrupt || prio >= 2) && prio === 1)),
+        onStart: speakOpts.onStart,
+        onEnd: speakOpts.onEnd
+      });
+    }
+    return { ok: true, cached: wasCached, voice: v, text: s, key, dur, decoded, handle };
+  }
+
+  if (opts.manifest) registerManifest(opts.manifest, opts.loader);
+
+  return {
+    voices: GROK_VOICES,
+    voice: defaultVoice,
+    model,
+    endpoint,
+    cacheKey,
+    buildPayload,
+    registerManifest,
+    manifestEntries,
+    hasManifest: (id) => !!manifestMap[id],
+    playManifest,
+    speak,
+    attach(audioWorld) { boundAudio = audioWorld; return this; },
+    clearCache() { bufferCache.clear(); },
+    stats() { return Object.assign({}, statsData, { cacheSize: bufferCache.size, manifestCount: Object.keys(manifestMap).length }); }
+  };
+}
+
 export function createAudio(src, opts = {}) {
   const faults = new Set([].concat(opts.fault || []).filter(Boolean));
   const F = (k) => faults.has(k);
@@ -728,7 +1073,7 @@ export function createAudio(src, opts = {}) {
       if (S.live.length >= SP.voices) { fade(S.live[0], t); S.live.shift(); S.info.stolen++; }
     }
     const rnd = F("PB_RNG_MATH") ? () => Math.random() : rng;   // PB_RNG_MATH: the planted starter drill bug (the only Math.random in this file)
-    const r = rnd() * 2 - 1, pf = 2 ** (r * Sp.vary[0] / 12), vf = 1 - rnd() * Sp.vary[1];
+    const r = rnd() * 2 - 1, basePf = 2 ** (r * Sp.vary[0] / 12), pf = o && o.rate != null && Number.isFinite(+o.rate) && +o.rate > 0 ? basePf * +o.rate : basePf, vf = 1 - rnd() * Sp.vary[1];
     const direct = (!!Sp.sample && F("PB_SAMPLE_VS_BUS")) || !!Sp.voice;   // a voice line is never positional, never on a music/sfx fader
     let [pan, dg] = direct ? [0, 1] : place(o, S.listener, law);
     if (F("PB_FALL_VS_BUS") && o.at != null && busGain(Sp.bus) !== 1) dg = 1;
@@ -990,8 +1335,19 @@ export function createAudio(src, opts = {}) {
     else V.queue.push(L);
     return handle;
   }
+  function vRegister(id, raw, meta = {}) {
+    if (!id || raw == null) return null;
+    let srcRaw = raw;
+    if (srcRaw instanceof ArrayBuffer || ArrayBuffer.isView(srcRaw)) srcRaw = decodeWav(srcRaw);
+    const buf = srcRaw ? toPCM(srcRaw, R) : null;
+    if (!buf) { V.info.missing++; return null; }
+    sampleCache[VKEY + id] = buf;
+    V.clips[id] = { id, text: meta.caption != null ? String(meta.caption) : (meta.text == null ? "" : String(meta.text)), speaker: meta.speaker == null ? null : String(meta.speaker), dur: buf.dur, file: meta.url || meta.file || null };
+    return { id, text: V.clips[id].text, speaker: V.clips[id].speaker, dur: buf.dur };
+  }
   const voiceApi = {
     load: vLoad,
+    register: vRegister,
     say: vSay,
     skip: () => vSkip("skipped"),
     clear: () => vClear("cleared"),
@@ -1008,6 +1364,14 @@ export function createAudio(src, opts = {}) {
     get queued() { return V.queue.map((L) => L.id); },
     get info() { return Object.assign({}, V.info, { clips: Object.keys(V.clips).length, queued: V.queue.length, speaking: !!V.cur }); }
   };
+
+  // ---- v1.3: pitch chains & Grok Voice controller
+  const chains = Object.create(null);
+  let grokCtrl = null;
+  function ensureGrok(gOpts) {
+    if (!grokCtrl || gOpts) grokCtrl = createGrokVoice(Object.assign({}, gOpts || {}, { audio: W }));
+    return grokCtrl;
+  }
 
   // ---- the world
   const W = {
@@ -1037,6 +1401,39 @@ export function createAudio(src, opts = {}) {
       if (o.beat) t = Math.max(t, clockNext(o.beat, t));
       if (Sp.loop) { S.loops[name] = { next: t, o, until: Infinity }; return loopHandle(name); }
       return voice(name, t, o);
+    },
+    pitchChain(key, chainOpts) {
+      const k = String(key || "default");
+      if (!chains[k]) chains[k] = createPitchChain(chainOpts || {});
+      return chains[k];
+    },
+    playBurst(name, o = {}) {
+      const key = o.chain != null ? String(o.chain) : String(name);
+      if (!chains[key]) chains[key] = createPitchChain(o);
+      const t = o.now != null && Number.isFinite(+o.now) ? +o.now : (o.when != null && Number.isFinite(+o.when) ? Math.max(now(), +o.when) : now());
+      const res = chains[key].trigger(t);
+      if (!res.played) return { played: false, reason: res.reason, step: res.step, rate: res.rate, handle: null };
+      const handle = W.play(name, Object.assign({}, o, { rate: res.rate }));
+      return { played: true, reason: res.reason, step: res.step, rate: res.rate, handle };
+    },
+    grokVoice(gOpts) {
+      return ensureGrok(gOpts);
+    },
+    voiceManifest(manifest, mOpts = {}) {
+      const gv = mOpts && (mOpts.fetcher || mOpts.voice || mOpts.endpoint || mOpts.model || mOpts.cache != null) ? ensureGrok(mOpts) : ensureGrok();
+      const res = gv.registerManifest(manifest, mOpts.loader);
+      return {
+        registered: res.registered,
+        loaded: res.loaded,
+        play: (lineId, playOpts) => gv.playManifest(lineId, playOpts),
+        entries: () => gv.manifestEntries(),
+        controller: gv
+      };
+    },
+    speakGrokVoice(textOrId, sOpts = {}) {
+      const gv = ensureGrok();
+      if (!sOpts.live && gv.hasManifest(textOrId)) return gv.playManifest(textOrId, sOpts);
+      return gv.speak(textOrId, sOpts);
     },
     stop(name, when) {
       const t = when == null ? now() : when;
@@ -1156,6 +1553,7 @@ export function createAudio(src, opts = {}) {
     restore(s) {
       if (!s || s.tool !== NAME || s.rate !== R) { errors.push("restore: not an Audio System v1 snapshot at this rate"); return W; }
       vClear("cleared");   // v1.2: voice state is not saved; a restored world has no line running, and the UI gets onEnd "cleared"
+      for (const k of Object.keys(chains)) chains[k].reset();   // v1.3: clear pitch chains on restore
       Object.assign(S, JSON.parse(JSON.stringify(s.scal)));
       rng.set(s.rng);
       S.mute = Object.assign({}, s.mute); S.user = Object.assign({}, s.user); S.listener = s.listener && JSON.parse(JSON.stringify(s.listener));
