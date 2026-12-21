@@ -40,3 +40,9 @@
 - **Integrated:** Crimson's Scarlet Nave passes `pillars: false, rockIslands: false`; all column landmarks on every stage (Scarlet Nave dungeon columns, Glacial Cloister obelisks, Overgrown Conservatory briar columns, legacy arena rings) and the column drawing branch, column tile sprite and foreground column cap were removed. Unused column PNGs stay in `assets/` for provenance.
 
 - **Smart Critters v1.3 (`ambient-critters.js`) in Engine Front Door:** `book/smart-critters-v1.3-ambient-20261213/generic/ambient-critters.js` is not yet vendored in Engine Front Door v1.16 (32 files). Vespera's Glacial Cloister currently drives its 6 non-combat alcove frost-wisp critters via vendored `vendor/entity-behaviors.js` (`patrol` + `hopBob`). Vendor `ambient-critters.js` into Front Door v1.17 for terrain-aware wander/flee/perch critters.
+
+---
+
+## Smart Tile v1.2.1 Runtime Normal & Specular Tuning
+**Requested:** 2026-12-21 (during Scarlet Nave visual fidelity unification on Front Door v1.16).
+**Why:** vendor/smart-tile.js already uploads atlas_a and atlas_b with gl.LINEAR, but FLOOR_FRAG_SHADER has no runtime normalAmplitude or specularScale uniform options on createSmartTileBridge. Exposing { normalAmplitude, specularScale } would let games dial in smooth painted stone vs. crisp relief per biome without having to smooth source tiles and recompile packs.

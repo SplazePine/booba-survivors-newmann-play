@@ -12,27 +12,27 @@
       "rule": "every walkable floor pixel L* in [min,max], max chroma < limit, normal xy variance < 0.20",
       "floors": {
         "nave_flagstone": {
-          "source_mean_L": 10.438,
-          "mean_L": 22.043,
-          "min_L": 18.4,
-          "max_L": 31.531,
-          "p01_L": 18.4,
-          "p99_L": 26.8,
-          "mean_chroma": 1.379,
-          "max_chroma": 13.517,
-          "normal_xy_variance": 0.17,
+          "source_mean_L": 10.421,
+          "mean_L": 22.0,
+          "min_L": 19.583,
+          "max_L": 25.418,
+          "p01_L": 20.112,
+          "p99_L": 24.578,
+          "mean_chroma": 1.214,
+          "max_chroma": 3.655,
+          "normal_xy_variance": 0.086,
           "pass": true
         },
         "nave_crimson_carpet": {
-          "source_mean_L": 9.458,
-          "mean_L": 26.043,
-          "min_L": 22.111,
+          "source_mean_L": 9.337,
+          "mean_L": 26.05,
+          "min_L": 22.214,
           "max_L": 31.6,
-          "p01_L": 23.196,
+          "p01_L": 23.068,
           "p99_L": 31.6,
-          "mean_chroma": 18.845,
-          "max_chroma": 19.398,
-          "normal_xy_variance": 0.091,
+          "mean_chroma": 18.802,
+          "max_chroma": 19.245,
+          "normal_xy_variance": 0.034,
           "pass": true
         },
         "nave_cracked_water": {
@@ -55,21 +55,21 @@
       "floors": {
         "nave_flagstone": {
           "clipped_highlight_fraction_gt_0.95": 0.0,
-          "max_srgb_channel": 0.3133,
-          "lowfreq_linear_luma_range_p95_p05": 0.00079,
+          "max_srgb_channel": 0.2433,
+          "lowfreq_linear_luma_range_p95_p05": 0.00106,
           "delight_illum_ratio_before": {
-            "illum_ratio_p05": 0.9106,
-            "illum_ratio_p95": 1.0692
+            "illum_ratio_p05": 0.9281,
+            "illum_ratio_p95": 1.0671
           },
           "pass": true
         },
         "nave_crimson_carpet": {
           "clipped_highlight_fraction_gt_0.95": 0.0,
-          "max_srgb_channel": 0.4058,
-          "lowfreq_linear_luma_range_p95_p05": 0.00182,
+          "max_srgb_channel": 0.4007,
+          "lowfreq_linear_luma_range_p95_p05": 0.00294,
           "delight_illum_ratio_before": {
-            "illum_ratio_p05": 0.899,
-            "illum_ratio_p95": 1.2021
+            "illum_ratio_p05": 0.9031,
+            "illum_ratio_p95": 1.1877
           },
           "pass": true
         },
@@ -108,11 +108,11 @@
     "4_normal_bounds_and_base_floor_id": {
       "normals": {
         "nave_flagstone": {
-          "max_len_sq": 0.77856,
+          "max_len_sq": 0.61493,
           "pass": true
         },
         "nave_crimson_carpet": {
-          "max_len_sq": 0.60497,
+          "max_len_sq": 0.45807,
           "pass": true
         },
         "nave_cracked_water": {
@@ -137,51 +137,51 @@
     "nave_flagstone": {
       "role": "floor",
       "material": "stone",
-      "source_mean_L": 10.43807,
-      "mean_L": 22.04253,
-      "min_L": 18.4,
-      "max_L": 31.53082,
-      "p01_L": 18.4,
-      "p99_L": 26.80028,
-      "mean_chroma": 1.37905,
-      "max_chroma": 13.5173,
-      "normal_xy_variance": 0.17008,
-      "normal_max_len_sq": 0.77856,
-      "max_linear_luma": 0.06879,
-      "max_srgb_channel": 0.31334,
+      "source_mean_L": 10.42121,
+      "mean_L": 22.0,
+      "min_L": 19.58308,
+      "max_L": 25.41763,
+      "p01_L": 20.11188,
+      "p99_L": 24.57838,
+      "mean_chroma": 1.21422,
+      "max_chroma": 3.65542,
+      "normal_xy_variance": 0.08639,
+      "normal_max_len_sq": 0.61493,
+      "max_linear_luma": 0.04552,
+      "max_srgb_channel": 0.24332,
       "clipped_highlight_fraction_gt_0.95": 0.0,
-      "lowfreq_linear_luma_range_p95_p05": 0.00079,
+      "lowfreq_linear_luma_range_p95_p05": 0.00106,
       "delight_illum_ratio": {
-        "illum_ratio_p05": 0.9106409573847156,
-        "illum_ratio_p95": 1.0692230354418155
+        "illum_ratio_p05": 0.9280504721332391,
+        "illum_ratio_p95": 1.0671048317106993
       },
-      "height_std": 0.20697,
-      "roughness_mean": 0.83,
+      "height_std": 0.20159,
+      "roughness_mean": 0.94,
       "emissive_max": 0.0
     },
     "nave_crimson_carpet": {
       "role": "floor",
       "material": "carpet",
-      "source_mean_L": 9.45829,
-      "mean_L": 26.04293,
-      "min_L": 22.11114,
+      "source_mean_L": 9.33696,
+      "mean_L": 26.0501,
+      "min_L": 22.21355,
       "max_L": 31.6,
-      "p01_L": 23.19597,
+      "p01_L": 23.06793,
       "p99_L": 31.6,
-      "mean_chroma": 18.84488,
-      "max_chroma": 19.39818,
-      "normal_xy_variance": 0.09139,
-      "normal_max_len_sq": 0.60497,
+      "mean_chroma": 18.80202,
+      "max_chroma": 19.24454,
+      "normal_xy_variance": 0.03407,
+      "normal_max_len_sq": 0.45807,
       "max_linear_luma": 0.06909,
-      "max_srgb_channel": 0.40585,
+      "max_srgb_channel": 0.40072,
       "clipped_highlight_fraction_gt_0.95": 0.0,
-      "lowfreq_linear_luma_range_p95_p05": 0.00182,
+      "lowfreq_linear_luma_range_p95_p05": 0.00294,
       "delight_illum_ratio": {
-        "illum_ratio_p05": 0.8990251548861863,
-        "illum_ratio_p95": 1.2021273050797663
+        "illum_ratio_p05": 0.9031059708474758,
+        "illum_ratio_p95": 1.187684140149499
       },
-      "height_std": 0.21776,
-      "roughness_mean": 0.84266,
+      "height_std": 0.20462,
+      "roughness_mean": 0.95064,
       "emissive_max": 0.0
     },
     "nave_cracked_water": {
@@ -236,9 +236,9 @@
     }
   },
   "outputs_sha256": {
-    "atlas_a.png": "69b3a0f96b99f93e41cc7b28af5f99338e11345a1c4230d1a6dbc43683e17855",
-    "atlas_b.png": "ac5cf3d1415267f790e7ecc0214aaed980979887ec6a16ef87b701151cc5b07a",
-    "occluder_coverage.png": "6294d772b8eaa9c5c07ffef40baf90126e283117fa49b36e1b9e99a2a07def4f",
-    "pack.json": "abff70788aba819fe3d9a3b48088721c99ddf0326cf2e303dfc72a2f6e2c88f6"
+    "atlas_a.png": "4533ca80f2d004ffb747965f5ef7bfaf0e3ac48524be0aa5b9c628decd2d5dd3",
+    "atlas_b.png": "fe48f0db6c2695f20408a730ed7ec7e17b0999d9de7755d7f2eeb8d4b7f0b56f",
+    "occluder_coverage.png": "efaca4d9da115f1a199543055cefe966f2e7a2be25b042417cfa7d4609e0e033",
+    "pack.json": "31720140af4d7f91a63b4a56086d75236e29e4d3bc997b47e056d73086012f0b"
   }
 }

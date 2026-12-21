@@ -1664,7 +1664,9 @@ const scarletAbyssState = {
   eastFlanks: [],
   northRims: [],
   southWallRuns: [],
-  innerWallBevels: [],
+  northWallCaps: [],
+  westWallCaps: [],
+  eastWallCaps: [],
   gothicButtressPiers: [],
   floorMedallions: [],
   stainedShafts: [],
@@ -1692,7 +1694,9 @@ function initScarletParallaxAbyss(dmap) {
   scarletAbyssState.eastFlanks = [];
   scarletAbyssState.northRims = [];
   scarletAbyssState.southWallRuns = [];
-  scarletAbyssState.innerWallBevels = [];
+  scarletAbyssState.northWallCaps = [];
+  scarletAbyssState.westWallCaps = [];
+  scarletAbyssState.eastWallCaps = [];
   scarletAbyssState.gothicButtressPiers = [];
   scarletAbyssState.floorMedallions = [];
   scarletAbyssState.stainedShafts = [];
@@ -1795,33 +1799,21 @@ function initScarletParallaxAbyss(dmap) {
     const py = cy * ABYSS_PARALLAX.mist + (E.rng() - 0.5) * VIEW_H * 1.6;
     abyssFx.burst(presets[i % presets.length], px, py);
   }
-  // 1. Interior south-facing wall runs (for 54px carved gothic blind-arch facades + 22px dark AO grounding shadows)
-  for (let gy = 0; gy < rows - 1; gy++) {
-    let rStart = -1;
-    for (let gx = 0; gx <= cols; gx++) {
-      const isSouthFace = gx < cols && kindAt(gx, gy) === 2 && kindAt(gx, gy + 1) === 1;
-      if (isSouthFace && rStart < 0) rStart = gx;
-      if (!isSouthFace && rStart >= 0) {
-        scarletAbyssState.southWallRuns.push({ x: rStart * cs, y: (gy + 1) * cs, w: (gx - rStart) * cs, h: 54 });
-        rStart = -1;
-      }
-    }
-  }
-
-  // 2. Crisp 2px burnished crimson-gold inner bevel runs along every wall-to-floor boundary edge
+  // 1. Thick 56px carved obsidian-slate wall caps & 56px south-facing gothic blind-arch facades on ALL 4 sides
+  const WALL_CAP_THICK = 56;
   for (let gy = 0; gy < rows; gy++) {
     let sStart = -1, nStart = -1;
     for (let gx = 0; gx <= cols; gx++) {
       const isS = gx < cols && kindAt(gx, gy) === 2 && kindAt(gx, gy + 1) === 1;
       if (isS && sStart < 0) sStart = gx;
       if (!isS && sStart >= 0) {
-        scarletAbyssState.innerWallBevels.push({ x: sStart * cs, y: (gy + 1) * cs - 2, w: (gx - sStart) * cs, h: 2, dir: "h" });
+        scarletAbyssState.southWallRuns.push({ x: sStart * cs, y: (gy + 1) * cs, w: (gx - sStart) * cs, h: 56, capThick: WALL_CAP_THICK });
         sStart = -1;
       }
       const isN = gx < cols && kindAt(gx, gy) === 2 && kindAt(gx, gy - 1) === 1;
       if (isN && nStart < 0) nStart = gx;
       if (!isN && nStart >= 0) {
-        scarletAbyssState.innerWallBevels.push({ x: nStart * cs, y: gy * cs, w: (gx - nStart) * cs, h: 2, dir: "h" });
+        scarletAbyssState.northWallCaps.push({ x: nStart * cs, y: gy * cs, w: (gx - nStart) * cs, h: WALL_CAP_THICK });
         nStart = -1;
       }
     }
@@ -1829,16 +1821,16 @@ function initScarletParallaxAbyss(dmap) {
   for (let gx = 0; gx < cols; gx++) {
     let eStart = -1, wStart = -1;
     for (let gy = 0; gy <= rows; gy++) {
-      const isE = gy < rows && kindAt(gx, gy) === 2 && kindAt(gx + 1, gy) === 1;
-      if (isE && eStart < 0) eStart = gy;
-      if (!isE && eStart >= 0) {
-        scarletAbyssState.innerWallBevels.push({ x: (gx + 1) * cs - 2, y: eStart * cs, w: 2, h: (gy - eStart) * cs, dir: "v" });
+      const isLeftWall = gy < rows && kindAt(gx, gy) === 2 && kindAt(gx + 1, gy) === 1;
+      if (isLeftWall && eStart < 0) eStart = gy;
+      if (!isLeftWall && eStart >= 0) {
+        scarletAbyssState.westWallCaps.push({ x: (gx + 1) * cs - WALL_CAP_THICK, y: eStart * cs, w: WALL_CAP_THICK, h: (gy - eStart) * cs });
         eStart = -1;
       }
-      const isW = gy < rows && kindAt(gx, gy) === 2 && kindAt(gx - 1, gy) === 1;
-      if (isW && wStart < 0) wStart = gy;
-      if (!isW && wStart >= 0) {
-        scarletAbyssState.innerWallBevels.push({ x: gx * cs, y: wStart * cs, w: 2, h: (gy - wStart) * cs, dir: "v" });
+      const isRightWall = gy < rows && kindAt(gx, gy) === 2 && kindAt(gx - 1, gy) === 1;
+      if (isRightWall && wStart < 0) wStart = gy;
+      if (!isRightWall && wStart >= 0) {
+        scarletAbyssState.eastWallCaps.push({ x: gx * cs, y: wStart * cs, w: WALL_CAP_THICK, h: (gy - wStart) * cs });
         wStart = -1;
       }
     }
@@ -2129,23 +2121,49 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
   if (typeof window !== "undefined") window.__scarletAbyss = scarletAbyssState.lastOffsets;
 }
 
-function drawSoftAOShadow(targetCtx, x, y, w, depthPx, baseAlpha) {
+function drawSoftAOShadow(targetCtx, x, y, span, depthPx, baseAlpha, dir = "south") {
   const bands = [
-    [0.00, 0.28, 1.00],
-    [0.28, 0.26, 0.68],
-    [0.54, 0.24, 0.36],
-    [0.78, 0.22, 0.14],
+    [0.00, 0.25, 1.00],
+    [0.25, 0.25, 0.66],
+    [0.50, 0.25, 0.34],
+    [0.75, 0.25, 0.12],
   ];
-  for (const [o, h, mult] of bands) {
-    drawRect(targetCtx, Math.round(x), Math.round(y + depthPx * o), Math.round(w), Math.max(1, Math.ceil(depthPx * h)), "#06030a", baseAlpha * mult);
+  for (const [o, frac, mult] of bands) {
+    const step = Math.max(1, Math.ceil(depthPx * frac));
+    if (dir === "south") {
+      drawRect(targetCtx, Math.round(x), Math.round(y + depthPx * o), Math.round(span), step, "#06030a", baseAlpha * mult);
+    } else if (dir === "north") {
+      drawRect(targetCtx, Math.round(x), Math.round(y - depthPx * o - step), Math.round(span), step, "#06030a", baseAlpha * mult);
+    } else if (dir === "east") {
+      drawRect(targetCtx, Math.round(x + depthPx * o), Math.round(y), step, Math.round(span), "#06030a", baseAlpha * mult);
+    } else if (dir === "west") {
+      drawRect(targetCtx, Math.round(x - depthPx * o - step), Math.round(y), step, Math.round(span), "#06030a", baseAlpha * mult);
+    }
+  }
+}
+
+function drawTiledObsidianCap(targetCtx, x, y, w, h) {
+  if (!IMG.wallCapObsidian) return;
+  const tile = 64;
+  for (let ty = y; ty < y + h; ty += tile) {
+    const sh = Math.min(tile, y + h - ty);
+    for (let tx = x; tx < x + w; tx += tile) {
+      const sw = Math.min(tile, x + w - tx);
+      drawSprite(targetCtx, IMG.wallCapObsidian, Math.round(tx + sw * 0.5), Math.round(ty + sh * 0.5), {
+        w: sw + 1,
+        h: sh + 1,
+        alpha: 0.99,
+      });
+    }
   }
 }
 
 function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
   const skirtImg = IMG.wallSkirtAbyss || IMG.dropOffSkirtScarlet;
   if (!skirtImg) return;
-  const pad = 110;
+  const pad = 120;
   const tileW = 160;
+  // 1. 64px dark craggy obsidian-slate foundation skirt along outer chasm drop-offs
   for (const run of scarletAbyssState.southRuns) {
     if (run.x + run.w < visX - pad || run.x > visX + visW + pad || run.y + run.h < visY - pad || run.y > visY + visH + pad) continue;
     let x = run.x;
@@ -2159,41 +2177,39 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
       });
       x += segW;
     }
-    drawRect(targetCtx, run.x, run.y, run.w, 2, "#6298c4", 0.44);
-    drawRect(targetCtx, run.x, run.y + 2, run.w, 2, "#0d0a14", 0.90);
-  }
-  for (const fl of scarletAbyssState.westFlanks) {
-    if (fl.x + fl.w < visX - pad || fl.x > visX + visW + pad || fl.y + fl.h < visY - pad || fl.y > visY + visH + pad) continue;
-    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#120f1a", 0.96);
-    drawRect(targetCtx, fl.x, fl.y, 2, fl.h, "#5a8cb8", 0.42);
-  }
-  for (const fl of scarletAbyssState.eastFlanks) {
-    if (fl.x + fl.w < visX - pad || fl.x > visX + visW + pad || fl.y + fl.h < visY - pad || fl.y > visY + visH + pad) continue;
-    drawRect(targetCtx, fl.x, fl.y, fl.w, fl.h, "#0c0a12", 0.97);
-    drawRect(targetCtx, fl.x + fl.w - 2, fl.y, 2, fl.h, "#050408", 0.80);
-  }
-  for (const nr of scarletAbyssState.northRims) {
-    if (nr.x + nr.w < visX - pad || nr.x > visX + visW + pad || nr.y + nr.h < visY - pad || nr.y > visY + visH + pad) continue;
-    drawRect(targetCtx, nr.x, nr.y, nr.w, nr.h, "#5c92be", 0.42);
   }
 
-  // Crisp 2px burnished crimson-gold inner bevel (#a84b3e / #c9984f) along all obsidian-slate wall top caps
-  for (const bv of scarletAbyssState.innerWallBevels) {
-    if (bv.x + bv.w < visX - pad || bv.x > visX + visW + pad || bv.y + bv.h < visY - pad || bv.y > visY + visH + pad) continue;
-    if (bv.dir === "h") {
-      drawRect(targetCtx, bv.x, bv.y, bv.w, 1.2, "#c9984f", 0.88);
-      drawRect(targetCtx, bv.x, bv.y + 1.1, bv.w, 1.1, "#a84b3e", 0.85);
-    } else {
-      drawRect(targetCtx, bv.x, bv.y, 1.2, bv.h, "#c9984f", 0.85);
-      drawRect(targetCtx, bv.x + 1.1, bv.y, 1.1, bv.h, "#a84b3e", 0.82);
-    }
+  // 2. Thick 56px painted obsidian-slate stone wall caps on LEFT & RIGHT vertical walls + 20px soft contact AO
+  for (const wc of scarletAbyssState.westWallCaps) {
+    if (wc.x + wc.w + 24 < visX - pad || wc.x > visX + visW + pad || wc.y + wc.h < visY - pad || wc.y > visY + visH + pad) continue;
+    drawSoftAOShadow(targetCtx, wc.x + wc.w, wc.y, wc.h, 20, 0.62, "east");
+    drawTiledObsidianCap(targetCtx, wc.x, wc.y, wc.w, wc.h);
+    drawRect(targetCtx, wc.x + wc.w - 5, wc.y, 5, wc.h, "#2b2434", 0.55);
+    drawRect(targetCtx, wc.x + wc.w - 2, wc.y, 2, wc.h, "#0c0812", 0.72);
+  }
+  for (const ec of scarletAbyssState.eastWallCaps) {
+    if (ec.x + ec.w < visX - pad || ec.x - 24 > visX + visW + pad || ec.y + ec.h < visY - pad || ec.y > visY + visH + pad) continue;
+    drawSoftAOShadow(targetCtx, ec.x, ec.y, ec.h, 20, 0.62, "west");
+    drawTiledObsidianCap(targetCtx, ec.x, ec.y, ec.w, ec.h);
+    drawRect(targetCtx, ec.x, ec.y, 5, ec.h, "#2b2434", 0.55);
+    drawRect(targetCtx, ec.x, ec.y, 2, ec.h, "#0c0812", 0.72);
   }
 
-  // Carved 2.5D south-facing gothic blind-arch wall facades (54px) + 22px dark AO grounding shadow (alpha 0.65)
+  // 3. Thick 56px painted obsidian-slate stone wall caps on BOTTOM (north-facing) walls + 20px soft contact AO
+  for (const nc of scarletAbyssState.northWallCaps) {
+    if (nc.x + nc.w < visX - pad || nc.x > visX + visW + pad || nc.y + nc.h < visY - pad || nc.y - 24 > visY + visH + pad) continue;
+    drawSoftAOShadow(targetCtx, nc.x, nc.y, nc.w, 20, 0.58, "north");
+    drawTiledObsidianCap(targetCtx, nc.x, nc.y, nc.w, nc.h);
+    drawRect(targetCtx, nc.x, nc.y, nc.w, 5, "#2b2434", 0.55);
+    drawRect(targetCtx, nc.x, nc.y, nc.w, 2, "#0c0812", 0.72);
+  }
+
+  // 4. Thick 56px top cap + continuous 56px warm-lit carved gothic blind-arch south facade + 20px soft contact AO
   if (IMG.wallFacadeGothic) {
     for (const sr of scarletAbyssState.southWallRuns) {
-      if (sr.x + sr.w < visX - pad || sr.x > visX + visW + pad || sr.y + sr.h + 24 < visY - pad || sr.y > visY + visH + pad) continue;
-      drawSoftAOShadow(targetCtx, sr.x, sr.y + sr.h - 2, sr.w, 22, 0.65);
+      if (sr.x + sr.w < visX - pad || sr.x > visX + visW + pad || sr.y + sr.h + 24 < visY - pad || sr.y - sr.capThick > visY + visH + pad) continue;
+      drawTiledObsidianCap(targetCtx, sr.x, sr.y - sr.capThick, sr.w, sr.capThick);
+      drawSoftAOShadow(targetCtx, sr.x, sr.y + sr.h - 2, sr.w, 20, 0.65, "south");
       let x = sr.x;
       const endX = sr.x + sr.w;
       while (x < endX) {
@@ -2205,17 +2221,16 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
         });
         x += segW;
       }
-      drawRect(targetCtx, sr.x, sr.y - 1, sr.w, 1.2, "#c9984f", 0.90);
-      drawRect(targetCtx, sr.x, sr.y + 0.2, sr.w, 1.1, "#a84b3e", 0.86);
+      drawRect(targetCtx, sr.x, sr.y - 4, sr.w, 4, "#2c2434", 0.58);
     }
   }
 
-  // Protruding 2x2 square Gothic Buttress Piers at corners, wall terminations & every 5-6 tiles along straight walls
+  // 5. Heavy carved 2x2 Gothic Corner & Buttress Piers at every 90-degree turn & along straight walls
   if (IMG.wallPierGothic) {
     for (const p of scarletAbyssState.gothicButtressPiers) {
       if (p.x + p.w < visX - pad || p.x - p.w > visX + visW + pad || p.y + p.h + 24 < visY - pad || p.y - p.h > visY + visH + pad) continue;
       if (p.hasSouthFloor) {
-        drawSoftAOShadow(targetCtx, p.x - p.w * 0.48, p.y + p.h * 0.44, p.w * 0.96, 22, 0.65);
+        drawSoftAOShadow(targetCtx, p.x - p.w * 0.48, p.y + p.h * 0.44, p.w * 0.96, 20, 0.65, "south");
       }
       drawSprite(targetCtx, IMG.wallPierGothic, Math.round(p.x), Math.round(p.y), {
         w: p.w,
@@ -2258,10 +2273,15 @@ function drawScarletFloorInlaysAndShafts(targetCtx, visX, visY, visW, visH) {
       active: true,
       pierCount: scarletAbyssState.gothicButtressPiers.length,
       southFacadeRuns: scarletAbyssState.southWallRuns.length,
-      innerBevelRuns: scarletAbyssState.innerWallBevels.length,
+      westCapRuns: scarletAbyssState.westWallCaps.length,
+      eastCapRuns: scarletAbyssState.eastWallCaps.length,
+      northCapRuns: scarletAbyssState.northWallCaps.length,
+      wallCapThickPx: 56,
+      facadeHeightPx: 56,
       skirtDepthPx: DROP_OFF_SKIRT_DEPTH_PX,
-      aoDepthPx: 22,
+      aoDepthPx: 20,
       aoAlpha: 0.65,
+      thinVectorLinesRemoved: true,
       diagonalStickersRemoved: true,
       medallionCount: scarletAbyssState.floorMedallions.length,
       stainedShaftCount: scarletAbyssState.stainedShafts.length,
@@ -4500,7 +4520,7 @@ function stepActiveSimp(dt) {
       const bCfg = {
         x: s.x, y: s.y - 18, vx: dir.x * spd, vy: dir.y * spd,
         angle: Math.atan2(dir.y, dir.x), dmg, life: 0.95, r: 9, pierce: 0,
-        fx: { colorOverLife: ["#ffffff", s.type.color, "#6e1028"], sizeScale: 0.72, intensity: 0.85 },
+        fx: { colorOverLife: ["#ffffff", s.type.color, "#6e1028"], sizeScale: 0.72, intensity: 0.85, blend: "lighter", vfxFlags: [] },
         simpBolt: true,
       };
       const b = (state.naveV113 && state.naveV113.boltPool && state.naveV113.boltPool.acquire(bCfg)) || Object.assign(bCfg, {
@@ -5085,8 +5105,9 @@ function stepCombat(dt) {
       const bf = b.fx;
       const pal = bf ? bf.colorOverLife : ["#ffffff", "#ff4d7a", "#c8102e"];
       damageEnemy(e, b.dmg, b.x - b.vx * 0.05, b.y - b.vy * 0.05, { knock: b.knock, particles: "slashspark", sound: "hit", move: "bolt" });
-      fx.burst("boltimpact", b.x, b.y, { angle: b.angle + Math.PI, spread: 1.1, colorOverLife: pal, blend: bf ? bf.blend : "lighter" });
-      if (!bf || bf.vfxFlags.includes("shockwaveOnHit") || bf.vfxFlags.includes("evolvedBarrage") || (b.pierceLeft || 1) <= 1) {
+      const bfFlags = (bf && Array.isArray(bf.vfxFlags)) ? bf.vfxFlags : [];
+      fx.burst("boltimpact", b.x, b.y, { angle: b.angle + Math.PI, spread: 1.1, colorOverLife: pal, blend: (bf && bf.blend) || "lighter" });
+      if (!bf || bfFlags.includes("shockwaveOnHit") || bfFlags.includes("evolvedBarrage") || (b.pierceLeft || 1) <= 1) {
         fx.shockwave(b.x, b.y, { startRadius: 6, endRadius: bf && bf.evolved ? 72 : 52, lifeSec: 0.28, lineWidth: bf && bf.evolved ? 4.5 : 3.5, colorOverLife: pal, blend: "lighter" });
       }
       juiceLight(b.x, b.y, { color: pal[1] || "#ff4d6a", radius: bf && bf.evolved ? 185 : 150, intensity: 1.35, life: 0.26 });

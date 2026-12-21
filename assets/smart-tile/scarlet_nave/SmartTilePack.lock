@@ -13,20 +13,20 @@
     "ai": false
   },
   "inputs": {
-    "biome.json": "9e938385f28328750e1a0f830419b720210369de942fb5ea39398c554f8be2e6"
+    "biome.json": "a09bc63b2a17e5ee4389834ea25b6fddc779dba242386b1e19914b1571754acd"
   },
   "tiles": [
     {
       "id": "nave_flagstone",
       "source": "sources/nave_flagstone.png",
-      "sha256": "7b49bb8cafe431bbeb5461a961ca2fdde251b5e12577aba75eb61f9edadd28d5",
+      "sha256": "22e1c8666eaa37d73e9c7f1f47d4c2d29af0ae42f34f0455ae68c38a014db24a",
       "role": "floor",
       "material": "stone"
     },
     {
       "id": "nave_crimson_carpet",
       "source": "sources/nave_crimson_carpet.png",
-      "sha256": "d27197a83b45ea333adc2bc035572ccbf2f145a7a8156fc3aaf6019867d18d5b",
+      "sha256": "9fb3a9a2441f30d6c338f952dd7992b648f8d25f25d7b193f7c4bd5bb251c98a",
       "role": "floor",
       "material": "carpet"
     },
@@ -48,11 +48,11 @@
     }
   ],
   "outputs": {
-    "atlas_a.png": "69b3a0f96b99f93e41cc7b28af5f99338e11345a1c4230d1a6dbc43683e17855",
-    "atlas_b.png": "ac5cf3d1415267f790e7ecc0214aaed980979887ec6a16ef87b701151cc5b07a",
-    "occluder_coverage.png": "6294d772b8eaa9c5c07ffef40baf90126e283117fa49b36e1b9e99a2a07def4f",
-    "pack.json": "abff70788aba819fe3d9a3b48088721c99ddf0326cf2e303dfc72a2f6e2c88f6",
-    "verification-receipt.json": "116af6ffc6a48ae1716c448036c64e83e8ceeffcee2d34ffa5cdec1d99b67915"
+    "atlas_a.png": "4533ca80f2d004ffb747965f5ef7bfaf0e3ac48524be0aa5b9c628decd2d5dd3",
+    "atlas_b.png": "fe48f0db6c2695f20408a730ed7ec7e17b0999d9de7755d7f2eeb8d4b7f0b56f",
+    "occluder_coverage.png": "efaca4d9da115f1a199543055cefe966f2e7a2be25b042417cfa7d4609e0e033",
+    "pack.json": "31720140af4d7f91a63b4a56086d75236e29e4d3bc997b47e056d73086012f0b",
+    "verification-receipt.json": "cd13140613279a1861b74312a414c9a49e3d22957d78b9172b976f5fcaf496a8"
   },
   "verdict": "PASS"
 }

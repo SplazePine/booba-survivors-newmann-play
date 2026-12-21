@@ -52,7 +52,7 @@
         "friction": 0.9,
         "footstep": "stone"
       },
-      "roughness": 0.83
+      "roughness": 0.94
     },
     "nave_crimson_carpet": {
       "x": 140,
@@ -82,7 +82,7 @@
         "friction": 0.95,
         "footstep": "carpet"
       },
-      "roughness": 0.85
+      "roughness": 0.96
     },
     "nave_cracked_water": {
       "x": 4,

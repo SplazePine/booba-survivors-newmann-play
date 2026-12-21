@@ -1,0 +1,58 @@
+{
+  "schema": "newmann.smart-tile-lock.v1.2",
+  "biome": "scarlet_nave",
+  "gutter_px": 4,
+  "readability_budget": {
+    "floor_L_min": 18,
+    "floor_L_max": 32,
+    "floor_chroma_max": 20
+  },
+  "compiler": {
+    "name": "tile_compiler.py",
+    "sha256": "48d2c2162992ac3516babc8705245d2b1194867a4c0f88e58dbf9a2d82fa1967",
+    "ai": false
+  },
+  "inputs": {
+    "biome.json": "a09bc63b2a17e5ee4389834ea25b6fddc779dba242386b1e19914b1571754acd"
+  },
+  "tiles": [
+    {
+      "id": "nave_flagstone",
+      "source": "sources/nave_flagstone.png",
+      "sha256": "22e1c8666eaa37d73e9c7f1f47d4c2d29af0ae42f34f0455ae68c38a014db24a",
+      "role": "floor",
+      "material": "stone"
+    },
+    {
+      "id": "nave_crimson_carpet",
+      "source": "sources/nave_crimson_carpet.png",
+      "sha256": "9fb3a9a2441f30d6c338f952dd7992b648f8d25f25d7b193f7c4bd5bb251c98a",
+      "role": "floor",
+      "material": "carpet"
+    },
+    {
+      "id": "nave_cracked_water",
+      "source": "sources/nave_cracked_water.png",
+      "sha256": "e27e771564d18954a40cc563d1a2eef0dbb5b7969ed75a1b12958cae95693235",
+      "role": "floor",
+      "material": "ice"
+    },
+    {
+      "id": "cathedral_pillar",
+      "source": "sources/cathedral_pillar.png",
+      "sha256": "f0857e6059904521640f3303840c4155a4aca8b3a05813771cd904564e2066d0",
+      "role": "occluder",
+      "material": "stone",
+      "destructible": true,
+      "base_floor_id": "nave_flagstone"
+    }
+  ],
+  "outputs": {
+    "atlas_a.png": "4533ca80f2d004ffb747965f5ef7bfaf0e3ac48524be0aa5b9c628decd2d5dd3",
+    "atlas_b.png": "fe48f0db6c2695f20408a730ed7ec7e17b0999d9de7755d7f2eeb8d4b7f0b56f",
+    "occluder_coverage.png": "efaca4d9da115f1a199543055cefe966f2e7a2be25b042417cfa7d4609e0e033",
+    "pack.json": "31720140af4d7f91a63b4a56086d75236e29e4d3bc997b47e056d73086012f0b",
+    "verification-receipt.json": "cd13140613279a1861b74312a414c9a49e3d22957d78b9172b976f5fcaf496a8"
+  },
+  "verdict": "PASS"
+}
