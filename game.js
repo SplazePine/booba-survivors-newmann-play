@@ -4313,6 +4313,8 @@ function render() {
     }
     if (isCrimsonDungeon() && typeof state.dungeonMap.drawMapForeground === "function") {
       state.dungeonMap.drawMapForeground(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
+        // Phase 3 fix: foreground South-wall lip uses the warm Scarlet Nave theme (wallRim #7d293e) instead of the classic-dungeon slate fallback.
+        theme: SCARLET_NAVE_THEME,
         sprites: {
           archLintelSprite: IMG.archLintelScarlet || null,
           chandelierSprite: IMG.chandelierScarlet || null,
