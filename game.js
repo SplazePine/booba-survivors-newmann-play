@@ -54,6 +54,36 @@ function isCrimsonDungeon() { return !!state && state.runWaifu === "crimson" && 
 const SMART_TILE_PACK_URL = "./assets/smart-tile/scarlet_nave";
 let scarletSmartTilePack = null;
 let scarletSmartTileBridge = null;
+// The Smart Tile renderer keeps its 128x128 RGBA8 wear buffer private and stampWear can only add, so the
+// slow natural wear fade hooks the buffer at creation: the renderer uploads its zero-initialised wearCpu
+// array once with texImage2D(RGBA8, 128, 128); we keep that array reference (the renderer mutates it in
+// place) and later decay it + re-upload. vendor/ stays untouched.
+const scarletWearCapture = { list: [], clock: 0 };
+(function installScarletWearCapture() {
+  // The renderer allocates its wear buffer as new Uint8Array(128 * 128 * 4) and later mutates it in place.
+  // Keeping references to allocations of exactly that length lets game.js find the buffer without touching
+  // vendor/ and without any raw draw / GL reference (engine coverage draw=0).
+  if (typeof Uint8Array === "undefined" || Uint8Array.__scarletWearCaptureInstalled) return;
+  const Orig = Uint8Array;
+  class ScarletTrackedUint8Array extends Orig {
+    constructor(...args) {
+      super(...args);
+      if (args.length === 1 && args[0] === 128 * 128 * 4) scarletWearCapture.list.push({ data: this, born: scarletWearCapture.clock++ });
+    }
+  }
+  Object.defineProperty(ScarletTrackedUint8Array, "__scarletWearCaptureInstalled", { value: true });
+  globalThis.Uint8Array = ScarletTrackedUint8Array;
+})();
+function scarletWearBufferFor(bridge, fromIdx) {
+  const gl = bridge && bridge.renderer ? bridge.renderer.gl : null;
+  if (!gl) return null;
+  // Only allocations made while the renderer was being created are candidates; the wear buffer is the
+  // 128x128x4 one. If exactly one candidate appeared in that window, it is the wear buffer.
+  const cands = scarletWearCapture.list.slice(fromIdx || 0);
+  smartTileWearCandidates = cands.length;
+  if (cands.length !== 1) return null;
+  return { gl, data: cands[0].data };
+}
 let scarletSmartTileLoadError = null;
 let smartTileDebugMode = clamp(Number(params.get("stdebug") || 0) | 0, 0, 5);
 let smartTileWearStamps = 0;
@@ -97,79 +127,72 @@ function smartTileBarricadeCells(bar, cols, rows, cs) {
   return out.filter((c) => c.gx >= 0 && c.gy >= 0 && c.gx < cols && c.gy < rows);
 }
 
-// Slot 2: deterministic organic frost / seepage pools on plain stone floor.
-function seedScarletFrostPools(dmap, fz, cols, rows, tileIds, barricadeMask) {
+// Slot 2 (reshape): 4 deliberate large ritual font basins / flooded side-chapels instead of scattered
+// procedural pockets. Each basin is a rectangle of plain stone floor, anchored to a landmark area:
+// two flank the opening nave bay (east/west of the start dais), two sit in the adjacent side chapels
+// (pocket hatchery to the north, the west alcove to the south-west). Placement is validated cell by
+// cell (plain stone, walkable, 1-cell margin from carpet / dais / walls / barricades) and shrinks or
+// nudges deterministically if the preferred rectangle is blocked.
+let smartTileBasins = [];   // [{ id, label, gx0, gy0, w, h, cx, cy, cells: [{gx, gy}] }]
+const SCARLET_BASIN_SPECS = Object.freeze([
+  { id: "nave_west_font", label: "Opening nave west font", gx0: 4, gy0: 44, w: 4, h: 5 },
+  { id: "nave_north_font", label: "Opening nave north font", gx0: 8, gy0: 40, w: 6, h: 4 },
+  { id: "nave_south_font", label: "Opening nave south font", gx0: 8, gy0: 51, w: 6, h: 4 },
+  { id: "nave_east_font", label: "Opening nave east font (before the barricade)", gx0: 25, gy0: 45, w: 5, h: 5 },
+]);
+function seedScarletRitualBasins(dmap, fz, cols, rows, tileIds, barricadeMask) {
   const cs = dmap.cellSize || 40;
   const frost = [];
+  smartTileBasins = [];
   if (!fz || !fz.zones) return frost;
   const zones = fz.zones;
   const walk = (gx, gy) => dmap.isWalkable((gx + 0.5) * cs, (gy + 0.5) * cs, 6);
   const plainStone = (gx, gy) => {
     if (gx < 1 || gy < 1 || gx >= cols - 1 || gy >= rows - 1) return false;
     const i = gy * cols + gx;
-    if (zones[i] !== 0 || barricadeMask[i]) return false;
+    if (zones[i] !== 0 || barricadeMask[i] || tileIds[i] === 2 || tileIds[i] === 3) return false;
     return walk(gx, gy);
   };
-  // Keep pools off carpet / dais / perimeter edges so the blend reads as a pool on stone.
+  // 1-cell margin must stay clear of carpet, dais and barricades so the basin reads as a pool set into stone
+  // (walls / perimeter stone may sit beside it).
   const interior = (gx, gy) => {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const x = gx + dx, y = gy + dy;
       if (x < 0 || y < 0 || x >= cols || y >= rows) return false;
-      if (zones[y * cols + x] !== 0) return false;
-      if (!walk(x, y)) return false;
+      const z = zones[y * cols + x];
+      if (z === 2 || z === 3 || barricadeMask[y * cols + x]) return false;
     }
     return true;
   };
-  const seeds = [];
-  const chambers = Array.isArray(dmap.chambers) ? dmap.chambers : [];
-  for (const ch of chambers) {
-    const ax = ch.anchorX ?? ch.x, ay = ch.anchorY ?? ch.y;
-    const acx = Math.floor(ax / cs), acy = Math.floor(ay / cs);
-    if (ch.role === "start") {
-      // Opening hall: pools on the north and south flanks so they are on screen from the first second.
-      for (const [ox, oy] of [[-4, -6], [4, -6], [-5, 6], [5, 6], [-7, -3], [7, 4]]) {
-        let best = null, bestD = Infinity;
-        for (let gy = acy + oy - 2; gy <= acy + oy + 2; gy++) for (let gx = acx + ox - 2; gx <= acx + ox + 2; gx++) {
-          if (!plainStone(gx, gy) || !interior(gx, gy)) continue;
-          const d = Math.hypot(gx - (acx + ox), gy - (acy + oy));
-          if (d < bestD) { bestD = d; best = { gx, gy }; }
+  const rectOk = (gx0, gy0, w, h) => {
+    for (let gy = gy0; gy < gy0 + h; gy++) for (let gx = gx0; gx < gx0 + w; gx++) {
+      if (!plainStone(gx, gy) || !interior(gx, gy)) return false;
+    }
+    return true;
+  };
+  for (const spec of SCARLET_BASIN_SPECS) {
+    let fit = null;
+    const sizes = [[spec.w, spec.h], [spec.w - 1, spec.h], [spec.w, spec.h - 1], [spec.w - 1, spec.h - 1]];
+    outer: for (const [w, h] of sizes) {
+      if (w < 4 || h < 4) continue;
+      for (let rad = 0; rad <= 3; rad++) {
+        for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
+          const gx0 = spec.gx0 + dx + ((spec.w - w) >> 1), gy0 = spec.gy0 + dy + ((spec.h - h) >> 1);
+          if (rectOk(gx0, gy0, w, h)) { fit = { gx0, gy0, w, h }; break outer; }
         }
-        if (best) seeds.push({ ...best, r: 1.6 + stHash2(best.gx, best.gy, 7) * 0.6, tag: "start" });
       }
-      continue;
     }
-    const b = ch.bounds;
-    if (!b) continue;
-    const want = ch.role === "boss" ? 4 : 2;
-    const cands = [];
-    for (let gy = b.minGy; gy <= b.maxGy; gy++) for (let gx = b.minGx; gx <= b.maxGx; gx++) {
-      if (!plainStone(gx, gy) || !interior(gx, gy)) continue;
-      const d = Math.hypot(gx - acx, gy - acy);
-      if (d < 3.5) continue; // leave the chamber centre / landmark clear
-      cands.push({ gx, gy, k: stHash2(gx, gy, 11) });
-    }
-    cands.sort((a, b2) => a.k - b2.k);
-    let placed = 0;
-    for (const c of cands) {
-      if (placed >= want) break;
-      if (seeds.some((s) => Math.hypot(s.gx - c.gx, s.gy - c.gy) < 6)) continue;
-      seeds.push({ gx: c.gx, gy: c.gy, r: 1.5 + stHash2(c.gx, c.gy, 5) * 0.9, tag: ch.id });
-      placed++;
-    }
-  }
-  for (const sd of seeds) {
-    const R = Math.ceil(sd.r) + 1;
-    for (let gy = sd.gy - R; gy <= sd.gy + R; gy++) for (let gx = sd.gx - R; gx <= sd.gx + R; gx++) {
-      if (!plainStone(gx, gy)) continue;
-      // organic blob: radial falloff perturbed by deterministic noise
-      const d = Math.hypot(gx - sd.gx, (gy - sd.gy) * 1.15);
-      const n = stHash2(gx, gy, 3) * 0.9 + stHash2(gx >> 1, gy >> 1, 4) * 0.5;
-      if (d + n > sd.r + 0.7) continue;
+    if (!fit) continue;
+    const basin = { id: spec.id, label: spec.label, ...fit, cx: (fit.gx0 + fit.w * 0.5) * cs, cy: (fit.gy0 + fit.h * 0.5) * cs, cells: [] };
+    for (let gy = fit.gy0; gy < fit.gy0 + fit.h; gy++) for (let gx = fit.gx0; gx < fit.gx0 + fit.w; gx++) {
       const i = gy * cols + gx;
-      if (tileIds[i] === 2) continue;
       tileIds[i] = 2;
-      frost.push({ gx, gy, x: (gx + 0.5) * cs, y: (gy + 0.5) * cs, seed: sd.tag });
+      const cell = { gx, gy, x: (gx + 0.5) * cs, y: (gy + 0.5) * cs, seed: spec.id, basin: smartTileBasins.length };
+      basin.cells.push(cell);
+      frost.push(cell);
     }
+    smartTileBasins.push(basin);
   }
   return frost;
 }
@@ -184,10 +207,17 @@ function initScarletSmartTileBridge(dmap) {
   smartTilePillarCells = 0;
   smartTileCa = { melts: 0, electrified: 0, fireTriggers: 0, shockTriggers: 0, brazierMelts: 0 };
   smartTileWearByKind = {};
+  smartTileBasins = [];
+  smartTileWearBuffer = null;
+  smartTileWearDecays = 0;
+  smartTileWearDecayUploads = 0;
+  smartTileWearLevel = 0;
+  smartTileCombatFlashSeq = 0;
   if (!dmap || !scarletSmartTilePack) return null;
   const fz = typeof dmap.getFloorZones === "function" ? dmap.getFloorZones() : null;
   const cols = fz ? fz.cols : Math.max(1, Math.round(dmap.width / (dmap.cellSize || 40)));
   const rows = fz ? fz.rows : Math.max(1, Math.round(dmap.height / (dmap.cellSize || 40)));
+  const wearCandStart = scarletWearCapture.list.length;
   const bridge = createSmartTileBridge({
     width: VIEW_W,
     height: VIEW_H,
@@ -233,7 +263,7 @@ function initScarletSmartTileBridge(dmap) {
       }
     }
   }
-  smartTileFrostCells = seedScarletFrostPools(dmap, fz, cols, rows, tileIds, barricadeMask);
+  smartTileFrostCells = seedScarletRitualBasins(dmap, fz, cols, rows, tileIds, barricadeMask);
   bridge.renderer.setMap(cols, rows, tileIds, pillarMask, { carpetRightCol: -1 });
   // Seed the cellular automata: frost pools start as ICE.
   if (bridge.ca) {
@@ -248,6 +278,7 @@ function initScarletSmartTileBridge(dmap) {
   for (let i = 0; i < tileIds.length; i++) if (fz && fz.zones && dmap.isWalkable(((i % cols) + 0.5) * cs, (((i / cols) | 0) + 0.5) * cs, 6)) bridge.stSlotCounts[tileIds[i]]++;
   bridge.stFires = [];
   scarletSmartTileBridge = bridge;
+  smartTileWearBuffer = scarletWearBufferFor(bridge, wearCandStart);
   return bridge;
 }
 
@@ -259,22 +290,16 @@ function smartTileWearRadiusTexels(worldRadiusPx) {
   return clamp(worldRadiusPx / texW, 1.8, 7.0);
 }
 
+// Reshape: combat wear is reserved for heavy moments only (sigil detonations, Blood Rite bursts,
+// barricade / pillar shatters, boss / miniboss slams). Routine hits, kills, cleaves and bolts no longer stamp.
 const SCARLET_WEAR = Object.freeze({
   // radii in world px (wear buffer is 128x128 over 4000x3200 -> ~31x25 world px per texel)
-  // Crimson's Cleave swings & Sigil bursts: warm ember-rimmed scorch + light crack
-  cleave: { scorch: 0.50, crack: 0.26, wet: 0.0, r: 96 },
   sigil: { scorch: 0.58, crack: 0.32, wet: 0.0, r: 84 },
-  bolt: { scorch: 0.42, crack: 0.16, wet: 0.0, r: 62 },
-  // Enemy hits & kills: wet sheen + dark scorch
-  hit: { scorch: 0.34, crack: 0.05, wet: 0.55, r: 62 },
-  kill: { scorch: 0.78, crack: 0.20, wet: 0.80, r: 96 },
-  killBig: { scorch: 0.88, crack: 0.34, wet: 0.85, r: 120 },
-  // Heavy crits, Blood Rite bursts, boss slams, barricade breaks: bold beveled cracks + deep scorch
-  heavy: { scorch: 0.95, crack: 1.0, wet: 0.10, r: 135 },
-  slam: { scorch: 0.88, crack: 1.0, wet: 0.05, r: 145 },
+  bloodRite: { scorch: 0.95, crack: 1.0, wet: 0.10, r: 135 },
   barricade: { scorch: 0.95, crack: 1.0, wet: 0.12, r: 160 },
-  boss: { scorch: 1.0, crack: 1.0, wet: 0.35, r: 175 },
+  bossSlam: { scorch: 0.88, crack: 1.0, wet: 0.05, r: 145 },
 });
+const SCARLET_WEAR_HEAVY_KINDS = Object.freeze(["sigil", "bloodRite", "barricade", "bossSlam"]);
 
 // Wear upload throttling: stamps are queued during the frame and flushed once per frame.
 // Nearby same-frame stamps merge, and at most SMART_TILE_WEAR_UPLOADS_PER_FRAME (<= 4) texSubImage2D
@@ -340,6 +365,7 @@ function flushScarletWearQueue() {
   }
   for (const m of merged) scarletSmartTileBridge.stampWear(m.nx, m.ny, m.r, { scorch: m.scorch, crack: m.crack, wet: m.wet });
   smartTileWearUploads += merged.length;
+  smartTileWearUploadsThisFrame += merged.length;
   smartTileWearMaxUploadsInFrame = Math.max(smartTileWearMaxUploadsInFrame, merged.length);
   smartTileWearFramesFlushed++;
   return merged.length;
@@ -347,9 +373,63 @@ function flushScarletWearQueue() {
 
 function stampScarletWearKind(wx, wy, kind, radiusScale) {
   const k = SCARLET_WEAR[kind];
-  if (!k) return;
+  if (!k || !SCARLET_WEAR_HEAVY_KINDS.includes(kind)) return; // heavy moments only
   stampScarletWear(wx, wy, smartTileWearRadiusTexels(k.r * (radiusScale || 1)), { scorch: k.scorch, crack: k.crack, wet: k.wet });
   smartTileWearByKind[kind] = (smartTileWearByKind[kind] || 0) + 1;
+}
+
+// ---- Slow natural wear fade: ~10/255 per second (~25 s from full to clean), ticked every 0.5 s ----
+const SMART_TILE_WEAR_DECAY_INTERVAL = 0.5;
+const SMART_TILE_WEAR_DECAY_PER_SEC = 10; // 255 / 25.5 s
+let smartTileWearBuffer = null;     // { gl, tex, data } captured wear CPU buffer
+let smartTileWearCandidates = 0;
+let smartTileWearDecayT = 0;
+let smartTileWearDecays = 0;
+let smartTileWearDecayUploads = 0;
+let smartTileWearLevel = 0;         // sum of RGB wear over the buffer after the last tick
+let smartTileWearUploadsThisFrame = 0;
+function scarletWearLevel() {
+  if (!smartTileWearBuffer) return 0;
+  const d = smartTileWearBuffer.data;
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
+  return sum;
+}
+function stepScarletWearDecay(dt) {
+  smartTileWearDecayT += dt;
+  if (smartTileWearDecayT < SMART_TILE_WEAR_DECAY_INTERVAL) return;
+  if (!smartTileWearBuffer || !scarletSmartTileBridge || !scarletSmartTileBridge.isReady()) { smartTileWearDecayT = 0; return; }
+  // never exceed the <= 4 uploads/frame budget together with this frame's stamp flush
+  if (smartTileWearUploadsThisFrame >= SMART_TILE_WEAR_UPLOADS_PER_FRAME) return;
+  const elapsed = smartTileWearDecayT;
+  smartTileWearDecayT = 0;
+  const d = smartTileWearBuffer.data;
+  const sub = Math.max(1, Math.round(SMART_TILE_WEAR_DECAY_PER_SEC * elapsed));
+  let x0 = 128, y0 = 128, x1 = -1, y1 = -1, sum = 0;
+  for (let p = 0; p < 128 * 128; p++) {
+    const b = p * 4;
+    let touched = false;
+    for (let c = 0; c < 3; c++) {
+      const v = d[b + c];
+      if (v > 0) { d[b + c] = v > sub ? v - sub : 0; touched = true; }
+    }
+    sum += d[b] + d[b + 1] + d[b + 2];
+    if (touched) {
+      const x = p & 127, y = p >> 7;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  smartTileWearLevel = sum;
+  if (x1 < 0) return; // nothing worn: no upload
+  // Re-upload through the bridge's own stampWear with zero amounts: it adds nothing but uploads the
+  // stamped rect from the (now decayed) wear buffer into the wear texture. One upload per decay tick.
+  const ccx = (x0 + x1) * 0.5, ccy = (y0 + y1) * 0.5;
+  const rad = Math.max(1, Math.ceil(Math.max(ccx - x0, x1 - ccx, ccy - y0, y1 - ccy)) + 1);
+  scarletSmartTileBridge.stampWear(ccx / 127, ccy / 127, rad, { scorch: 0, crack: 0, wet: 0 });
+  smartTileWearDecays++;
+  smartTileWearDecayUploads++;
+  smartTileWearUploadsThisFrame++;
+  smartTileWearMaxUploadsInFrame = Math.max(smartTileWearMaxUploadsInFrame, smartTileWearUploadsThisFrame);
 }
 
 // ---- Cellular automata reactivity (ice -> water beside FIRE / WATER, water -> electrified beside ELECTRIFIED_WATER) ----
@@ -409,7 +489,7 @@ function scarletShockPools(wx, wy, radiusPx) {
 }
 
 function stepScarletSmartTile(dt) {
-  if (!scarletCaReady()) { flushScarletWearQueue(); return; }
+  if (!scarletCaReady()) { smartTileWearUploadsThisFrame = 0; flushScarletWearQueue(); stepScarletWearDecay(dt); return; }
   const bridge = scarletSmartTileBridge;
   const ca = bridge.ca;
   // Lit braziers slowly thaw frost pools within their heat radius.
@@ -451,8 +531,9 @@ function stepScarletSmartTile(dt) {
   if (dirty) bridge.renderer.syncSim(ca.getGrid(), dirty);
   stepScarletShockDamage(dt);
   stepScarletTransientLights(dt);
-  stepScarletCarpetFeedback(dt);
+  smartTileWearUploadsThisFrame = 0;
   flushScarletWearQueue();
+  stepScarletWearDecay(dt);
 }
 
 // Electrified basins deal ticking shock damage (through the real damageEnemy pipeline) to enemies wading in them.
@@ -481,9 +562,11 @@ function stepScarletShockDamage(dt) {
   }
 }
 
-// Tight, short-lived Smart Tile point lights (radius 90-140 px, 120-180 ms decay) for swings, projectiles, sigils, barricades.
+// Short-lived Smart Tile combat flashes (radius 90-140 px, 120-180 ms decay) for heavy moments only:
+// Sigil detonations, Blood Rite bursts, boss slams, barricade shatters. Never basic cleaves / slashes / bolts.
 let smartTileTransientLights = [];
 let smartTileTransientSpawned = 0;
+let smartTileCombatFlashSeq = 0;
 function addScarletTransientLight(x, y, o) {
   if (!isCrimsonDungeon() || !scarletSmartTileBridge || !scarletSmartTileBridge.isReady()) return;
   const q = o || {};
@@ -495,6 +578,8 @@ function addScarletTransientLight(x, y, o) {
     color: q.color || [1.0, 0.55, 0.25],
     life: clamp(q.life || 0.15, 0.12, 0.18),
     t: 0,
+    seq: smartTileCombatFlashSeq++,
+    kind: q.kind || "heavy",
   });
   smartTileTransientSpawned++;
 }
@@ -505,110 +590,114 @@ function stepScarletTransientLights(dt) {
   }
 }
 
-// Slot 1 carpet: subtle footstep feedback while Crimson walks / dashes along the runners.
-let smartTileCarpetSteps = 0;
-function scarletTileAt(wx, wy) {
-  const b = scarletSmartTileBridge;
-  if (!b || !b.stTileIds) return -1;
-  const cs = state.dungeonMap.cellSize || 40;
-  const gx = Math.floor(wx / cs), gy = Math.floor(wy / cs);
-  if (gx < 0 || gy < 0 || gx >= b.stCols || gy >= b.stRows) return -1;
-  return b.stTileIds[gy * b.stCols + gx];
+// Slot 1 carpet (reshape): grounded walking, no footstep spark particles.
+let smartTileCarpetSteps = 0; // stays 0: footstep sparks removed in the reshape pass
+// Split-budget lighting (reshape): slots 0-9 = persistent room lights (Crimson's aura + nearest braziers,
+// sconces, uncollected POIs), slots 10-15 = heavy combat flashes (Sigil, Blood Rite, boss slam, barricade
+// shatter) + melted / electrified basin glow. Combat flashes never evict persistent room lights.
+const SMART_TILE_PERSISTENT_LIGHT_SLOTS = 10;
+const SMART_TILE_COMBAT_LIGHT_SLOTS = 6;
+const SMART_TILE_EDGE_FADE_PX = 120;
+let smartTilePersistentLightCount = 0;
+let smartTileCombatLightCount = 0;
+let smartTilePersistentEvictions = 0; // persistent lights dropped because of combat flashes (must stay 0)
+function stSmooth(e0, e1, x) {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
 }
-function stepScarletCarpetFeedback(dt) {
-  const h = state.hero;
-  const b = scarletSmartTileBridge;
-  if (!h || !b) return;
-  b.stOnCarpet = scarletTileAt(h.x, h.y) === 1;
-  if (!b.stOnCarpet || !(h.moving > 0.2)) return;
-  b.stStepDist = (b.stStepDist || 0) + Math.hypot(h.vx, h.vy) * dt;
-  if (b.stStepDist < 34) return;
-  b.stStepDist = 0;
-  smartTileCarpetSteps++;
-  fx.burst("slashspark", h.x + (smartTileCarpetSteps % 2 ? 5 : -5), h.y + 2, { count: h.moving > 0.85 ? 3 : 2, blend: "lighter", colorOverLife: ["#ffd9a0", "#c8102e", "#5a0714"] });
-}
-
 function collectSmartTileLights(vx, vy) {
-  const candidates = [];
   const cx = vx + VIEW_W * 0.5;
   const cy = vy + VIEW_H * 0.5;
   const t = state ? state.t : 0;
-  function pushLight(x, y, radius, intensity, color, z, prio) {
-    if (x + radius < vx - 40 || x - radius > vx + VIEW_W + 40 || y + radius < vy - 40 || y - radius > vy + VIEW_H + 40) return;
-    const d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-    candidates.push({ x, y, radius, intensity, color, z: z || 64, score: d2 - prio * 1e7 });
-  }
-  // smooth organic flame flicker: layered incommensurate sines, ~0.82..1.0, never strobing
-  const flame = (ph, amp) => 1 - amp * (0.5 + 0.5 * (0.55 * Math.sin(t * 7.3 + ph) + 0.30 * Math.sin(t * 12.9 + ph * 1.7 + 1.3) + 0.15 * Math.sin(t * 21.7 + ph * 2.3)));
-  // 1. Crimson's scarlet aura (highest priority), gentle breathing
+  // soft viewport-edge fade: full inside, fades over ~120 px as a light nears / passes the viewport edge
+  const edgeFade = (x, y) => {
+    const dx = Math.min(x - vx, vx + VIEW_W - x);
+    const dy = Math.min(y - vy, vy + VIEW_H - y);
+    return stSmooth(-SMART_TILE_EDGE_FADE_PX, 40, dx) * stSmooth(-SMART_TILE_EDGE_FADE_PX, 40, dy);
+  };
+  // calm candlelight: 7% amplitude, ~1.3 Hz (8.2 rad/s) with a soft 1.45 Hz (9.1 rad/s) harmonic, no strobe
+  const flame = (ph, amp) => 1 - amp * (0.5 + 0.5 * (0.68 * Math.sin(t * 8.2 + ph) + 0.32 * Math.sin(t * 9.1 + ph * 1.7 + 1.3)));
+
+  // ---- Persistent room lights ----
+  const persistent = [];
+  let aura = null;
   if (state && state.hero) {
     const breathe = 0.96 + 0.04 * Math.sin(t * 2.4);
-    pushLight(state.hero.x, state.hero.y - 24, 285, 1.45 * breathe, [1.0, 0.42, 0.50], 66, 3);
+    aura = { x: state.hero.x, y: state.hero.y - 24, radius: 285, intensity: 1.45 * breathe, color: [1.0, 0.42, 0.50], z: 66 };
   }
-  // 2. Active combat flash lights (cleave / sigil / barricade explosions)
-  if (state && Array.isArray(state.juiceLights)) {
-    for (const jl of state.juiceLights) {
-      const k = Math.max(0, 1 - (jl.t / Math.max(0.01, jl.life)));
-      if (k <= 0.02) continue;
-      pushLight(jl.x, jl.y, jl.radius * (0.8 + 0.3 * k), jl.intensity * (0.35 + 0.65 * k) * 1.35, hexToRgb01(jl.color), 54, 2.5);
-    }
-  }
-  // 2a. Tight short-lived weapon-swing / projectile / sigil / barricade point lights
-  for (const tl of smartTileTransientLights) {
-    const k = Math.max(0, 1 - tl.t / tl.life);
-    if (k <= 0.02) continue;
-    pushLight(tl.x, tl.y, tl.radius, tl.intensity * k, tl.color, 46, 2.8);
-  }
-  // 2b. Fiery light riding each live Cleave slash arc
-  if (state && Array.isArray(state.slashes)) {
-    for (const sl of state.slashes) {
-      const k = Math.max(0, 1 - sl.t / Math.max(0.01, sl.life));
-      const ax = sl.x + Math.cos(sl.aim || 0) * (sl.reach || 60) * 0.35;
-      const ay = sl.y + Math.sin(sl.aim || 0) * (sl.reach || 60) * 0.35;
-      pushLight(ax, ay, (sl.reach || 90) * 2.1, 1.55 * (0.4 + 0.6 * k), [1.0, 0.50, 0.20], 50, 2.5);
-    }
-  }
-  // 2c. Cool cyan glints over melted / electrified pools (water shimmer, brighter when electrified)
-  if (scarletCaReady()) {
-    const ca = scarletSmartTileBridge.ca;
-    let poolLights = 0;
-    for (const f of smartTileFrostCells) {
-      if (poolLights >= 3) break;
-      const st = ca.getCell(f.gx, f.gy);
-      if (f._lit) continue;
-      if (st !== ST_CA.WATER && st !== ST_CA.ELECTRIFIED_WATER) continue;
-      // one light per pool cluster: mark nearby cells
-      for (const g of smartTileFrostCells) if (Math.hypot(g.x - f.x, g.y - f.y) < 130) g._lit = true;
-      const shimmer = 0.85 + 0.15 * Math.sin(t * 3.1 + f.gx);
-      if (st === ST_CA.ELECTRIFIED_WATER) pushLight(f.x, f.y, 190, 1.25 * (0.8 + 0.2 * Math.sin(t * 19 + f.gy)), [0.45, 0.85, 1.0], 60, 2);
-      else pushLight(f.x, f.y, 170, 0.85 * shimmer, [0.55, 0.80, 1.0], 72, 1.5);
-      poolLights++;
-    }
-    for (const f of smartTileFrostCells) f._lit = false;
-  }
-  // 3. Lit braziers (warm organic flicker)
+  const addRoom = (x, y, radius, intensity, color, z) => {
+    const fade = edgeFade(x, y);
+    if (fade <= 0.01) return;
+    persistent.push({ x, y, radius, intensity: intensity * fade, color, z, d: Math.hypot(x - cx, y - cy) });
+  };
   if (state && Array.isArray(state.landmarks)) {
     for (const l of state.landmarks) {
       if (l.kind !== "brazier" || !l.light) continue;
-      const ph = l.light.phase || 0;
-      pushLight(l.x, l.y - 42, 285, 1.42 * flame(ph, 0.20), [1.0, 0.54, 0.24], 60, 1);
+      addRoom(l.x, l.y - 42, 285, 1.42 * flame(l.light.phase || 0, 0.07), [1.0, 0.54, 0.24], 60);
     }
   }
-  // 4. Wall sconces
   if (state && Array.isArray(state.dungeonSconces)) {
     for (const sc of state.dungeonSconces) {
-      pushLight(sc.x, sc.y, (sc.baseRadius || 210) * 1.08, (sc.baseIntensity || 0.95) * 1.12 * flame(sc.phase || 0, 0.22), [1.0, 0.50, 0.24], 58, 1);
+      addRoom(sc.x, sc.y, (sc.baseRadius || 210) * 1.08, (sc.baseIntensity || 0.95) * 1.12 * flame(sc.phase || 0, 0.07), [1.0, 0.50, 0.24], 58);
     }
   }
-  // 5. Uncollected POIs
   if (state && state.dungeonMap && Array.isArray(state.dungeonMap.pois)) {
     for (const poi of state.dungeonMap.pois) {
       if (poi.collected) continue;
-      pushLight(poi.x, poi.y - 12, 200, 1.05, hexToRgb01(poi.lightColor || "#facc15"), 56, 1);
+      addRoom(poi.x, poi.y - 12, 200, 1.05, hexToRgb01(poi.lightColor || "#facc15"), 56);
     }
   }
-  candidates.sort((a, b) => a.score - b.score);
-  const out = candidates.slice(0, 16);
+  persistent.sort((a, b) => a.d - b.d);
+  const roomSlots = SMART_TILE_PERSISTENT_LIGHT_SLOTS - (aura ? 1 : 0);
+  // smooth distance fade near the slot cutoff: the last kept room lights fade toward the first dropped one
+  if (persistent.length > roomSlots && roomSlots >= 2) {
+    const cut = persistent[roomSlots].d;             // nearest light that does not fit
+    const band = persistent[roomSlots - 2].d;        // fade starts at the 2nd-to-last kept light's distance
+    for (let i = 0; i < roomSlots; i++) {
+      const L = persistent[i];
+      if (L.d > band) L.intensity *= 1 - 0.85 * stSmooth(band, Math.max(cut, band + 1), L.d);
+    }
+  }
+  const keptRoom = persistent.slice(0, roomSlots);
+  const out = [];
+  if (aura) out.push(aura);
+  for (const L of keptRoom) out.push({ x: L.x, y: L.y, radius: L.radius, intensity: L.intensity, color: L.color, z: L.z });
+  smartTilePersistentLightCount = out.length;
+
+  // ---- Combat flashes (slots 10-15) ----
+  const combat = [];
+  const addCombat = (x, y, radius, intensity, color, z, prio) => {
+    if (intensity <= 0.01) return;
+    if (x + radius < vx - 40 || x - radius > vx + VIEW_W + 40 || y + radius < vy - 40 || y - radius > vy + VIEW_H + 40) return;
+    combat.push({ x, y, radius, intensity, color, z, score: Math.hypot(x - cx, y - cy) - prio * 1e6 });
+  };
+  for (const tl of smartTileTransientLights) {
+    const k = Math.max(0, 1 - tl.t / tl.life);
+    if (k <= 0.02) continue;
+    addCombat(tl.x, tl.y, tl.radius, tl.intensity * k, tl.color, 46, 3);
+  }
+  // basin glow anchored to each large ritual basin's fixed centre (never hops cell to cell)
+  if (scarletCaReady()) {
+    const ca = scarletSmartTileBridge.ca;
+    for (const bs of smartTileBasins) {
+      let water = 0, elec = 0;
+      for (const f of bs.cells) {
+        const st = ca.getCell(f.gx, f.gy);
+        if (st === ST_CA.WATER) water++;
+        else if (st === ST_CA.ELECTRIFIED_WATER) elec++;
+      }
+      const wet = water + elec;
+      if (!wet) continue;
+      const frac = wet / Math.max(1, bs.cells.length);
+      const pulse = 0.94 + 0.06 * Math.sin(t * 8.2 + bs.gx0);
+      if (elec > 0) addCombat(bs.cx, bs.cy, 170 + 110 * frac, 1.25 * pulse * (0.55 + 0.45 * (elec / Math.max(1, bs.cells.length))), [0.45, 0.85, 1.0], 60, 2);
+      else addCombat(bs.cx, bs.cy, 150 + 100 * frac, 0.8 * pulse * (0.5 + 0.5 * frac), [0.55, 0.80, 1.0], 72, 1);
+    }
+  }
+  combat.sort((a, b) => a.score - b.score);
+  const keptCombat = combat.slice(0, SMART_TILE_COMBAT_LIGHT_SLOTS);
+  smartTileCombatLightCount = keptCombat.length;
+  for (const L of keptCombat) out.push({ x: L.x, y: L.y, radius: L.radius, intensity: L.intensity, color: L.color, z: L.z });
   smartTileLastLightCount = out.length;
   return out;
 }
@@ -789,8 +878,9 @@ function recordNaveMasteryHit(moveId, killed) {
       nv.uiDirty.mark("mastery");
       if (nv.lastCombo.includes("BLOOD RITE") && state.hero) {
         const hh = state.hero;
-        stampScarletWearKind(hh.x, hh.y, "heavy");
+        stampScarletWearKind(hh.x, hh.y, "bloodRite");
         scarletShockPools(hh.x, hh.y, 190);
+        addScarletTransientLight(hh.x, hh.y - 24, { radius: 140, intensity: 2.8, color: [1.0, 0.80, 0.42], life: 0.18, kind: "bloodRite" });
         juiceLight(hh.x, hh.y - 24, { color: "#ffcf6a", radius: 300, intensity: 1.8, life: 0.45 });
       }
     }
@@ -808,7 +898,6 @@ function recordNaveMasteryHit(moveId, killed) {
       toasts.push("MASTERY RANK UP · SCARLET BLADE [" + nv.tier.toUpperCase() + "]!");
       pushPopup(state.hero.x, state.hero.y - HERO_H - 18, "MASTERY: " + nv.tier.toUpperCase() + "!", NAVE_MASTERY_COLOR[nv.tier] || "#ffe47a");
       if (state.hero) {
-        stampScarletWearKind(state.hero.x, state.hero.y, "heavy", 1.1);
         juiceLight(state.hero.x, state.hero.y - 24, { color: "#ffd27a", radius: 340, intensity: 1.9, life: 0.6 });
       }
     }
@@ -2750,7 +2839,6 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
   if (!killed) ev("hit", { type: e.type, role: e.role, dmg: amt });
   if (isCrimsonDungeon()) {
     recordNaveMasteryHit(o.move || (o.sound === "sigil" ? "sigil" : "cleave"), killed);
-    if (!killed && !e._shockTick) stampScarletWearKind(e.x, e.y + 2, "hit");
   }
   if (res && res.staggered) {
     pushPopup(e.x, e.y - e.h - 14, "STAGGER!", "#ffe38c");
@@ -2774,8 +2862,6 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
   });
   e.flash = 1;
   if (killed) {
-    if (e.isBoss) stampScarletWearKind(e.x, e.y + 2, "boss");
-    else stampScarletWearKind(e.x, e.y + 2, e.role === "fodder" ? "kill" : "killBig");
     juiceDecal(e.x, e.y + 2, e.role === "fodder" ? { rx: 11, ry: 5, life: 6 } : { rx: 20, ry: 8, life: 8 });
     if (e.role === "dasher") fx.clearTrail("dash-" + e.id);
     if (e.role !== "fodder" && !e.isBoss) {
@@ -2897,7 +2983,7 @@ function damageDungeonBarricade(bar, dmg, hitX, hitY) {
         }
         scarletSmartTileBridge.invalidateCache();
         stampScarletWearKind(bar.x, bar.y, "barricade");
-        addScarletTransientLight(bar.x, bar.y - 10, { radius: 140, intensity: 2.8, color: [1.0, 0.62, 0.28], life: 0.18 });
+        addScarletTransientLight(bar.x, bar.y - 10, { radius: 140, intensity: 2.8, color: [1.0, 0.62, 0.28], life: 0.18, kind: "barricade" });
         scarletMeltFrost(bar.x, bar.y, 170, "barricade");
       }
       fx.burst("goldburst", { x: bar.x, y: bar.y });
@@ -3257,7 +3343,9 @@ function stepCombat(dt) {
         fx.shockwave(cx, cy, { startRadius: rr * 0.3, endRadius: rr * 1.15, lifeSec: re.role === "miniboss" ? 0.48 : 0.38, lineWidth: 5, colorOverLife: ["#ffe2a0", re.role === "miniboss" ? "#ffb347" : "#ff5a3a", "#901020"], blend: "lighter" });
         juiceLight(cx, cy, { color: "#ff6a2a", radius: rr * 2.2, intensity: 1.3, life: 0.32 });
         juiceDecal(cx, cy, { rx: rr * 0.7, ry: rr * 0.3, scorch: true, life: 9 });
-        stampScarletWearKind(cx, cy, "slam", re.role === "miniboss" ? 1.2 : 1);
+        // heavy slam (elite miniboss or bruiser ground slam): one of the few heavy-moment wear stamps
+        stampScarletWearKind(cx, cy, "bossSlam", re.role === "miniboss" ? 1.2 : 1);
+        addScarletTransientLight(cx, cy, { radius: 140, intensity: 2.6, color: [1.0, 0.50, 0.22], life: 0.18, kind: "bossSlam" });
         if (re.role === "miniboss") fx.shake(0.28, 0.22);
       }
     }
@@ -3455,8 +3543,6 @@ function stepCombat(dt) {
       const hx0 = h.x + Math.cos(aim) * 50, hy0 = h.y - 40 + Math.sin(aim) * 50;
       juiceLight(hx0, hy0, { color: cf.colorOverLife[1] || "#ffb347", radius: CL.reach * (1.55 + cf.intensity * 0.35), intensity: 0.95 + cf.intensity * 0.55, bloom: 0.35, life: 0.26 });
       if (isCrimsonDungeon()) {
-        stampScarletWearKind(hx0, hy0 + 40, "cleave");
-        addScarletTransientLight(hx0, hy0, { radius: 130, intensity: 2.4, color: [1.0, 0.52, 0.20], life: 0.16 });
         scarletMeltFrost(hx0, hy0 + 40, CL.reach + 50, "cleave");
       }
       if (E.audio) E.audio.play("slash", { vol: 0.7 });
@@ -3592,7 +3678,6 @@ function stepCombat(dt) {
           fx.burst("cleaveflare", e.x, e.y - e.h * 0.5, { angle: sl.aim, spread: 1.2, blend: "lighter" });
           fx.shockwave(h.x, h.y - 40, { startRadius: sl.reach * 0.45, endRadius: sl.reach * 1.22, lifeSec: 0.28, lineWidth: 4, colorOverLife: ["#ffffff", "#ffd27a", "#ff3a5a"], blend: "lighter" });
           juiceLight(e.x, e.y - e.h * 0.5, { color: "#ffd27a", radius: 200, intensity: 1.4, life: 0.3 });
-          stampScarletWearKind(e.x, e.y + 2, "heavy", 0.85);
           fx.shake(0.2, 0.18, { dirX: Math.cos(sl.aim), dirY: Math.sin(sl.aim) });
         }
       }
@@ -3603,8 +3688,8 @@ function stepCombat(dt) {
       damageEnemy(e, SG.dmg, sg.x, sg.y, { knock: SG.knock, sound: "sigil" });
       juiceLight(sg.x, sg.y, { color: "#ff3a5a", radius: 170, intensity: 1.45, life: 0.26 });
       stampScarletWearKind(sg.x, sg.y, "sigil", 0.8);
-      addScarletTransientLight(sg.x, sg.y, { radius: 120, intensity: 2.6, color: [1.0, 0.36, 0.55], life: 0.15 });
-      scarletShockPools(sg.x, sg.y, 120);
+      addScarletTransientLight(sg.x, sg.y, { radius: 120, intensity: 2.6, color: [1.0, 0.36, 0.55], life: 0.15, kind: "sigil" });
+      scarletShockPools(sg.x, sg.y, 170);
     }
     for (const [b, e] of boltHits) {
       if (b.dead || e.dead || (b.hit && b.hit.has(e))) continue;
@@ -3617,8 +3702,6 @@ function stepCombat(dt) {
         fx.shockwave(b.x, b.y, { startRadius: 6, endRadius: bf && bf.evolved ? 72 : 52, lifeSec: 0.28, lineWidth: bf && bf.evolved ? 4.5 : 3.5, colorOverLife: pal, blend: "lighter" });
       }
       juiceLight(b.x, b.y, { color: pal[1] || "#ff4d6a", radius: bf && bf.evolved ? 185 : 150, intensity: 1.35, life: 0.26 });
-      stampScarletWearKind(b.x, b.y, "bolt");
-      addScarletTransientLight(b.x, b.y, { radius: 100, intensity: 2.3, color: [1.0, 0.42, 0.36], life: 0.13 });
       scarletMeltFrost(b.x, b.y, 70, "bolt");
       b.pierceLeft = (b.pierceLeft || 1) - 1;
       if (b.pierceLeft <= 0) {
@@ -4869,6 +4952,8 @@ function render() {
   clearFrame(ctx, VIEW_W, VIEW_H, "#0c0608");
   const shake = fx.getShakeOffset ? fx.getShakeOffset() : fx.offset();
   const vx = viewX(), vy = viewY();
+  // integer-aligned camera so the combineAB mask cache and the live Smart Tile / 2D passes never disagree by 1 px
+  const camX = Math.round(vx), camY = Math.round(vy);
   const useScarletSmartTile = isCrimsonDungeon() && !!scarletSmartTileBridge && scarletSmartTileBridge.isReady();
   if (useScarletSmartTile) {
     withTransform(ctx, shake.x, shake.y, 0, 1, 1, () => {
@@ -4882,12 +4967,12 @@ function render() {
         carpetSprite: null,
         borderTrimSprite: null,
       } : null;
-      const camKey = Math.round(vx) + "," + Math.round(vy) + "," + (state.barricadesBroken || 0) + "," + (state.poisCollected || 0);
+      const camKey = camX + "," + camY + "," + (state.barricadesBroken || 0) + "," + (state.poisCollected || 0);
       scarletSmartTileBridge.draw(
         ctx,
-        { x: vx, y: vy, w: VIEW_W, h: VIEW_H, tilePx: state.dungeonMap.cellSize || 40, cacheKey: camKey },
+        { x: camX, y: camY, w: VIEW_W, h: VIEW_H, tilePx: state.dungeonMap.cellSize || 40, cacheKey: camKey },
         (targetCtx, floorColor) => {
-          withTransform(targetCtx, -vx, -vy, 0, 1, 1, () => {
+          withTransform(targetCtx, -camX, -camY, 0, 1, 1, () => {
             const useSmartMask = typeof floorColor === "string";
             state.dungeonMap.drawMap(targetCtx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
               theme: useSmartMask ? { ...SCARLET_NAVE_THEME, floorPrimary: floorColor, floorSecondary: floorColor } : SCARLET_NAVE_THEME,
@@ -4919,7 +5004,7 @@ function render() {
           });
         },
         {
-          lights: collectSmartTileLights(vx, vy),
+          lights: collectSmartTileLights(camX, camY),
           time: state.t,
           mode: 2,
           debug: smartTileDebugMode,
@@ -4928,7 +5013,9 @@ function render() {
       );
     });
   }
-  withTransform(ctx, -vx + shake.x, -vy + shake.y, 0, 1, 1, () => {
+  // when the Smart Tile floor is active, walls / entities use the same integer camera so both layers stay locked
+  const wx0 = useScarletSmartTile ? camX : vx, wy0 = useScarletSmartTile ? camY : vy;
+  withTransform(ctx, -wx0 + shake.x, -wy0 + shake.y, 0, 1, 1, () => {
     if (isCrimsonDungeon()) {
       if (!useScarletSmartTile) {
         state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
@@ -5228,6 +5315,7 @@ if (typeof window !== "undefined") {
         lastLightCount: smartTileLastLightCount,
         frostCells: smartTileFrostCells.length,
         pillarCells: smartTilePillarCells,
+        basins: smartTileBasins.map((b) => ({ id: b.id, gx0: b.gx0, gy0: b.gy0, w: b.w, h: b.h, cx: Math.round(b.cx), cy: Math.round(b.cy), cells: b.cells.length })),
         caEvents: { ...smartTileCa },
         electrifiedShockHits: smartTileElectrifiedShockHits,
         shockKills: smartTileShockKills,
@@ -5238,6 +5326,20 @@ if (typeof window !== "undefined") {
         transientLightsSpawned: smartTileTransientSpawned,
         transientLightsActive: smartTileTransientLights.length,
         carpetSteps: smartTileCarpetSteps,
+        persistentLightCount: smartTilePersistentLightCount,
+        combatLightCount: smartTileCombatLightCount,
+        persistentEvictions: smartTilePersistentEvictions,
+        lightBudget: { persistentSlots: "0-9", combatSlots: "10-15" },
+        basinCount: smartTileBasins.length,
+        wearDecays: smartTileWearDecays,
+        wearDecayUploads: smartTileWearDecayUploads,
+        wearFadeHooked: !!smartTileWearBuffer,
+        wearLevel: scarletWearLevel(),
+        wearNonZeroTexels: smartTileWearBuffer ? (() => { const d = smartTileWearBuffer.data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] || d[i + 1] || d[i + 2]) n++; return n; })() : null,
+        fallbackCount: scarletSmartTileBridge ? scarletSmartTileBridge.getStats().fallbackCount : null,
+        wearCandidates: smartTileWearCandidates,
+        combatFlashesSpawned: smartTileTransientSpawned,
+        camAligned: true,
         slotCountsWalkable: scarletSmartTileBridge ? scarletSmartTileBridge.stSlotCounts : null,
         frostStates: (() => {
           if (!scarletSmartTileBridge || !scarletSmartTileBridge.ca) return null;
