@@ -1194,7 +1194,10 @@ function collectSmartTileLights(vx, vy) {
   let aura = null;
   if (state && state.hero) {
     const breathe = 0.96 + 0.04 * Math.sin(t * 2.4);
-    aura = { x: state.hero.x, y: state.hero.y - 24, radius: 285, intensity: 1.45 * breathe, color: [1.0, 0.42, 0.50], z: 66 };
+    const isGlacial = isGlacialCloisterDungeon();
+    aura = isGlacial
+      ? { x: state.hero.x, y: state.hero.y - 24, radius: 245, intensity: 1.32 * breathe, color: [0.58, 0.88, 1.0], z: 62 }
+      : { x: state.hero.x, y: state.hero.y - 24, radius: 78, intensity: 0.94 * breathe, color: [1.0, 0.78, 0.42], z: 36 };
   }
   const addRoom = (x, y, radius, intensity, color, z) => {
     const fade = edgeFade(x, y);
@@ -1664,6 +1667,10 @@ const scarletAbyssState = {
   westFlanks: [],
   eastFlanks: [],
   northRims: [],
+  diagonalChamfers: [],
+  cornerButtresses: [],
+  floorMedallions: [],
+  stainedShafts: [],
   emberAcc: 0,
   lastOffsets: {
     camX: 0, camY: 0,
@@ -1687,6 +1694,10 @@ function initScarletParallaxAbyss(dmap) {
   scarletAbyssState.westFlanks = [];
   scarletAbyssState.eastFlanks = [];
   scarletAbyssState.northRims = [];
+  scarletAbyssState.diagonalChamfers = [];
+  scarletAbyssState.cornerButtresses = [];
+  scarletAbyssState.floorMedallions = [];
+  scarletAbyssState.stainedShafts = [];
   scarletAbyssState.emberAcc = 0;
   scarletAbyssState.mapId = dmap || null;
   abyssFx.clear();
@@ -1786,6 +1797,101 @@ function initScarletParallaxAbyss(dmap) {
     const py = cy * ABYSS_PARALLAX.mist + (E.rng() - 0.5) * VIEW_H * 1.6;
     abyssFx.burst(presets[i % presets.length], px, py);
   }
+  // 45-degree diagonal chamfered wall runs & corner buttress piers (eliminates blocky staircase corners)
+  const usedDiag = new Uint8Array(cols * rows);
+  const dirs = [[1, 1, Math.PI * 0.25], [1, -1, -Math.PI * 0.25]];
+  for (const [dx, dy, ang] of dirs) {
+    for (let gy = 1; gy < rows - 1; gy++) {
+      for (let gx = 1; gx < cols - 1; gx++) {
+        if (kindAt(gx, gy) !== 2 || usedDiag[gy * cols + gx]) continue;
+        if (kindAt(gx + dx, gy + dy) !== 2) continue;
+        const sideA = kindAt(gx + dx, gy);
+        const sideB = kindAt(gx, gy + dy);
+        if (!((sideA === 1 && sideB === 0) || (sideA === 0 && sideB === 1))) continue;
+        let len = 1;
+        let cx0 = gx, cy0 = gy;
+        while (cx0 + dx >= 1 && cx0 + dx < cols - 1 && cy0 + dy >= 1 && cy0 + dy < rows - 1 && kindAt(cx0 + dx, cy0 + dy) === 2) {
+          const sA = kindAt(cx0 + dx, cy0);
+          const sB = kindAt(cx0, cy0 + dy);
+          if (!((sA === 1 && sB === 0) || (sA === 0 && sB === 1))) break;
+          usedDiag[cy0 * cols + cx0] = 1;
+          cx0 += dx; cy0 += dy;
+          len++;
+        }
+        usedDiag[cy0 * cols + cx0] = 1;
+        if (len >= 2) {
+          const mx = ((gx + cx0) * 0.5 + 0.5) * cs;
+          const my = ((gy + cy0) * 0.5 + 0.5) * cs;
+          const spanPx = Math.hypot((cx0 - gx) * cs, (cy0 - gy) * cs) + cs * 0.85;
+          scarletAbyssState.diagonalChamfers.push({ x: mx, y: my, len: spanPx, angle: ang });
+        }
+      }
+    }
+  }
+
+  // Outer & inner corner buttress piers where two exposed wall faces meet
+  const buttressSet = new Set();
+  for (let gy = 1; gy < rows - 1; gy++) {
+    for (let gx = 1; gx < cols - 1; gx++) {
+      if (kindAt(gx, gy) !== 2) continue;
+      const n0 = kindAt(gx, gy - 1) === 0, s0 = kindAt(gx, gy + 1) === 0;
+      const w0 = kindAt(gx - 1, gy) === 0, e0 = kindAt(gx + 1, gy) === 0;
+      const n1 = kindAt(gx, gy - 1) === 1, s1 = kindAt(gx, gy + 1) === 1;
+      const w1 = kindAt(gx - 1, gy) === 1, e1 = kindAt(gx + 1, gy) === 1;
+      const isOuterCorner = (n0 && w0) || (n0 && e0) || (s0 && w0) || (s0 && e0);
+      const isInnerCorner = (n1 && w1) || (n1 && e1) || (s1 && w1) || (s1 && e1);
+      if (!isOuterCorner && !isInnerCorner) continue;
+      const key = Math.floor(gx / 2) + "," + Math.floor(gy / 2);
+      if (buttressSet.has(key)) continue;
+      buttressSet.add(key);
+      scarletAbyssState.cornerButtresses.push({ x: (gx + 0.5) * cs, y: (gy + 0.5) * cs, size: isOuterCorner ? 58 : 48 });
+    }
+  }
+
+  // Painted Gothic Floor Inlay Medallions at major room centers (strictly calibrated L* 18-26)
+  const rooms = Array.isArray(dmap.rooms) ? dmap.rooms : [];
+  if (rooms.length > 0) {
+    for (let i = 0; i < rooms.length; i++) {
+      const rm = rooms[i];
+      const rx = rm.cx != null ? rm.cx : ((rm.x || 0) + (rm.w || 0) * 0.5);
+      const ry = rm.cy != null ? rm.cy : ((rm.y || 0) + (rm.h || 0) * 0.5);
+      const rSpan = Math.min(rm.w || 400, rm.h || 400);
+      if (rSpan >= 240) {
+        scarletAbyssState.floorMedallions.push({ x: rx, y: ry, size: Math.min(240, Math.round(rSpan * 0.44)) });
+      }
+    }
+  } else {
+    const mapCx = (dmap.width || 4000) * 0.5;
+    const mapCy = (dmap.height || 3200) * 0.5;
+    scarletAbyssState.floorMedallions.push(
+      { x: mapCx, y: mapCy, size: 224 },
+      { x: mapCx, y: mapCy - 480, size: 176 },
+      { x: mapCx, y: mapCy + 480, size: 176 },
+      { x: mapCx - 640, y: mapCy, size: 176 },
+      { x: mapCx + 640, y: mapCy, size: 176 }
+    );
+  }
+
+  // Angled Amethyst-Violet & Sapphire-Blue Stained-Glass Light Shafts cutting across upper-wall nave floors (10-14% opacity)
+  const shaftCells = [];
+  for (let gy = 1; gy < rows - 5; gy++) {
+    for (let gx = 2; gx < cols - 4; gx++) {
+      if (kindAt(gx, gy) === 2 && kindAt(gx, gy + 1) === 1 && kindAt(gx, gy + 3) === 1 && kindAt(gx + 1, gy + 2) === 1) {
+        const wx = (gx + 1.4) * cs;
+        const wy = (gy + 3.1) * cs;
+        let tooClose = false;
+        for (const s of shaftCells) {
+          if (Math.hypot(s.x - wx, s.y - wy) < 250) { tooClose = true; break; }
+        }
+        if (!tooClose) {
+          const sh = { x: wx, y: wy, w: 176, h: 228, alpha: 0.13, phase: (gx * 0.37 + gy * 0.61) % 6.28 };
+          shaftCells.push(sh);
+          scarletAbyssState.stainedShafts.push(sh);
+        }
+      }
+    }
+  }
+
   abyssFx.step(0.5);
   scarletAbyssState.lastOffsets.skirtSegments =
     scarletAbyssState.southRuns.length + scarletAbyssState.westFlanks.length + scarletAbyssState.eastFlanks.length;
@@ -2020,6 +2126,71 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
     if (nr.x + nr.w < visX - pad || nr.x > visX + visW + pad || nr.y + nr.h < visY - pad || nr.y > visY + visH + pad) continue;
     drawRect(targetCtx, nr.x, nr.y, nr.w, nr.h, "#64c6e4", 0.54);
   }
+  // Smooth 45-degree chamfered wall bevels + octagonal corner buttress piers (2x Grok Imagine plates)
+  if (IMG.gothicChamferWall2x) {
+    for (const ch of scarletAbyssState.diagonalChamfers) {
+      if (ch.x + ch.len < visX - pad || ch.x - ch.len > visX + visW + pad || ch.y + ch.len < visY - pad || ch.y - ch.len > visY + visH + pad) continue;
+      drawSprite(targetCtx, IMG.gothicChamferWall2x, Math.round(ch.x), Math.round(ch.y), {
+        w: Math.round(ch.len),
+        h: 44,
+        angle: ch.angle,
+        alpha: 0.96,
+      });
+    }
+  }
+  if (IMG.gothicCornerButtress2x) {
+    for (const cb of scarletAbyssState.cornerButtresses) {
+      if (cb.x + cb.size < visX - pad || cb.x - cb.size > visX + visW + pad || cb.y + cb.size < visY - pad || cb.y - cb.size > visY + visH + pad) continue;
+      drawSprite(targetCtx, IMG.gothicCornerButtress2x, Math.round(cb.x), Math.round(cb.y), {
+        w: cb.size,
+        h: cb.size,
+        alpha: 0.96,
+      });
+    }
+  }
+}
+
+function drawScarletFloorInlaysAndShafts(targetCtx, visX, visY, visW, visH) {
+  if (!isScarletChasmActive()) return;
+  const pad = 260;
+  // Painted Gothic Floor Inlay Medallions (L* 18-26 calibrated so walkable floor stays inside L* 18-32)
+  if (IMG.gothicFloorMedallion2x) {
+    for (const m of scarletAbyssState.floorMedallions) {
+      if (m.x + m.size < visX - pad || m.x - m.size > visX + visW + pad || m.y + m.size < visY - pad || m.y - m.size > visY + visH + pad) continue;
+      drawSprite(targetCtx, IMG.gothicFloorMedallion2x, Math.round(m.x), Math.round(m.y), {
+        w: m.size,
+        h: m.size,
+        alpha: 0.72,
+      });
+    }
+  }
+  // Crisp low-opacity (10-14%) angled amethyst-violet & sapphire-blue stained-glass light shafts
+  if (IMG.gothicStainedShaft2x) {
+    for (const sh of scarletAbyssState.stainedShafts) {
+      if (sh.x + sh.w < visX - pad || sh.x - sh.w > visX + visW + pad || sh.y + sh.h < visY - pad || sh.y - sh.h > visY + visH + pad) continue;
+      const shimmer = sh.alpha * (0.94 + 0.06 * Math.sin(state.t * 0.9 + sh.phase));
+      drawSprite(targetCtx, IMG.gothicStainedShaft2x, Math.round(sh.x), Math.round(sh.y), {
+        w: sh.w,
+        h: sh.h,
+        alpha: shimmer,
+      });
+    }
+  }
+  if (typeof window !== "undefined") {
+    const stStats = (scarletSmartTileBridge && typeof scarletSmartTileBridge.getStats === "function") ? scarletSmartTileBridge.getStats() : null;
+    window.__scarletPainterly = {
+      active: true,
+      chamferCount: scarletAbyssState.diagonalChamfers.length,
+      buttressCount: scarletAbyssState.cornerButtresses.length,
+      medallionCount: scarletAbyssState.floorMedallions.length,
+      stainedShaftCount: scarletAbyssState.stainedShafts.length,
+      shaftOpacity: 0.13,
+      playerLightRadius: 78,
+      hudStyle: "gothic-brass-v31",
+      webgl2FallbackCount: stStats ? (stStats.fallbackCount || 0) : 0,
+      webgl2Ready: !!(scarletSmartTileBridge && scarletSmartTileBridge.isReady && scarletSmartTileBridge.isReady()),
+    };
+  }
 }
 
 const ART = {
@@ -2039,6 +2210,13 @@ const ART = {
   abyssAstrolabeRings: "./assets/abyss-astrolabe-rings.png",
   abyssChasmMist: "./assets/abyss-chasm-mist.png",
   dropOffSkirtScarlet: "./assets/drop-off-skirt-scarlet.png",
+  gothicChamferWall2x: "./assets/gothic-chamfer-wall-2x.png",
+  gothicCornerButtress2x: "./assets/gothic-corner-buttress-2x.png",
+  gothicArchPortal2x: "./assets/gothic-arch-portal-2x.png",
+  gothicFloorMedallion2x: "./assets/gothic-floor-medallion-2x.png",
+  gothicStainedShaft2x: "./assets/gothic-stained-shaft-2x.png",
+  iconCleave2x: "./assets/icon-cleave-2x.png",
+  iconSigil2x: "./assets/icon-sigil-2x.png",
   // Twilight lifted-visibility plates (Grok Imagine + Sprite Maker v1.2)
   abyssSpiresPlate: "./assets/abyss-spires-plate.png",
   abyssAstrolabePlate: "./assets/abyss-astrolabe-plate.png",
@@ -2398,10 +2576,10 @@ function applyStageLights() {
   }
   if (clo) lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
   else if (con) lighting.add(state.hero, { color: "#7affb5", radius: 245, intensity: 1.15, bloom: 0.30, offset: [0, -42] });
-  else lighting.add(state.hero, { color: "#ff6a78", radius: dng ? 260 : 170, intensity: dng ? 1.12 : 0.75, bloom: dng ? 0.28 : 0.22, offset: [0, -42] });
+  else lighting.add(state.hero, { color: "#ffc25c", radius: dng ? 80 : 170, intensity: dng ? 0.84 : 0.75, bloom: dng ? 0.14 : 0.22, offset: [0, -42] });
   if (clo) lighting.ambient("#06122e", 0.52);
   else if (con) lighting.ambient("#124028", 0.30);
-  else if (dng) lighting.ambient("#1c0812", (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) ? 0.22 : 0.36);
+  else if (dng) lighting.ambient("#12050c", (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) ? 0.24 : 0.38);
   else lighting.ambient("#1a0610", 0.5);
 }
 
@@ -4958,6 +5136,12 @@ function drawEnemy(e) {
     const ry = Math.max(7, e.w * (e.isBoss ? 0.18 : 0.15));
     drawEllipseStroke(ctx, e.x, e.y + 1, rx, ry, { color: e.isBoss ? "#ffe066" : "#a6ff5e", width: e.isBoss ? 2.6 : 1.8, alpha: e.isBoss ? 0.82 : 0.56 });
     drawEllipseStroke(ctx, e.x, e.y + 1, rx * 0.76, ry * 0.76, { color: e.isBoss ? "#b4ff4d" : "#ecffaa", width: 1.1, alpha: e.isBoss ? 0.55 : 0.34 });
+  } else if (isScarletChasmActive()) {
+    const rx = Math.max(16, e.w * (e.isBoss ? 0.46 : 0.38));
+    const ry = Math.max(6.5, e.w * (e.isBoss ? 0.17 : 0.14));
+    const rimCol = e.isBoss ? "#b482ff" : (e.isElite ? "#9b6eff" : "#42e6d8");
+    drawEllipseStroke(ctx, e.x, e.y + 1, rx + 2, ry + 1.4, { color: "#050208", width: e.isBoss ? 3.2 : 2.2, alpha: 0.82 });
+    drawEllipseStroke(ctx, e.x, e.y + 1, rx, ry, { color: rimCol, width: e.isBoss ? 2.4 : 1.6, alpha: e.isBoss ? 0.86 : 0.62 });
   }
   const sq = E.impact ? (E.impact.state(e) && E.impact.state(e).squash) : null;
   const sx = sq ? sq.sx : 1, sy = sq ? sq.sy : 1;
@@ -5575,10 +5759,11 @@ function drawReliquaryDoorways(vx, vy, vw, vh) {
         drawDecal(ctx, IMG.shadow, d.x, botBaseY - 2, postW + 14, 18, 0.72);
         drawSprite(ctx, jambImg, d.x, botBaseY, { w: postW, h: postH, anchorY: 1 });
       }
-    } else if (IMG.archLintelScarlet && !isGlacialCloisterDungeon()) {
-      const w = d.spanW + cs * 0.8;
-      const h = Math.round(Math.max(cs * 1.0, w * 0.20));
-      drawSprite(ctx, IMG.archLintelScarlet, d.x, d.y - h * 0.12, { w, h });
+    } else if ((IMG.gothicArchPortal2x || IMG.archLintelScarlet) && !isGlacialCloisterDungeon()) {
+      const portalImg = IMG.gothicArchPortal2x || IMG.archLintelScarlet;
+      const w = d.spanW + cs * 1.05;
+      const h = Math.round(Math.max(cs * 1.55, w * 0.44));
+      drawSprite(ctx, portalImg, d.x, d.y - h * 0.18, { w, h, alpha: 0.96 });
     }
   }
 }
@@ -5647,22 +5832,82 @@ function shortLoadoutLabel(id, name, isEvolved) {
   return String(name || id).toUpperCase().slice(0, 7);
 }
 
+function drawGothicBrassFrame(x, y, w, h, opts = {}) {
+  const rx = Math.round(x), ry = Math.round(y), rw = Math.round(w), rh = Math.round(h);
+  const bg = opts.bg || "rgba(12, 5, 11, 0.94)";
+  const innerBg = opts.innerBg || "rgba(24, 9, 17, 0.86)";
+  const rim = opts.rim || "#cfa452";
+  const hi = opts.hi || "#f7e0a3";
+  const lo = opts.lo || "#6b4e1e";
+  const rivet = opts.rivet !== false;
+  drawRect(ctx, rx - 1, ry - 1, rw + 2, rh + 2, "#070308", 0.92);
+  drawRect(ctx, rx, ry, rw, rh, bg);
+  if (rw > 8 && rh > 8) drawRect(ctx, rx + 2, ry + 2, rw - 4, rh - 4, innerBg);
+  drawStrokeRect(ctx, rx + 0.5, ry + 0.5, rw - 1, rh - 1, { color: rim, width: 1.6 });
+  drawRect(ctx, rx + 2, ry + 1, rw - 4, 1.2, hi, 0.72);
+  drawRect(ctx, rx + 1, ry + 2, 1.2, rh - 4, hi, 0.42);
+  drawRect(ctx, rx + 2, ry + rh - 2.2, rw - 4, 1.4, lo, 0.9);
+  drawRect(ctx, rx + rw - 2.2, ry + 2, 1.4, rh - 4, lo, 0.85);
+  if (rivet && rw >= 24 && rh >= 18) {
+    const rsz = 3;
+    drawRect(ctx, rx + 2, ry + 2, rsz, rsz, hi, 0.9);
+    drawRect(ctx, rx + rw - 5, ry + 2, rsz, rsz, hi, 0.9);
+    drawRect(ctx, rx + 2, ry + rh - 5, rsz, rsz, rim, 0.85);
+    drawRect(ctx, rx + rw - 5, ry + rh - 5, rsz, rsz, rim, 0.85);
+  }
+}
+
+function drawSegmentedRubyHpBar(x, y, w, h, curHp, maxHp) {
+  const rx = Math.round(x), ry = Math.round(y), rw = Math.round(w), rh = Math.round(h);
+  const segs = 10;
+  const ratio = clamp(curHp / Math.max(1, maxHp), 0, 1);
+  const low = ratio <= 0.25;
+  drawGothicBrassFrame(rx, ry, rw, rh, { bg: "#0d0409", innerBg: "#1b060f", rim: low ? "#ff5c6c" : "#cfa452", rivet: false });
+  const padX = 4, padY = 3, gap = 2;
+  const innerW = rw - padX * 2;
+  const innerH = rh - padY * 2;
+  const segW = (innerW - gap * (segs - 1)) / segs;
+  for (let i = 0; i < segs; i++) {
+    const sx = rx + padX + i * (segW + gap);
+    const segFill = clamp(ratio * segs - i, 0, 1);
+    drawRect(ctx, sx, ry + padY, segW, innerH, "#240812", 0.95);
+    if (segFill > 0.01) {
+      const fw = Math.max(1, segW * segFill);
+      drawRect(ctx, sx, ry + padY, fw, innerH, low ? "#ff2e48" : "#c81838", 0.98);
+      drawRect(ctx, sx, ry + padY, fw, Math.max(2, Math.round(innerH * 0.36)), low ? "#ff98a4" : "#ff6b82", 0.72);
+    }
+  }
+}
+
 function drawHud() {
-  const xpBg = isVespera() ? "#0c1e34" : (isDrya() ? "#0b2416" : "#2a0c14");
-  const xpFill = isVespera() ? "#5ce1ff" : (isDrya() ? "#4dff88" : "#ff3b5c");
+  const crimsonHud = isScarletChasmActive();
+  const xpBg = isVespera() ? "#0c1e34" : (isDrya() ? "#0b2416" : "#1c060e");
+  const xpFill = isVespera() ? "#5ce1ff" : (isDrya() ? "#4dff88" : "#d92248");
   const xpEdge = isVespera() ? "#9fe8ff" : (isDrya() ? "#b8ff70" : "#e8c36a");
   const hudAccent = isVespera() ? "#6fd8ff" : (isDrya() ? "#6eff96" : GOLD);
-  drawRect(ctx, 0, 0, VIEW_W, 34, isVespera() ? "rgba(6,12,24,0.86)" : (isDrya() ? "rgba(6,18,11,0.86)" : "rgba(12,4,8,0.86)"));
-  drawBar(ctx, 0, 0, VIEW_W, 12, state.xp / state.xpNext, { bg: xpBg, fill: xpFill, inset: 0, insetY: 1 });
-  drawRect(ctx, 0, 11, VIEW_W, 1.5, xpEdge, 0.7);
-  drawRect(ctx, 0, 33, VIEW_W, 1.5, GOLD_DIM);
-  drawRect(ctx, 10, 13, 62, 19, isVespera() ? "#0a1e38" : (isDrya() ? "#0b2917" : "#240a14"), 0.92);
-  drawRect(ctx, 10, 13, 62, 1.5, hudAccent);
-  labelLeft("LV " + state.level, 18, 27, 14, "#f4e6c6");
+  if (crimsonHud) {
+    drawRect(ctx, 0, 0, VIEW_W, 38, "rgba(10, 4, 9, 0.93)");
+    drawBar(ctx, 0, 0, VIEW_W, 9, state.xp / state.xpNext, { bg: xpBg, fill: xpFill, inset: 0, insetY: 1 });
+    drawRect(ctx, 0, 8.5, VIEW_W, 1.5, "#f0d284", 0.85);
+    drawRect(ctx, 0, 36.5, VIEW_W, 2, "#cfa452", 0.92);
+    drawRect(ctx, 0, 38.5, VIEW_W, 1.5, "#050207", 0.95);
+    drawGothicBrassFrame(8, 12, 62, 22, { bg: "#12060c", innerBg: "#260b16" });
+    labelLeft("LV " + state.level, 16, 27, 13, "#fff0cc");
+    drawSegmentedRubyHpBar(76, 13, 136, 20, Math.max(0, h0hp()), state.hero.maxHp);
+    labelLeft("HP " + Math.max(0, h0hp()) + "/" + state.hero.maxHp, 218, 27, 12.5, state.hero.hp <= state.hero.maxHp * 0.25 ? "#ff5c6c" : "#ffd6dc");
+  } else {
+    drawRect(ctx, 0, 0, VIEW_W, 34, isVespera() ? "rgba(6,12,24,0.86)" : (isDrya() ? "rgba(6,18,11,0.86)" : "rgba(12,4,8,0.86)"));
+    drawBar(ctx, 0, 0, VIEW_W, 12, state.xp / state.xpNext, { bg: xpBg, fill: xpFill, inset: 0, insetY: 1 });
+    drawRect(ctx, 0, 11, VIEW_W, 1.5, xpEdge, 0.7);
+    drawRect(ctx, 0, 33, VIEW_W, 1.5, GOLD_DIM);
+    drawRect(ctx, 10, 13, 62, 19, isVespera() ? "#0a1e38" : (isDrya() ? "#0b2917" : "#240a14"), 0.92);
+    drawRect(ctx, 10, 13, 62, 1.5, hudAccent);
+    labelLeft("LV " + state.level, 18, 27, 14, "#f4e6c6");
+    labelLeft("HP " + Math.max(0, h0hp()) + "/" + state.hero.maxHp, 82, 27, 14, state.hero.hp <= state.hero.maxHp * 0.25 ? "#ff5060" : "#ffb3bf");
+  }
   const PN = prog.pacingNow();
   const ringName = String(PN.ringName || PN.ring).toUpperCase();
   const roundLabel = state.boss ? (state.boss.isFinal ? "FINAL BOSS" : "ELITE · " + state.boss.name) : (ringName + " · " + fmtTime(Math.floor(state.t)));
-  labelLeft("HP " + Math.max(0, h0hp()) + "/" + state.hero.maxHp, 82, 27, 14, state.hero.hp <= state.hero.maxHp * 0.25 ? "#ff5060" : "#ffb3bf");
   if (state.activeSimp) {
     const s = state.activeSimp;
     const bx = 10, by = 42, bw = 228, bh = 28;
@@ -5705,15 +5950,19 @@ function drawHud() {
   // Engine Front Door v1.13: Combat Mastery HUD badge (Crimson's Scarlet Nave, top-left stacked cleanly under Simp bar, clear of top-right minimap)
   if (isCrimsonDungeon() && state.naveV113 && state.mode === "play") {
     const nv = state.naveV113;
-    const mx = 10, my = state.activeSimp ? 76 : 42, mw = 228, mh = 32;
+    const mx = 8, my = state.activeSimp ? 80 : 44, mw = 232, mh = 34;
     const col = NAVE_MASTERY_COLOR[nv.tier] || GOLD;
     const pct = nv.nextXp > 0 ? clamp(nv.xp / nv.nextXp, 0, 1) : 1;
     const mulPct = Math.round(((NAVE_MASTERY_MULT[nv.tier] || 1) - 1) * 100);
-    drawRect(ctx, mx, my, mw, mh, "rgba(18,5,11,0.88)");
-    drawStrokeRect(ctx, mx + 0.5, my + 0.5, mw - 1, mh - 1, { color: col, width: 1.4 });
-    labelLeft("MASTERY · " + nv.tier.toUpperCase(), mx + 8, my + 14, 10.5, col);
-    labelRight(mulPct > 0 ? ("+" + mulPct + "% DMG · " + nv.xp + "/" + nv.nextXp) : (nv.xp + "/" + nv.nextXp), mx + mw - 8, my + 14, 9.5, "#f2e2c6");
-    drawBar(ctx, mx + 8, my + 20, mw - 16, 6, pct, { bg: "#2a0c18", fill: col });
+    if (crimsonHud) {
+      drawGothicBrassFrame(mx, my, mw, mh, { rim: col });
+    } else {
+      drawRect(ctx, mx, my, mw, mh, "rgba(18,5,11,0.88)");
+      drawStrokeRect(ctx, mx + 0.5, my + 0.5, mw - 1, mh - 1, { color: col, width: 1.4 });
+    }
+    labelLeft("MASTERY · " + nv.tier.toUpperCase(), mx + 9, my + 15, 10.5, col);
+    labelRight(mulPct > 0 ? ("+" + mulPct + "% DMG · " + nv.xp + "/" + nv.nextXp) : (nv.xp + "/" + nv.nextXp), mx + mw - 9, my + 15, 9.5, "#f5e6cc");
+    drawBar(ctx, mx + 9, my + 21, mw - 18, 6, pct, { bg: "#1a060e", fill: col });
     if (nv.comboT > 0 && nv.lastCombo) {
       labelLeft(nv.lastCombo + " ×" + nv.combos, mx + 2, my + mh + 13, 10, "#ffd87a");
     }
@@ -5738,20 +5987,44 @@ function drawHud() {
     for (const p of bs.passives) items.push({ kind: "p", id: p.id, name: p.name, lv: p.level, max: p.maxLevel, evo: false });
     if (items.length > 0) {
       let lx = 10;
-      const ly = VIEW_H - 34;
-      const pillH = 24;
+      const pillH = crimsonHud ? 38 : 24;
+      const ly = VIEW_H - pillH - 10;
       for (const it of items) {
         const tag = shortLoadoutLabel(it.id, it.name, it.evo);
         const lvTxt = it.evo ? "EVO" : ("LV" + it.lv);
-        const pillW = Math.max(76, Math.min(108, tag.length * 7 + lvTxt.length * 7 + 22));
-        if (lx + pillW > VIEW_W - 190) break; // stay well clear of bottom-right FULLSCREEN button
-        const bg = it.evo ? "rgba(56,34,6,0.90)" : (it.kind === "w" ? (isVespera() ? "rgba(8,22,42,0.88)" : (isDrya() ? "rgba(8,28,16,0.88)" : "rgba(28,8,16,0.88)")) : "rgba(16,14,20,0.82)");
-        const bd = it.evo ? "#ffe27a" : (it.kind === "w" ? hudAccent : "#8c8290");
-        drawRect(ctx, lx, ly, pillW, pillH, bg);
-        drawStrokeRect(ctx, lx + 0.75, ly + 0.75, pillW - 1.5, pillH - 1.5, { color: bd, width: it.evo ? 1.8 : 1.2 });
-        labelLeft(tag, lx + 6, ly + 16, 10, it.evo ? "#fff2b0" : "#f2e6d2");
-        labelRight(lvTxt, lx + pillW - 6, ly + 16, 10, it.evo ? "#ffd859" : (it.kind === "w" ? hudAccent : "#c8beca"));
-        lx += pillW + 5;
+        if (crimsonHud) {
+          const iconImg = (it.id && /cleave|slash|blade|heart/i.test(it.id + " " + it.name)) ? IMG.iconCleave2x
+            : ((it.id && /sigil|orb|rune|bolt/i.test(it.id + " " + it.name)) ? IMG.iconSigil2x : null);
+          const hasIcon = !!iconImg;
+          const pillW = Math.max(hasIcon ? 114 : 84, Math.min(138, (hasIcon ? 36 : 12) + tag.length * 7 + lvTxt.length * 7 + 16));
+          if (lx + pillW > VIEW_W - 190) break;
+          drawGothicBrassFrame(lx, ly, pillW, pillH, {
+            bg: it.evo ? "rgba(38, 22, 6, 0.96)" : (it.kind === "w" ? "rgba(16, 5, 11, 0.95)" : "rgba(12, 10, 16, 0.92)"),
+            innerBg: it.evo ? "rgba(56, 32, 8, 0.92)" : (it.kind === "w" ? "rgba(30, 9, 18, 0.88)" : "rgba(20, 17, 26, 0.84)"),
+            rim: it.evo ? "#ffe27a" : (it.kind === "w" ? "#d4ab55" : "#8d7e94"),
+            hi: it.evo ? "#fff4c2" : (it.kind === "w" ? "#fae3a6" : "#c8bed0"),
+          });
+          let tx = lx + 8;
+          if (hasIcon) {
+            drawRect(ctx, lx + 5, ly + 5, 28, 28, "#080308", 0.96);
+            drawSprite(ctx, iconImg, lx + 19, ly + 19, { w: 26, h: 26 });
+            drawStrokeRect(ctx, lx + 5, ly + 5, 28, 28, { color: "#cfa452", width: 1.2 });
+            tx = lx + 38;
+          }
+          labelLeft(tag, tx, ly + 17, 10.5, it.evo ? "#fff2b0" : "#f7ebd2");
+          labelLeft(lvTxt, tx, ly + 31, 9.5, it.evo ? "#ffd859" : (it.kind === "w" ? "#e8c36a" : "#b8aec2"));
+          lx += pillW + 7;
+        } else {
+          const pillW = Math.max(76, Math.min(108, tag.length * 7 + lvTxt.length * 7 + 22));
+          if (lx + pillW > VIEW_W - 190) break;
+          const bg = it.evo ? "rgba(56,34,6,0.90)" : (it.kind === "w" ? (isVespera() ? "rgba(8,22,42,0.88)" : (isDrya() ? "rgba(8,28,16,0.88)" : "rgba(28,8,16,0.88)")) : "rgba(16,14,20,0.82)");
+          const bd = it.evo ? "#ffe27a" : (it.kind === "w" ? hudAccent : "#8c8290");
+          drawRect(ctx, lx, ly, pillW, pillH, bg);
+          drawStrokeRect(ctx, lx + 0.75, ly + 0.75, pillW - 1.5, pillH - 1.5, { color: bd, width: it.evo ? 1.8 : 1.2 });
+          labelLeft(tag, lx + 6, ly + 16, 10, it.evo ? "#fff2b0" : "#f2e6d2");
+          labelRight(lvTxt, lx + pillW - 6, ly + 16, 10, it.evo ? "#ffd859" : (it.kind === "w" ? hudAccent : "#c8beca"));
+          lx += pillW + 5;
+        }
       }
     }
   }
@@ -5760,11 +6033,19 @@ function drawHud() {
   if (isCrimsonDungeon() && state.mode === "play") {
     const dm = state.dungeonMap;
     const mmW = 176, mmH = Math.round((mmW * dm.rows) / dm.cols);
-    const mmX = VIEW_W - mmW - 12, mmY = 44;
-    dm.drawMinimap(ctx, { x: mmX, y: mmY, w: mmW, h: mmH, playerPos: state.hero });
-    drawStrokeRect(ctx, mmX - 4, mmY - 4, mmW + 8, mmH + 8, { color: GOLD_DIM, width: 1.5 });
-    const pct = Math.round(dm.getExplorationRatio() * 100);
-    labelRight((isSunkenReliquary() ? "SUNKEN RELIQUARY" : (isGlacialCloisterDungeon() ? "GLACIAL CLOISTER" : (isSunkenReliquary() ? "SUNKEN RELIQUARY" : "SCARLET NAVE")) + "") + " · " + pct + "%", mmX + mmW + 2, mmY + mmH + 15, 10, "#f2d49b");
+    const mmX = VIEW_W - mmW - 12, mmY = crimsonHud ? 48 : 44;
+    if (crimsonHud) {
+      drawGothicBrassFrame(mmX - 6, mmY - 6, mmW + 12, mmH + 28, { bg: "rgba(9, 4, 9, 0.94)", innerBg: "rgba(18, 7, 14, 0.90)" });
+      dm.drawMinimap(ctx, { x: mmX, y: mmY, w: mmW, h: mmH, playerPos: state.hero });
+      drawStrokeRect(ctx, mmX - 0.5, mmY - 0.5, mmW + 1, mmH + 1, { color: "#6b4e1e", width: 1.1 });
+      const pct = Math.round(dm.getExplorationRatio() * 100);
+      labelRight((isSunkenReliquary() ? "SUNKEN RELIQUARY" : "SCARLET NAVE") + " · " + pct + "%", mmX + mmW - 2, mmY + mmH + 15, 9.5, "#f5dc9f");
+    } else {
+      dm.drawMinimap(ctx, { x: mmX, y: mmY, w: mmW, h: mmH, playerPos: state.hero });
+      drawStrokeRect(ctx, mmX - 4, mmY - 4, mmW + 8, mmH + 8, { color: GOLD_DIM, width: 1.5 });
+      const pct = Math.round(dm.getExplorationRatio() * 100);
+      labelRight((isSunkenReliquary() ? "SUNKEN RELIQUARY" : (isGlacialCloisterDungeon() ? "GLACIAL CLOISTER" : "SCARLET NAVE")) + " · " + pct + "%", mmX + mmW + 2, mmY + mmH + 15, 10, "#f2d49b");
+    }
     const pings = dm.getGuidancePings(state.hero, state.t);
     for (const pg of pings) {
       const cx = VIEW_W / 2, cy = VIEW_H / 2;
@@ -6382,6 +6663,7 @@ function render() {
         });
         if (useScarletChasm) drawScarletDropOffSkirt(ctx, camX, camY, VIEW_W, VIEW_H);
       }
+      if (useScarletChasm && !smartTileDebugMode) drawScarletFloorInlaysAndShafts(ctx, visX, visY, visW, visH);
       drawReliquarySconces(visX, visY, visW, visH);
       for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
       drawJuiceGround();
@@ -6430,7 +6712,7 @@ function render() {
         // Phase 3 fix: foreground South-wall lip uses the warm Scarlet Nave theme (wallRim #7d293e) instead of the classic-dungeon slate fallback.
         theme: activeDungeonTheme(),
         sprites: {
-          archLintelSprite: IMG.archLintelScarlet || null,
+          archLintelSprite: (!isGlacialCloisterDungeon() && IMG.gothicArchPortal2x) ? IMG.gothicArchPortal2x : (IMG.archLintelScarlet || null),
           chandelierSprite: relq ? null : (IMG.chandelierScarlet || null),
           sideJambSprite: (isGlacialCloisterDungeon() && IMG.sideJambGlacial) ? IMG.sideJambGlacial : (IMG.sideJambScarlet || null),
         },

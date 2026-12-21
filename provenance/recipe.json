@@ -737,6 +737,48 @@
       "path": "sources/abyss-lantern-twilight-src.png",
       "sha256": "189d75f5f706768271ab0b5df179d3b31297feef4d3cbd04fa4b7b0cc1aa4ff6",
       "description": "Swaying gothic hanging abyssal lantern with amber-gold flame & violet-cyan rim alpha cutout (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.gothicChamferWall2x",
+      "path": "sources/gothic-chamfer-wall-2x-src.png",
+      "sha256": "514cd9ad413fa584f83b67f91061ca0ddd0f6e9f6df88762113045f65b93d415",
+      "description": "2x supersampled 45-degree beveled obsidian-slate & brass gothic chamfer wall trim (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.gothicCornerButtress2x",
+      "path": "sources/gothic-corner-buttress-2x-src.png",
+      "sha256": "b84e3fb3e41ca1cdfa49f99a4269dfce06cc48c445b1cd5c3db6771b9617b966",
+      "description": "2x supersampled octagonal dark-obsidian & burnished-gold gothic corner buttress pier (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.gothicArchPortal2x",
+      "path": "sources/gothic-arch-portal-2x-src.png",
+      "sha256": "957f07fe01a0e32ac0f64425b45ccac23ee5f7a60b6bd10577157f62635dfd74",
+      "description": "2x supersampled painterly dark-slate & burnished-brass gothic cathedral archway portal (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.gothicFloorMedallion2x",
+      "path": "sources/gothic-floor-medallion-2x-src.png",
+      "sha256": "0c23db4f9986696e90f4dfba7727f15db3055ba0e1d3a1c475ad319cf721a184",
+      "description": "2x supersampled painterly inlaid brass & obsidian-wine gothic floor medallion (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.gothicStainedShaft2x",
+      "path": "sources/gothic-stained-shaft-2x-src.png",
+      "sha256": "b794f4d5bd6bdc2526d47e509c871beafc2e4f5326daab6a323ad10e9417133f",
+      "description": "2x supersampled angled amethyst-violet & sapphire-blue stained-glass floor light shaft (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.iconCleave2x",
+      "path": "sources/icon-cleave-2x-src.png",
+      "sha256": "4606f1db9f5d3030383ef6a4493488242b824a4e7b74ecd090329c84d7c7e1ef",
+      "description": "2x painted gothic Heartblade Cleave HUD weapon icon (Grok Imagine + Sprite Maker v1.2)"
+    },
+    {
+      "id": "src.iconSigil2x",
+      "path": "sources/icon-sigil-2x-src.png",
+      "sha256": "f5047e3502521cee46171b5a375302ee1b47b273ea6a5c35cd0bfac4b526c807",
+      "description": "2x painted gothic Arcane Sigil HUD weapon icon (Grok Imagine + Sprite Maker v1.2)"
     }
   ],
   "steps": [
@@ -2698,6 +2740,62 @@
         "src.abyssLanternTwilight"
       ],
       "out": "abyssLanternTwilight"
+    },
+    {
+      "id": "adopt.gothicChamferWall2x",
+      "op": "adopt",
+      "in": [
+        "src.gothicChamferWall2x"
+      ],
+      "out": "gothicChamferWall2x"
+    },
+    {
+      "id": "adopt.gothicCornerButtress2x",
+      "op": "adopt",
+      "in": [
+        "src.gothicCornerButtress2x"
+      ],
+      "out": "gothicCornerButtress2x"
+    },
+    {
+      "id": "adopt.gothicArchPortal2x",
+      "op": "adopt",
+      "in": [
+        "src.gothicArchPortal2x"
+      ],
+      "out": "gothicArchPortal2x"
+    },
+    {
+      "id": "adopt.gothicFloorMedallion2x",
+      "op": "adopt",
+      "in": [
+        "src.gothicFloorMedallion2x"
+      ],
+      "out": "gothicFloorMedallion2x"
+    },
+    {
+      "id": "adopt.gothicStainedShaft2x",
+      "op": "adopt",
+      "in": [
+        "src.gothicStainedShaft2x"
+      ],
+      "out": "gothicStainedShaft2x"
+    },
+    {
+      "id": "adopt.iconCleave2x",
+      "op": "adopt",
+      "in": [
+        "src.iconCleave2x"
+      ],
+      "out": "iconCleave2x"
+    },
+    {
+      "id": "adopt.iconSigil2x",
+      "op": "adopt",
+      "in": [
+        "src.iconSigil2x"
+      ],
+      "out": "iconSigil2x"
     }
   ],
   "outputs": [
@@ -3354,6 +3452,48 @@
       "from": "abyssLanternTwilight",
       "kind": "declared-source",
       "sha256": "189d75f5f706768271ab0b5df179d3b31297feef4d3cbd04fa4b7b0cc1aa4ff6"
+    },
+    {
+      "file": "assets/gothic-chamfer-wall-2x.png",
+      "from": "gothicChamferWall2x",
+      "kind": "declared-source",
+      "sha256": "514cd9ad413fa584f83b67f91061ca0ddd0f6e9f6df88762113045f65b93d415"
+    },
+    {
+      "file": "assets/gothic-corner-buttress-2x.png",
+      "from": "gothicCornerButtress2x",
+      "kind": "declared-source",
+      "sha256": "b84e3fb3e41ca1cdfa49f99a4269dfce06cc48c445b1cd5c3db6771b9617b966"
+    },
+    {
+      "file": "assets/gothic-arch-portal-2x.png",
+      "from": "gothicArchPortal2x",
+      "kind": "declared-source",
+      "sha256": "957f07fe01a0e32ac0f64425b45ccac23ee5f7a60b6bd10577157f62635dfd74"
+    },
+    {
+      "file": "assets/gothic-floor-medallion-2x.png",
+      "from": "gothicFloorMedallion2x",
+      "kind": "declared-source",
+      "sha256": "0c23db4f9986696e90f4dfba7727f15db3055ba0e1d3a1c475ad319cf721a184"
+    },
+    {
+      "file": "assets/gothic-stained-shaft-2x.png",
+      "from": "gothicStainedShaft2x",
+      "kind": "declared-source",
+      "sha256": "b794f4d5bd6bdc2526d47e509c871beafc2e4f5326daab6a323ad10e9417133f"
+    },
+    {
+      "file": "assets/icon-cleave-2x.png",
+      "from": "iconCleave2x",
+      "kind": "declared-source",
+      "sha256": "4606f1db9f5d3030383ef6a4493488242b824a4e7b74ecd090329c84d7c7e1ef"
+    },
+    {
+      "file": "assets/icon-sigil-2x.png",
+      "from": "iconSigil2x",
+      "kind": "declared-source",
+      "sha256": "f5047e3502521cee46171b5a375302ee1b47b273ea6a5c35cd0bfac4b526c807"
     }
   ],
   "listing": {

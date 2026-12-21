@@ -693,6 +693,48 @@
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
+    },
+    "gothic-chamfer-wall-2x": {
+      "file": "assets/gothic-chamfer-wall-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "gothic-corner-buttress-2x": {
+      "file": "assets/gothic-corner-buttress-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "gothic-arch-portal-2x": {
+      "file": "assets/gothic-arch-portal-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "gothic-floor-medallion-2x": {
+      "file": "assets/gothic-floor-medallion-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "gothic-stained-shaft-2x": {
+      "file": "assets/gothic-stained-shaft-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "icon-cleave-2x": {
+      "file": "assets/icon-cleave-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "icon-sigil-2x": {
+      "file": "assets/icon-sigil-2x.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
     }
   }
 }
