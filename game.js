@@ -18,6 +18,8 @@ import {
   createSpatialHashGrid, createPool, DEFAULT_CELL_SIZE,
   animationSystem, combatMastery, uiSystem,
   loadAssets, hashHex,
+  // Engine Front Door v1.15: Smart Tile System v1.2.1 (WebGL2 Dual-Grid floor + combat wear + A/B combine bridge)
+  loadSmartTilePack, createSmartTileBridge,
 } from "./vendor/newmann.js";
 
 const VIEW_W = 960, VIEW_H = 540;
@@ -47,6 +49,146 @@ function isConservatory() { if (!state) return false; return state.mode === "tit
 let dungeonAnalyzer = null; // Front Door v1.9 run analyzer for Crimson's Scarlet Nave (null for Vespera / Drya)
 function dungeonEnemyRadius(e) { return e && Number.isFinite(e.r) && e.r > 0 ? e.r : 18; }
 function isCrimsonDungeon() { return !!state && state.runWaifu === "crimson" && !!state.dungeonMap; }
+
+// ---- Engine Front Door v1.15: Smart Tile System v1.2.1 (Scarlet Nave floor renderer) ----
+const SMART_TILE_PACK_URL = "./assets/smart-tile/scarlet_nave";
+let scarletSmartTilePack = null;
+let scarletSmartTileBridge = null;
+let scarletSmartTileLoadError = null;
+let smartTileDebugMode = clamp(Number(params.get("stdebug") || 0) | 0, 0, 5);
+let smartTileWearStamps = 0;
+let smartTileLastLightCount = 0;
+
+function hexToRgb01(hex) {
+  const s = String(hex || "#ffffff").replace(/^#/, "");
+  if (s.length === 6) {
+    const n = parseInt(s, 16);
+    if (Number.isFinite(n)) return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+  return [1.0, 0.72, 0.45];
+}
+
+function initScarletSmartTileBridge(dmap) {
+  if (scarletSmartTileBridge) {
+    scarletSmartTileBridge.destroy();
+    scarletSmartTileBridge = null;
+  }
+  smartTileWearStamps = 0;
+  if (!dmap || !scarletSmartTilePack) return null;
+  const fz = typeof dmap.getFloorZones === "function" ? dmap.getFloorZones() : null;
+  const cols = fz ? fz.cols : Math.max(1, Math.round(dmap.width / (dmap.cellSize || 40)));
+  const rows = fz ? fz.rows : Math.max(1, Math.round(dmap.height / (dmap.cellSize || 40)));
+  const bridge = createSmartTileBridge({
+    width: VIEW_W,
+    height: VIEW_H,
+    packData: scarletSmartTilePack,
+    mapWidth: cols,
+    mapHeight: rows,
+    caEnabled: false,
+    binning: true,
+  });
+  if (!bridge || !bridge.isReady()) return null;
+  const tileIds = new Uint8Array(cols * rows);
+  const pillarMask = new Uint8Array(cols * rows);
+  if (fz && fz.zones) {
+    for (let i = 0; i < tileIds.length; i++) {
+      // FLOOR_ZONE_CARPET === 2 -> tile 1 (nave_crimson_carpet); stone/perimeter/dais -> tile 0 (nave_flagstone)
+      tileIds[i] = fz.zones[i] === 2 ? 1 : 0;
+    }
+  }
+  if (Array.isArray(dmap.barricades)) {
+    const cs = dmap.cellSize || 40;
+    for (const bar of dmap.barricades) {
+      if (bar.broken) continue;
+      if (Array.isArray(bar.cells) && bar.cells.length) {
+        for (const c of bar.cells) {
+          const gx = c.gx | 0, gy = c.gy | 0;
+          if (gx >= 0 && gy >= 0 && gx < cols && gy < rows) pillarMask[gy * cols + gx] = 255;
+        }
+      } else {
+        const gx = Math.floor(bar.x / cs), gy = Math.floor(bar.y / cs);
+        if (gx >= 0 && gy >= 0 && gx < cols && gy < rows) pillarMask[gy * cols + gx] = 255;
+      }
+    }
+  }
+  bridge.renderer.setMap(cols, rows, tileIds, pillarMask, { carpetRightCol: -1 });
+  scarletSmartTileBridge = bridge;
+  return bridge;
+}
+
+function stampScarletWear(wx, wy, radiusTexels, wearOpts) {
+  if (!isCrimsonDungeon() || !scarletSmartTileBridge || !scarletSmartTileBridge.isReady()) return;
+  const dm = state.dungeonMap;
+  if (!dm || !dm.width || !dm.height) return;
+  const nx = clamp(wx / dm.width, 0, 1);
+  const ny = clamp(wy / dm.height, 0, 1);
+  scarletSmartTileBridge.stampWear(nx, ny, radiusTexels, wearOpts || {});
+  smartTileWearStamps++;
+}
+
+function collectSmartTileLights(vx, vy) {
+  const candidates = [];
+  const cx = vx + VIEW_W * 0.5;
+  const cy = vy + VIEW_H * 0.5;
+  const t = state ? state.t : 0;
+  function pushLight(x, y, radius, intensity, color, z, prio) {
+    if (x + radius < vx - 40 || x - radius > vx + VIEW_W + 40 || y + radius < vy - 40 || y - radius > vy + VIEW_H + 40) return;
+    const d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+    candidates.push({ x, y, radius, intensity, color, z: z || 64, score: d2 - prio * 1e7 });
+  }
+  // 1. Crimson's scarlet aura (highest priority)
+  if (state && state.hero) {
+    pushLight(state.hero.x, state.hero.y - 24, 275, 1.35, [1.0, 0.44, 0.50], 70, 3);
+  }
+  // 2. Active combat flash lights (cleave / sigil / barricade explosions)
+  if (state && Array.isArray(state.juiceLights)) {
+    for (const jl of state.juiceLights) {
+      const k = Math.max(0, 1 - (jl.t / Math.max(0.01, jl.life)));
+      if (k <= 0.02) continue;
+      pushLight(jl.x, jl.y, jl.radius * (0.75 + 0.25 * k), jl.intensity * k * k * 1.15, hexToRgb01(jl.color), 58, 2);
+    }
+  }
+  // 3. Lit braziers
+  if (state && Array.isArray(state.landmarks)) {
+    for (const l of state.landmarks) {
+      if (l.kind !== "brazier" || !l.light) continue;
+      const flick = 0.90 + 0.10 * Math.sin(t * 7.2 + (l.light.phase || 0));
+      pushLight(l.x, l.y - 42, 265, 1.25 * flick, [1.0, 0.52, 0.24], 66, 1);
+    }
+  }
+  // 4. Wall sconces
+  if (state && Array.isArray(state.dungeonSconces)) {
+    for (const sc of state.dungeonSconces) {
+      const flick = 0.88 + 0.12 * Math.sin(t * 6.5 + (sc.phase || 0));
+      pushLight(sc.x, sc.y, sc.baseRadius || 210, (sc.baseIntensity || 0.95) * flick, [1.0, 0.48, 0.24], 62, 1);
+    }
+  }
+  // 5. Uncollected POIs
+  if (state && state.dungeonMap && Array.isArray(state.dungeonMap.pois)) {
+    for (const poi of state.dungeonMap.pois) {
+      if (poi.collected) continue;
+      pushLight(poi.x, poi.y - 12, 200, 1.05, hexToRgb01(poi.lightColor || "#facc15"), 56, 1);
+    }
+  }
+  candidates.sort((a, b) => a.score - b.score);
+  const out = candidates.slice(0, 16);
+  smartTileLastLightCount = out.length;
+  return out;
+}
+
+if (typeof Image !== "undefined" && typeof fetch === "function") {
+  loadSmartTilePack(SMART_TILE_PACK_URL, { loadLock: true }).then((pack) => {
+    scarletSmartTilePack = pack;
+    if (isCrimsonDungeon() && !scarletSmartTileBridge) {
+      initScarletSmartTileBridge(state.dungeonMap);
+      if (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) {
+        lighting.ambient("#1c0812", 0.22);
+      }
+    }
+  }).catch((err) => {
+    scarletSmartTileLoadError = err ? String(err.message || err) : "load error";
+  });
+}
 const SCARLET_NAVE_THEME = Object.freeze({
   bg: "#12070c",
   wallFill: "#1a0a10",
@@ -620,7 +762,7 @@ function applyStageLights() {
   else lighting.add(state.hero, { color: "#ff6a78", radius: dng ? 260 : 170, intensity: dng ? 1.12 : 0.75, bloom: dng ? 0.28 : 0.22, offset: [0, -42] });
   if (clo) lighting.ambient("#06122e", 0.52);
   else if (con) lighting.ambient("#124028", 0.30);
-  else if (dng) lighting.ambient("#1c0812", 0.36);
+  else if (dng) lighting.ambient("#1c0812", (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) ? 0.22 : 0.36);
   else lighting.ambient("#1a0610", 0.5);
 }
 
@@ -2159,7 +2301,10 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
   state.damageDealt += amt;
   const killed = e.hp <= 0;
   if (!killed) ev("hit", { type: e.type, role: e.role, dmg: amt });
-  if (isCrimsonDungeon()) recordNaveMasteryHit(o.move || (o.sound === "sigil" ? "sigil" : "cleave"), killed);
+  if (isCrimsonDungeon()) {
+    recordNaveMasteryHit(o.move || (o.sound === "sigil" ? "sigil" : "cleave"), killed);
+    if (!killed) stampScarletWear(e.x, e.y + 2, 1.15, { scorch: 0.14, crack: 0.12, wet: 0.08 });
+  }
   if (res && res.staggered) {
     pushPopup(e.x, e.y - e.h - 14, "STAGGER!", "#ffe38c");
   }
@@ -2182,6 +2327,11 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
   });
   e.flash = 1;
   if (killed) {
+    stampScarletWear(e.x, e.y + 2, e.isBoss ? 3.2 : (e.role === "fodder" ? 1.5 : 2.2), {
+      scorch: e.isBoss ? 0.85 : (e.role === "fodder" ? 0.42 : 0.62),
+      crack: e.isBoss ? 0.85 : (e.role === "fodder" ? 0.30 : 0.52),
+      wet: 0.28,
+    });
     juiceDecal(e.x, e.y + 2, e.role === "fodder" ? { rx: 11, ry: 5, life: 6 } : { rx: 20, ry: 8, life: 8 });
     if (e.role === "dasher") fx.clearTrail("dash-" + e.id);
     if (e.role !== "fodder" && !e.isBoss) {
@@ -2293,6 +2443,15 @@ function damageDungeonBarricade(bar, dmg, hitX, hitY) {
     const res = state.dungeonMap.breakBarricade(bar.id);
     if (res && res.ok) {
       state.barricadesBroken = (state.barricadesBroken || 0) + 1;
+      if (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) {
+        const cs = state.dungeonMap.cellSize || 40;
+        if (Array.isArray(bar.cells) && bar.cells.length) {
+          for (const c of bar.cells) scarletSmartTileBridge.revealBaseFloor(c.gx | 0, c.gy | 0, "nave_flagstone");
+        } else {
+          scarletSmartTileBridge.revealBaseFloor(Math.floor(bar.x / cs), Math.floor(bar.y / cs), "nave_flagstone");
+        }
+        stampScarletWear(bar.x, bar.y, 2.8, { scorch: 0.80, crack: 0.90, wet: 0.15 });
+      }
       fx.burst("goldburst", { x: bar.x, y: bar.y });
       fx.burst("slashspark", bar.x, bar.y, { count: 18, colorOverLife: ["#ffe6b3", "#a85c28", "#4a2511"], blend: "lighter" });
       fx.burst("spark", bar.x, bar.y, { count: 14, colorOverLife: ["#ff90a0", "#c81e3a", "#3a0812"], blend: "lighter" });
@@ -3217,6 +3376,7 @@ function reset() {
   };
   state.lights = [];
   state.dungeonMap = null;
+  if (scarletSmartTileBridge) { scarletSmartTileBridge.destroy(); scarletSmartTileBridge = null; }
   dungeonAnalyzer = null;
   if (E.botSight && typeof E.botSight.detachMap === "function") E.botSight.detachMap();
   state.poisCollected = 0;
@@ -3251,6 +3411,7 @@ function reset() {
       bossDenLabel: "SANCTUM OF THE ABBOT",
     });
     state.dungeonMap = dmap;
+    initScarletSmartTileBridge(dmap);
     // Front Door v1.9: headless run self-analysis + Bot Sight (?cam=1) 7-layer map overlay (Crimson dungeon only).
     dungeonAnalyzer = dmap.createRunAnalyzer({ snagWindowSec: 1.2, playerRadius: 18, ignoreStates: DEFAULT_IGNORE_STATES, stationaryRoles: DEFAULT_STATIONARY_ROLES });
     if (E.botSight && typeof E.botSight.attachMap === "function") {
@@ -4246,37 +4407,98 @@ function render() {
   clearFrame(ctx, VIEW_W, VIEW_H, "#0c0608");
   const shake = fx.getShakeOffset ? fx.getShakeOffset() : fx.offset();
   const vx = viewX(), vy = viewY();
+  const useScarletSmartTile = isCrimsonDungeon() && !!scarletSmartTileBridge && scarletSmartTileBridge.isReady();
+  if (useScarletSmartTile) {
+    withTransform(ctx, shake.x, shake.y, 0, 1, 1, () => {
+      const stSprites = dungeonSprites();
+      const stMaskSprites = stSprites ? {
+        ...stSprites,
+        floorSprite: null,
+        stoneFloorSprite: null,
+        cavernFloorSprite: null,
+        floorSprites: null,
+        carpetSprite: null,
+        borderTrimSprite: null,
+      } : null;
+      const camKey = Math.round(vx) + "," + Math.round(vy) + "," + (state.barricadesBroken || 0) + "," + (state.poisCollected || 0);
+      scarletSmartTileBridge.draw(
+        ctx,
+        { x: vx, y: vy, w: VIEW_W, h: VIEW_H, tilePx: state.dungeonMap.cellSize || 40, cacheKey: camKey },
+        (targetCtx, floorColor) => {
+          withTransform(targetCtx, -vx, -vy, 0, 1, 1, () => {
+            const useSmartMask = typeof floorColor === "string";
+            state.dungeonMap.drawMap(targetCtx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
+              theme: useSmartMask ? { ...SCARLET_NAVE_THEME, floorPrimary: floorColor, floorSecondary: floorColor } : SCARLET_NAVE_THEME,
+              elapsedSec: state.t,
+              wallFacadeHeight: 34,
+              wallAutoTile: true,
+              abyss: true,
+              abyssParallax: 0.35,
+              floorZones: !useSmartMask,
+              floorVariation: !useSmartMask,
+              lightShafts: true,
+              lightShaftColors: ["#dc2626", "#f59e0b", "#b91c3c", "#fbbf24"],
+              groundMist: false,
+              mistAlpha: 0.15,
+              wallShadows: true,
+              shadowOffset: { x: 8, y: 12 },
+              shadowAlpha: 0.34,
+              seamAO: true,
+              floorDim: useSmartMask ? 0 : 0.2,
+              carpetDim: useSmartMask ? 0 : 0.22,
+              wallAOHeight: 18,
+              voidVignette: true,
+              decalDensity: 1.0,
+              poiScale: 1.25,
+              poiGlow: true,
+              useStaticCache: !useSmartMask,
+              sprites: useSmartMask ? stMaskSprites : stSprites,
+            });
+          });
+        },
+        {
+          lights: collectSmartTileLights(vx, vy),
+          time: state.t,
+          mode: 2,
+          debug: smartTileDebugMode,
+          binning: true,
+        }
+      );
+    });
+  }
   withTransform(ctx, -vx + shake.x, -vy + shake.y, 0, 1, 1, () => {
     if (isCrimsonDungeon()) {
-      state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
-        theme: SCARLET_NAVE_THEME,
-        elapsedSec: state.t,
-        wallFacadeHeight: 34,
-        wallAutoTile: true,
-        // Layer 1: parallax abyss below the cathedral
-        abyss: true,
-        abyssParallax: 0.35,
-        // Layer 2: multi-zone floors (stone variants, border trim, carpet runner, dais)
-        floorZones: true,
-        // Layer 3: survivors-map-v1.4 soft feathered stained-glass light shafts (crimson/amber), ground mist off
-        lightShafts: true,
-        lightShaftColors: ["#dc2626", "#f59e0b", "#b91c3c", "#fbbf24"],
-        groundMist: false,
-        mistAlpha: 0.15,
-        wallShadows: true,
-        shadowOffset: { x: 8, y: 12 },
-        shadowAlpha: 0.34,
-        seamAO: true,
-        // survivors-map-v1.4 combat-clarity veils + heavy wall-base AO contact shadows
-        floorDim: 0.2,
-        carpetDim: 0.22,
-        wallAOHeight: 18,
-        voidVignette: true,
-        decalDensity: 1.0,
-        poiScale: 1.25,
-        poiGlow: true,
-        sprites: dungeonSprites(),
-      });
+      if (!useScarletSmartTile) {
+        state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
+          theme: SCARLET_NAVE_THEME,
+          elapsedSec: state.t,
+          wallFacadeHeight: 34,
+          wallAutoTile: true,
+          // Layer 1: parallax abyss below the cathedral
+          abyss: true,
+          abyssParallax: 0.35,
+          // Layer 2: multi-zone floors (stone variants, border trim, carpet runner, dais)
+          floorZones: true,
+          // Layer 3: survivors-map-v1.4 soft feathered stained-glass light shafts (crimson/amber), ground mist off
+          lightShafts: true,
+          lightShaftColors: ["#dc2626", "#f59e0b", "#b91c3c", "#fbbf24"],
+          groundMist: false,
+          mistAlpha: 0.15,
+          wallShadows: true,
+          shadowOffset: { x: 8, y: 12 },
+          shadowAlpha: 0.34,
+          seamAO: true,
+          // survivors-map-v1.4 combat-clarity veils + heavy wall-base AO contact shadows
+          floorDim: 0.2,
+          carpetDim: 0.22,
+          wallAOHeight: 18,
+          voidVignette: true,
+          decalDensity: 1.0,
+          poiScale: 1.25,
+          poiGlow: true,
+          sprites: dungeonSprites(),
+        });
+      }
       for (const l of state.landmarks) if (l.kind === "rune") drawLandmark(l);
       drawJuiceGround();
       drawDungeonWorldProps(vx, vy);
@@ -4533,6 +4755,21 @@ if (typeof window !== "undefined") {
     dungeonMap() { return state && state.dungeonMap ? state.dungeonMap : null; },
     analyzer() { return dungeonAnalyzer; },
     verifyMap() { return state && state.dungeonMap ? verifySurvivorsMap(state.dungeonMap) : null; },
+    smartTile() {
+      return {
+        packLoaded: !!scarletSmartTilePack,
+        loadError: scarletSmartTileLoadError,
+        ready: !!(scarletSmartTileBridge && scarletSmartTileBridge.isReady()),
+        debugMode: smartTileDebugMode,
+        wearStamps: smartTileWearStamps,
+        lastLightCount: smartTileLastLightCount,
+        stats: scarletSmartTileBridge ? scarletSmartTileBridge.getStats() : null,
+      };
+    },
+    setSmartTileDebug(mode) {
+      smartTileDebugMode = clamp(Number(mode || 0) | 0, 0, 5);
+      return smartTileDebugMode;
+    },
     hash() { return hashHex(this.snapshot()); },
     cam: {
       toggle() { return DBG.toggle(); },

@@ -1,0 +1,244 @@
+{
+  "schema": "newmann.smart-tile-verification.v1.2",
+  "biome": "scarlet_nave",
+  "verdict": "PASS",
+  "checks": {
+    "1_cie_lab_readability_budget": {
+      "budget": {
+        "floor_L_min": 18,
+        "floor_L_max": 32,
+        "floor_chroma_max": 20
+      },
+      "rule": "every walkable floor pixel L* in [min,max], max chroma < limit, normal xy variance < 0.20",
+      "floors": {
+        "nave_flagstone": {
+          "source_mean_L": 10.438,
+          "mean_L": 22.043,
+          "min_L": 18.4,
+          "max_L": 31.531,
+          "p01_L": 18.4,
+          "p99_L": 26.8,
+          "mean_chroma": 1.379,
+          "max_chroma": 13.517,
+          "normal_xy_variance": 0.17,
+          "pass": true
+        },
+        "nave_crimson_carpet": {
+          "source_mean_L": 9.458,
+          "mean_L": 26.043,
+          "min_L": 22.111,
+          "max_L": 31.6,
+          "p01_L": 23.196,
+          "p99_L": 31.6,
+          "mean_chroma": 18.845,
+          "max_chroma": 19.398,
+          "normal_xy_variance": 0.091,
+          "pass": true
+        },
+        "nave_cracked_water": {
+          "source_mean_L": 55.922,
+          "mean_L": 27.985,
+          "min_L": 20.669,
+          "max_L": 31.6,
+          "p01_L": 22.412,
+          "p99_L": 31.6,
+          "mean_chroma": 9.265,
+          "max_chroma": 13.36,
+          "normal_xy_variance": 0.12,
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    "2_delighting": {
+      "rule": "no floor pixel with sRGB channel > 0.95; residual low-frequency (sigma=tile/6) linear-luma spread p95-p05 < 0.03",
+      "floors": {
+        "nave_flagstone": {
+          "clipped_highlight_fraction_gt_0.95": 0.0,
+          "max_srgb_channel": 0.3133,
+          "lowfreq_linear_luma_range_p95_p05": 0.00079,
+          "delight_illum_ratio_before": {
+            "illum_ratio_p05": 0.9106,
+            "illum_ratio_p95": 1.0692
+          },
+          "pass": true
+        },
+        "nave_crimson_carpet": {
+          "clipped_highlight_fraction_gt_0.95": 0.0,
+          "max_srgb_channel": 0.4058,
+          "lowfreq_linear_luma_range_p95_p05": 0.00182,
+          "delight_illum_ratio_before": {
+            "illum_ratio_p05": 0.899,
+            "illum_ratio_p95": 1.2021
+          },
+          "pass": true
+        },
+        "nave_cracked_water": {
+          "clipped_highlight_fraction_gt_0.95": 0.0,
+          "max_srgb_channel": 0.3681,
+          "lowfreq_linear_luma_range_p95_p05": 0.00075,
+          "delight_illum_ratio_before": {
+            "illum_ratio_p05": 0.9384,
+            "illum_ratio_p95": 1.0444
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    "3_extruded_gutter_integrity": {
+      "gutter_px": 4,
+      "atlas_a": {
+        "pixels_checked": 73984,
+        "mismatches": 0,
+        "pass": true
+      },
+      "atlas_b": {
+        "pixels_checked": 73984,
+        "mismatches": 0,
+        "pass": true
+      },
+      "occluder_coverage": {
+        "pixels_checked": 73984,
+        "mismatches": 0,
+        "pass": true
+      },
+      "pass": true
+    },
+    "4_normal_bounds_and_base_floor_id": {
+      "normals": {
+        "nave_flagstone": {
+          "max_len_sq": 0.77856,
+          "pass": true
+        },
+        "nave_crimson_carpet": {
+          "max_len_sq": 0.60497,
+          "pass": true
+        },
+        "nave_cracked_water": {
+          "max_len_sq": 0.75556,
+          "pass": true
+        },
+        "cathedral_pillar": {
+          "max_len_sq": 0.81609,
+          "pass": true
+        }
+      },
+      "destructible_occluders": {
+        "cathedral_pillar": {
+          "base_floor_id": "nave_flagstone",
+          "valid_floor": true
+        }
+      },
+      "pass": true
+    }
+  },
+  "per_tile": {
+    "nave_flagstone": {
+      "role": "floor",
+      "material": "stone",
+      "source_mean_L": 10.43807,
+      "mean_L": 22.04253,
+      "min_L": 18.4,
+      "max_L": 31.53082,
+      "p01_L": 18.4,
+      "p99_L": 26.80028,
+      "mean_chroma": 1.37905,
+      "max_chroma": 13.5173,
+      "normal_xy_variance": 0.17008,
+      "normal_max_len_sq": 0.77856,
+      "max_linear_luma": 0.06879,
+      "max_srgb_channel": 0.31334,
+      "clipped_highlight_fraction_gt_0.95": 0.0,
+      "lowfreq_linear_luma_range_p95_p05": 0.00079,
+      "delight_illum_ratio": {
+        "illum_ratio_p05": 0.9106409573847156,
+        "illum_ratio_p95": 1.0692230354418155
+      },
+      "height_std": 0.20697,
+      "roughness_mean": 0.83,
+      "emissive_max": 0.0
+    },
+    "nave_crimson_carpet": {
+      "role": "floor",
+      "material": "carpet",
+      "source_mean_L": 9.45829,
+      "mean_L": 26.04293,
+      "min_L": 22.11114,
+      "max_L": 31.6,
+      "p01_L": 23.19597,
+      "p99_L": 31.6,
+      "mean_chroma": 18.84488,
+      "max_chroma": 19.39818,
+      "normal_xy_variance": 0.09139,
+      "normal_max_len_sq": 0.60497,
+      "max_linear_luma": 0.06909,
+      "max_srgb_channel": 0.40585,
+      "clipped_highlight_fraction_gt_0.95": 0.0,
+      "lowfreq_linear_luma_range_p95_p05": 0.00182,
+      "delight_illum_ratio": {
+        "illum_ratio_p05": 0.8990251548861863,
+        "illum_ratio_p95": 1.2021273050797663
+      },
+      "height_std": 0.21776,
+      "roughness_mean": 0.84266,
+      "emissive_max": 0.0
+    },
+    "nave_cracked_water": {
+      "role": "floor",
+      "material": "ice",
+      "source_mean_L": 55.92188,
+      "mean_L": 27.98546,
+      "min_L": 20.66864,
+      "max_L": 31.6,
+      "p01_L": 22.41243,
+      "p99_L": 31.6,
+      "mean_chroma": 9.26505,
+      "max_chroma": 13.35974,
+      "normal_xy_variance": 0.11956,
+      "normal_max_len_sq": 0.75556,
+      "max_linear_luma": 0.0691,
+      "max_srgb_channel": 0.36811,
+      "clipped_highlight_fraction_gt_0.95": 0.0,
+      "lowfreq_linear_luma_range_p95_p05": 0.00075,
+      "delight_illum_ratio": {
+        "illum_ratio_p05": 0.9384480419208395,
+        "illum_ratio_p95": 1.044421245102941
+      },
+      "height_std": 0.17407,
+      "roughness_mean": 0.16254,
+      "emissive_max": 0.0
+    },
+    "cathedral_pillar": {
+      "role": "occluder",
+      "material": "stone",
+      "source_mean_L": 7.70936,
+      "mean_L": 26.0,
+      "min_L": 18.31838,
+      "max_L": 56.48769,
+      "p01_L": 19.06222,
+      "p99_L": 40.90504,
+      "mean_chroma": 5.57901,
+      "max_chroma": 31.54281,
+      "normal_xy_variance": 0.13811,
+      "normal_max_len_sq": 0.81609,
+      "max_linear_luma": 0.24401,
+      "max_srgb_channel": 0.60644,
+      "clipped_highlight_fraction_gt_0.95": 0.0,
+      "lowfreq_linear_luma_range_p95_p05": 0.00613,
+      "delight_illum_ratio": {
+        "illum_ratio_p05": 0.8706336044114478,
+        "illum_ratio_p95": 1.2065864850269645
+      },
+      "height_std": 0.17848,
+      "roughness_mean": 0.7,
+      "emissive_max": 0.41105
+    }
+  },
+  "outputs_sha256": {
+    "atlas_a.png": "69b3a0f96b99f93e41cc7b28af5f99338e11345a1c4230d1a6dbc43683e17855",
+    "atlas_b.png": "ac5cf3d1415267f790e7ecc0214aaed980979887ec6a16ef87b701151cc5b07a",
+    "occluder_coverage.png": "6294d772b8eaa9c5c07ffef40baf90126e283117fa49b36e1b9e99a2a07def4f",
+    "pack.json": "abff70788aba819fe3d9a3b48088721c99ddf0326cf2e303dfc72a2f6e2c88f6"
+  }
+}

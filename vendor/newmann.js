@@ -34,8 +34,9 @@ import * as survivorsMap from "./survivors-map.js";
 import * as animationSystem from "./animation-system.js";
 import * as combatMastery from "./combat-mastery.js";
 import * as spatialGrid from "./spatial-grid.js";
+import * as smartTile from "./smart-tile.js";
 
-export const FRONTDOOR_VERSION = "1.14.0-proposed";
+export const FRONTDOOR_VERSION = "1.15.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -377,4 +378,12 @@ export function createEngine(config = {}) {
   return engine;
 }
 
-export default { createEngine, modules, clamp, lerp: splazeloop.lerp, dist, norm, FRONTDOOR_VERSION };
+// ---- v1.15: Smart Tile System v1.2.1 (smart-tile-v1-20261221) ----
+export { smartTile };
+export {
+  SMART_TILE_SCHEMA_PACK, SMART_TILE_SCHEMA_LOCK, WEAR_SIZE, CA_STATE,
+  validateSmartTilePackManifest, loadSmartTilePack, computeLightBins,
+  createCellularAutomata, createSmartTileRenderer, combineAB, createSmartTileBridge,
+} from "./smart-tile.js";
+
+export default { createEngine, modules, smartTile, clamp, lerp: splazeloop.lerp, dist, norm, FRONTDOOR_VERSION };
