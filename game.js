@@ -4269,7 +4269,7 @@ function render() {
         // Layer 3: stained-glass light shafts (crimson/amber) + subtle ground mist
         lightShafts: true,
         lightShaftColors: ["#dc2626", "#f59e0b", "#b91c3c", "#fbbf24"],
-        groundMist: true,
+        groundMist: false,
         mistAlpha: 0.15,
         wallShadows: true,
         shadowOffset: { x: 8, y: 12 },
