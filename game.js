@@ -7635,15 +7635,8 @@ function drawEnemy(e) {
   withTransform(ctx, e.x, e.y, recAngle, e.facing * sx, sy, () => {
     const eImg = IMG[e.sprite];
     const isConclaveMob = isVespera() || String(e.sprite || "").startsWith("conclave");
-    // Fast zero-convolution 2px directional silhouette rim (L* 68 bone #ada596 / cyan #5bb1c4)
-    const eRimSilhouette = isConclaveMob
-      ? "brightness(0) invert(0.68) sepia(0.85) hue-rotate(155deg) saturate(1.45)"
-      : "brightness(0) invert(0.68) sepia(0.18)";
+    // Rim removal 2026-12-22: the light silhouette rim around enemies (incl. elites/bosses) is removed at Splaze's request.
     const eLiftBright = isConclaveMob ? 1.48 : (e.sprite === "crawler" || e.sprite === "warden" || e.isBoss ? 1.72 : 2.05);
-    if (eImg) {
-      // Lag fix: the 3 filtered rim draws are pre-baked into one padded canvas (1 unfiltered draw).
-      lagDrawRimmed(ctx, lagRimmed(eImg, eRimSilhouette, lagImgW(eImg) / Math.max(1, e.w), lagImgH(eImg) / Math.max(1, e.h)), 0, bob, e.w, e.h, 1, 1);
-    }
     // Sprite Mesh Deformer v1 on heroes, bosses and elites only; regular swarm mobs use the standard fast sprite draw.
     const useMesh = eImg && isCrimsonDungeon() && (e.isBoss || e.isElite);
     if (useMesh) {
@@ -8368,15 +8361,8 @@ function drawHero() {
   // Keep Vespera & all heroes >= 0.78 opacity during i-frame blinks with a high-contrast gold/ivory rim pulse
   const blink = iBlinkOn ? 0.78 : 1;
   const dw = HERO_H * aspect / breath, dh = HERO_H * breath * squash;
-  // Fast zero-convolution 2px gold/ivory (L* 80) directional silhouette rim
-  const heroRimSil = iBlinkOn
-    ? "brightness(0) invert(0.92) sepia(0.45) saturate(1.4)"
-    : "brightness(0) invert(0.82) sepia(0.48) saturate(1.35)";
   const needsHeroLift = !isVespera(); // Vespera is already L* 52.3; Crimson (18.6) & Drya (18.4) lift into L* 44-56
   withTransform(ctx, h.x, h.y, h.lean, h.facing, 1, () => {
-    if (heroImg) {
-      lagDrawRimmed(ctx, lagRimmed(heroImg, heroRimSil, lagImgW(heroImg) / Math.max(1, dw), lagImgH(heroImg) / Math.max(1, dh)), 0, bob, dw, dh, 1, blink);
-    }
     if (heroImg && isCrimsonDungeon()) {
       resetMesh(HERO_DEFORM_MESH);
       applyJellyBounce(HERO_DEFORM_MESH, { phase: state.t * 2.8, amplitude: 0.032 * (0.4 + 0.6 * idle), decay: 0, anchorY: 1 });
