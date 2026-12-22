@@ -2835,48 +2835,7 @@ function lagFiltered(img, filter) {
     return c;
   } catch (err) { lagBakeStats.bakeFailures++; return img; }
 }
-// Quantized brightness for the decaying hit flash (e.flash 1 -> 0 over ~0.14s): bakes at most ~9 variants per lift level.
-function lagLiftFilter(lift, flash) {
-  const b = flash > 0 ? lift + flash * 1.4 : lift;
-  return "brightness(" + (Math.round(b * 8) / 8).toFixed(3) + ") contrast(1.04)";
-}
-const LAG_WHITE_FILTER = "brightness(0) invert(1)";
-const lagRimCache = new Map();
-// Bakes the 3 offset silhouette rim draws (-2,-1),(+2,-1),(0,-2) world px into ONE padded canvas.
-// kx/ky = source texels per world px for this draw size (quantized to 1/4 texel).
-function lagRimmed(img, rimFilter, kx, ky) {
-  if (!img || typeof document === "undefined") return null;
-  const qkx = Math.max(0.25, Math.round(kx * 4) / 4), qky = Math.max(0.25, Math.round(ky * 4) / 4);
-  const key = lagImgId(img) + "|" + rimFilter + "|" + qkx + "|" + qky;
-  const hit = lagRimCache.get(key);
-  if (hit) return hit;
-  const w = lagImgW(img), h = lagImgH(img);
-  if (!(w > 0 && h > 0)) return null;
-  const ox = 2 * qkx, oy1 = 1 * qky, oy2 = 2 * qky;
-  const padX = Math.ceil(ox) + 2, padT = Math.ceil(oy2) + 2, padB = Math.ceil(oy1) + 2;
-  try {
-    const sil = lagFiltered(img, rimFilter);
-    const c = lagMakeCanvas(w + padX * 2, h + padT + padB);
-    const g = modules.spriteSystem.getCanvas2D(c, LAGFIX_CANVAS_OPTS);
-    const cx = padX + w * 0.5, cy = padT + h * 0.5;
-    drawSprite(g, sil, cx - ox, cy - oy1, { w, h, alpha: 0.92 });
-    drawSprite(g, sil, cx + ox, cy - oy1, { w, h, alpha: 0.92 });
-    drawSprite(g, sil, cx, cy - oy2, { w, h, alpha: 0.95 });
-    const out = { img: c, padX, padT, w, h, cw: c.width, ch: c.height };
-    lagRimCache.set(key, out);
-    lagBakeStats.bakedRims++;
-    return out;
-  } catch (err) { lagBakeStats.bakeFailures++; return null; }
-}
-// Draws a baked rim so the inner sprite rect lands exactly where the un-padded sprite would (anchor centre or feet).
-function lagDrawRimmed(targetCtx, rim, x, y, dw, dh, anchorY, alpha) {
-  if (!rim) return;
-  const kw = dw / rim.w, kh = dh / rim.h;
-  const rw = rim.cw * kw, rh = rim.ch * kh;
-  const ax = (rim.padX + rim.w * 0.5) / rim.cw;
-  const ay = anchorY === 1 ? (rim.padT + rim.h) / rim.ch : (rim.padT + rim.h * 0.5) / rim.ch;
-  drawSprite(targetCtx, rim.img, x, y, { w: rw, h: rh, anchorX: ax, anchorY: ay, alpha });
-}
+// Clean sprites 2026-12-22: removed the dead hero/enemy brightness-lift, white-flash and rim bake helpers.
 if (typeof window !== "undefined") window.__lagBake = lagBakeStats;
 
 function spawnMonolithShatterPhysics(m, glacMono) {
@@ -7634,9 +7593,7 @@ function drawEnemy(e) {
   const sx = (sq ? sq.sx : 1) * (1 + recP * 0.14), sy = (sq ? sq.sy : 1) * (1 - recP * 0.10);
   withTransform(ctx, e.x, e.y, recAngle, e.facing * sx, sy, () => {
     const eImg = IMG[e.sprite];
-    const isConclaveMob = isVespera() || String(e.sprite || "").startsWith("conclave");
-    // Rim removal 2026-12-22: the light silhouette rim around enemies (incl. elites/bosses) is removed at Splaze's request.
-    const eLiftBright = isConclaveMob ? 1.48 : (e.sprite === "crawler" || e.sprite === "warden" || e.isBoss ? 1.72 : 2.05);
+    // Clean sprites 2026-12-22: enemies draw only the raw normalized sprite (no rim, no brightness lift, no tint, no white hit flash).
     // Sprite Mesh Deformer v1 on heroes, bosses and elites only; regular swarm mobs use the standard fast sprite draw.
     const useMesh = eImg && isCrimsonDungeon() && (e.isBoss || e.isElite);
     if (useMesh) {
@@ -7649,19 +7606,11 @@ function drawEnemy(e) {
       guardAndRecordMesh(m);
       drawDeformedSprite(ctx, eImg, m, { x: -e.w * 0.5, y: bob - e.h, w: e.w, h: e.h }, {
         uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true,
-        tint: isConclaveMob ? "#c8eaf2" : "#e8dfd0",
-        tintAlpha: isConclaveMob ? 0.20 : 0.32,
-        flash: e.flash > 0 ? clamp(e.flash * 0.85, 0, 0.9) : 0,
       });
       if (e.isBoss || e.isElite) meshDeformerStats.bossDraws++;
       else { meshDeformerStats.enemyDraws++; meshDeformEnemiesThisFrame++; }
-    } else {
-      if (e.whiteFlashFrames > 0) {
-        drawSprite(ctx, lagFiltered(eImg, LAG_WHITE_FILTER), 0, bob, { w: e.w, h: e.h, anchorY: 1 });
-        e.whiteFlashFrames--;
-      } else {
-        drawSprite(ctx, lagFiltered(eImg, lagLiftFilter(eLiftBright, e.flash)), 0, bob, { w: e.w, h: e.h, anchorY: 1 });
-      }
+    } else if (eImg) {
+      drawSprite(ctx, eImg, 0, bob, { w: e.w, h: e.h, anchorY: 1 });
     }
   });
   if (!e.isBoss && e.hp < e.maxHp && e.hurtT > 0) {
@@ -8358,10 +8307,10 @@ function drawHero() {
   drawDecal(ctx, IMG.shadow, h.x, h.y + 2, shW, 24, 0.9);
   if (!(isScarletChasmActive() && renderLayer <= 3)) drawDecal(ctx, IMG.aura, h.x, h.y + 2, 92, 34, 0.55 + 0.15 * Math.sin(state.t * 2.4));
   const iBlinkOn = h.inv > 0 && Math.floor(h.inv * 18) % 2 === 0;
-  // Keep Vespera & all heroes >= 0.78 opacity during i-frame blinks with a high-contrast gold/ivory rim pulse
+  // Keep Vespera & all heroes >= 0.78 opacity during i-frame blinks
   const blink = iBlinkOn ? 0.78 : 1;
   const dw = HERO_H * aspect / breath, dh = HERO_H * breath * squash;
-  const needsHeroLift = !isVespera(); // Vespera is already L* 52.3; Crimson (18.6) & Drya (18.4) lift into L* 44-56
+  // Clean sprites 2026-12-22: heroes draw only the raw normalized sprite (no rim, no ivory tint, no brightness lift, no blink flash).
   withTransform(ctx, h.x, h.y, h.lean, h.facing, 1, () => {
     if (heroImg && isCrimsonDungeon()) {
       resetMesh(HERO_DEFORM_MESH);
@@ -8376,15 +8325,10 @@ function drawHero() {
       guardAndRecordMesh(HERO_DEFORM_MESH);
       drawDeformedSprite(ctx, heroImg, HERO_DEFORM_MESH, { x: -dw * 0.5, y: bob - dh, w: dw, h: dh }, {
         uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true, alpha: blink,
-        tint: needsHeroLift ? "#f5ebd6" : undefined,
-        tintAlpha: needsHeroLift ? 0.34 : 0,
-        flash: iBlinkOn ? 0.26 : 0,
-        flashColor: "#f5e6b3",
       });
       meshDeformerStats.heroDraws++;
     } else {
-      const hFilter = needsHeroLift ? "brightness(1.85) contrast(1.04)" : undefined;
-      drawSprite(ctx, hFilter ? lagFiltered(heroImg, hFilter) : heroImg, 0, bob, { w: dw, h: dh, anchorY: 1, alpha: blink });
+      if (heroImg) drawSprite(ctx, heroImg, 0, bob, { w: dw, h: dh, anchorY: 1, alpha: blink });
     }
   });
   if (!(isScarletChasmActive() && renderLayer <= 4)) {
