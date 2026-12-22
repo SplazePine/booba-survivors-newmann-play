@@ -2516,7 +2516,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
     const bw = VIEW_W + 260, bh = VIEW_H + 180;
     const cx0 = Math.round(VIEW_W * 0.5 + clamp(l0x, -120, 120));
     const cy0 = Math.round(VIEW_H * 0.5 + clamp(l0y, -80, 80));
-    drawSprite(targetCtx, IMG.abyssChasmBase, cx0, cy0, { w: bw, h: bh, alpha: 0.85, filter: "brightness(0.56) saturate(0.42)" });
+    drawSprite(targetCtx, lagFiltered(IMG.abyssChasmBase, "brightness(0.56) saturate(0.42)"), cx0, cy0, { w: bw, h: bh, alpha: 0.85 });
   }
 
   // Layer 1 — Sunken Cathedral & Stained-Glass Spires (Parallax 0.14x, Band 1 L* 6-14, C* <= 12)
@@ -2532,7 +2532,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
       const stagger = (rowIdx & 1) ? Math.round(tw * 0.5) : 0;
       const sx0 = ((l1x + stagger) % tw + tw) % tw;
       for (let x = -sx0 - tw * 0.5; x < VIEW_W + tw; x += tw) {
-        drawSprite(targetCtx, spiresImg, Math.round(x + tw * 0.5), Math.round(y + th * 0.5), { w: tw + 16, h: th + 16, alpha: 0.84, filter: "brightness(0.54) saturate(0.38)" });
+        drawSprite(targetCtx, lagFiltered(spiresImg, "brightness(0.54) saturate(0.38)"), Math.round(x + tw * 0.5), Math.round(y + th * 0.5), { w: tw + 16, h: th + 16, alpha: 0.84 });
       }
       rowIdx++;
     }
@@ -2580,10 +2580,10 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
     for (const rc of ringCenters) {
       if (rc.cx + rc.size < -140 || rc.cx - rc.size > VIEW_W + 140 || rc.cy + rc.size < -140 || rc.cy - rc.size > VIEW_H + 140) continue;
       withTransform(targetCtx, rc.cx, rc.cy, 0, 1.0, rc.flat || 0.76, () => {
-        drawSprite(targetCtx, astroOuterImg, 0, 0, { w: rc.size, h: rc.size, angle: rc.outerAng, alpha: rc.alpha * (isGlacialCloisterDungeon() ? 0.42 : 0.55), filter: isGlacialCloisterDungeon() ? GLACIAL_ABYSS_ASTROLABE_FILTER : "brightness(0.46) saturate(0.30)" });
+        drawSprite(targetCtx, lagFiltered(astroOuterImg, isGlacialCloisterDungeon() ? GLACIAL_ABYSS_ASTROLABE_FILTER : "brightness(0.46) saturate(0.30)"), 0, 0, { w: rc.size, h: rc.size, angle: rc.outerAng, alpha: rc.alpha * (isGlacialCloisterDungeon() ? 0.42 : 0.55) });
         if (astroInnerImg) {
           const innerSize = Math.round(rc.size * 0.60);
-          drawSprite(targetCtx, astroInnerImg, 0, 0, { w: innerSize, h: innerSize, angle: rc.innerAng, alpha: Math.min(0.55, rc.alpha * (isGlacialCloisterDungeon() ? 0.44 : 0.58)), filter: isGlacialCloisterDungeon() ? GLACIAL_ABYSS_ASTROLABE_FILTER : "brightness(0.46) saturate(0.30)" });
+          drawSprite(targetCtx, lagFiltered(astroInnerImg, isGlacialCloisterDungeon() ? GLACIAL_ABYSS_ASTROLABE_FILTER : "brightness(0.46) saturate(0.30)"), 0, 0, { w: innerSize, h: innerSize, angle: rc.innerAng, alpha: Math.min(0.55, rc.alpha * (isGlacialCloisterDungeon() ? 0.44 : 0.58)) });
         }
       });
     }
@@ -2599,7 +2599,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
     const moy = ((l3y % mh) + mh) % mh;
     for (let my = -moy - mh * 0.5; my < VIEW_H + mh; my += mh) {
       for (let mx = -mox - mw * 0.5; mx < VIEW_W + mw; mx += mw) {
-        drawSprite(targetCtx, mistImg, Math.round(mx + mw * 0.5), Math.round(my + mh * 0.5), { w: mw * 1.15, h: mh * 1.15, alpha: 0.14, filter: "brightness(0.36) saturate(0.32)" });
+        drawSprite(targetCtx, lagFiltered(mistImg, "brightness(0.36) saturate(0.32)"), Math.round(mx + mw * 0.5), Math.round(my + mh * 0.5), { w: mw * 1.15, h: mh * 1.15, alpha: 0.14 });
       }
     }
   }
@@ -2614,7 +2614,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
         : ((((lt.y - Math.round(camY * lt.depth) - Math.round(state.t * (4 + (i % 3) * 2))) % (VIEW_H + 120)) + (VIEW_H + 120)) % (VIEW_H + 120)) - 60;
       const sway = Math.sin(state.t * (1.2 + (i % 4) * 0.25) + lt.phase) * 0.09;
       const sz = Math.round((ovMode ? 24 : 38) * lt.scale);
-      drawSprite(targetCtx, IMG.abyssLanternSprite, lx, ly, { w: sz, h: sz, angle: sway, alpha: 0.52, filter: "brightness(0.45) saturate(0.32)" });
+      drawSprite(targetCtx, lagFiltered(IMG.abyssLanternSprite, "brightness(0.45) saturate(0.32)"), lx, ly, { w: sz, h: sz, angle: sway, alpha: 0.52 });
     }
   }
   const fxOffX = ovMode ? Math.round((dmap.width * 0.5) * ABYSS_PARALLAX.mist - VIEW_W * 0.5) : Math.round(camX * ABYSS_PARALLAX.mist);
@@ -2769,7 +2769,7 @@ function normalizeSpriteTexelDensities(imgs) {
       const nh = Math.max(targetH, Math.round(ch * 0.5));
       const c = document.createElement("canvas");
       c.width = nw; c.height = nh;
-      const g = get2D(c);
+      const g = get2D(c, LAGFIX_CANVAS_OPTS);
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = "high";
       drawSprite(g, cur, nw * 0.5, nh * 0.5, { w: nw, h: nh });
@@ -2777,7 +2777,7 @@ function normalizeSpriteTexelDensities(imgs) {
     }
     const fin = document.createElement("canvas");
     fin.width = targetW; fin.height = targetH;
-    const fg = get2D(fin);
+    const fg = get2D(fin, LAGFIX_CANVAS_OPTS);
     fg.imageSmoothingEnabled = true;
     fg.imageSmoothingQuality = "high";
     drawSprite(fg, cur, targetW * 0.5, targetH * 0.5, {
@@ -2796,6 +2796,88 @@ function normalizeSpriteTexelDensities(imgs) {
   }
   if (typeof window !== "undefined") window.__pass4 = { texelDensity: pass4TexelReport, feel: pass4Feel };
 }
+
+
+// ======================= Lag Fix (2026-12-22): pre-baked filter variants + cached plinths (zero per-frame ctx.filter) =======================
+const LAGFIX_CANVAS_OPTS = Object.freeze({ willReadFrequently: true });
+const lagBakeStats = { bakedVariants: 0, bakedRims: 0, bakedPlinths: 0, bakeFailures: 0 };
+const lagBakeIds = new WeakMap();
+let lagBakeSeq = 0;
+function lagImgId(img) {
+  let id = lagBakeIds.get(img);
+  if (id === undefined) { id = ++lagBakeSeq; lagBakeIds.set(img, id); }
+  return id;
+}
+function lagImgW(img) { return (img && (img.naturalWidth || img.width)) | 0; }
+function lagImgH(img) { return (img && (img.naturalHeight || img.height)) | 0; }
+function lagMakeCanvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.ceil(w));
+  c.height = Math.max(1, Math.ceil(h));
+  return c;
+}
+const lagFilterCache = new WeakMap(); // img -> Map(filter -> baked canvas)
+// Returns a canvas with `filter` baked in once (same pixel size as img). Falls back to img if baking is unavailable.
+function lagFiltered(img, filter) {
+  if (!img || !filter || typeof document === "undefined") return img;
+  let m = lagFilterCache.get(img);
+  if (!m) { m = new Map(); lagFilterCache.set(img, m); }
+  const hit = m.get(filter);
+  if (hit) return hit;
+  const w = lagImgW(img), h = lagImgH(img);
+  if (!(w > 0 && h > 0)) return img;
+  try {
+    const c = lagMakeCanvas(w, h);
+    const g = modules.spriteSystem.getCanvas2D(c, LAGFIX_CANVAS_OPTS);
+    drawSprite(g, img, w * 0.5, h * 0.5, { w, h, filter });
+    m.set(filter, c);
+    lagBakeStats.bakedVariants++;
+    return c;
+  } catch (err) { lagBakeStats.bakeFailures++; return img; }
+}
+// Quantized brightness for the decaying hit flash (e.flash 1 -> 0 over ~0.14s): bakes at most ~9 variants per lift level.
+function lagLiftFilter(lift, flash) {
+  const b = flash > 0 ? lift + flash * 1.4 : lift;
+  return "brightness(" + (Math.round(b * 8) / 8).toFixed(3) + ") contrast(1.04)";
+}
+const LAG_WHITE_FILTER = "brightness(0) invert(1)";
+const lagRimCache = new Map();
+// Bakes the 3 offset silhouette rim draws (-2,-1),(+2,-1),(0,-2) world px into ONE padded canvas.
+// kx/ky = source texels per world px for this draw size (quantized to 1/4 texel).
+function lagRimmed(img, rimFilter, kx, ky) {
+  if (!img || typeof document === "undefined") return null;
+  const qkx = Math.max(0.25, Math.round(kx * 4) / 4), qky = Math.max(0.25, Math.round(ky * 4) / 4);
+  const key = lagImgId(img) + "|" + rimFilter + "|" + qkx + "|" + qky;
+  const hit = lagRimCache.get(key);
+  if (hit) return hit;
+  const w = lagImgW(img), h = lagImgH(img);
+  if (!(w > 0 && h > 0)) return null;
+  const ox = 2 * qkx, oy1 = 1 * qky, oy2 = 2 * qky;
+  const padX = Math.ceil(ox) + 2, padT = Math.ceil(oy2) + 2, padB = Math.ceil(oy1) + 2;
+  try {
+    const sil = lagFiltered(img, rimFilter);
+    const c = lagMakeCanvas(w + padX * 2, h + padT + padB);
+    const g = modules.spriteSystem.getCanvas2D(c, LAGFIX_CANVAS_OPTS);
+    const cx = padX + w * 0.5, cy = padT + h * 0.5;
+    drawSprite(g, sil, cx - ox, cy - oy1, { w, h, alpha: 0.92 });
+    drawSprite(g, sil, cx + ox, cy - oy1, { w, h, alpha: 0.92 });
+    drawSprite(g, sil, cx, cy - oy2, { w, h, alpha: 0.95 });
+    const out = { img: c, padX, padT, w, h, cw: c.width, ch: c.height };
+    lagRimCache.set(key, out);
+    lagBakeStats.bakedRims++;
+    return out;
+  } catch (err) { lagBakeStats.bakeFailures++; return null; }
+}
+// Draws a baked rim so the inner sprite rect lands exactly where the un-padded sprite would (anchor centre or feet).
+function lagDrawRimmed(targetCtx, rim, x, y, dw, dh, anchorY, alpha) {
+  if (!rim) return;
+  const kw = dw / rim.w, kh = dh / rim.h;
+  const rw = rim.cw * kw, rh = rim.ch * kh;
+  const ax = (rim.padX + rim.w * 0.5) / rim.cw;
+  const ay = anchorY === 1 ? (rim.padT + rim.h) / rim.ch : (rim.padT + rim.h * 0.5) / rim.ch;
+  drawSprite(targetCtx, rim.img, x, y, { w: rw, h: rh, anchorX: ax, anchorY: ay, alpha });
+}
+if (typeof window !== "undefined") window.__lagBake = lagBakeStats;
 
 function spawnMonolithShatterPhysics(m, glacMono) {
   if (!state) return;
@@ -3110,7 +3192,38 @@ function pass3BiomeStonePalette() {
 
 // Carved octagonal stone plinth (2.5D ~58 deg projection) + tight per-foot contact AO.
 // Uses strictly Sprite System v2.6 draw helpers (zero raw Canvas2D calls).
+// Lag fix: plinths are static per biome/size/foot mode, so each variant is rasterized ONCE into a cached canvas
+// and then drawn with a single drawSprite instead of ~25 polygon/helper calls per prop per frame.
+const lagPlinthCache = new Map();
+const LAG_PLINTH_SS = 2; // 2x supersample keeps the carved edges crisp
 function drawOctagonalStonePlinth(targetCtx, x, y, opts = {}) {
+  if (typeof document === "undefined" || !modules || !modules.spriteSystem) { drawOctagonalStonePlinthRaw(targetCtx, x, y, opts); return; }
+  const rx = opts.rx || 32, ry = opts.ry || 14, rise = opts.rise || 9, footMode = opts.footMode || "tripod";
+  const biome = isGlacialCloisterDungeon() ? "glacial" : (isConservatoryDungeon() ? "conservatory" : "scarlet");
+  const shadowKey = IMG && IMG.shadow ? lagImgId(IMG.shadow) : 0;
+  const key = biome + "|" + rx + "|" + ry + "|" + rise + "|" + footMode + "|" + shadowKey;
+  let ent = lagPlinthCache.get(key);
+  if (!ent) {
+    try {
+      const halfW = Math.ceil(rx * 1.2 + 8);
+      const top = Math.ceil(ry + 6);
+      const bot = Math.ceil(ry + rise + ry * 1.05 + 8);
+      const cw = halfW * 2, ch = top + bot;
+      const c = lagMakeCanvas(cw * LAG_PLINTH_SS, ch * LAG_PLINTH_SS);
+      const g = modules.spriteSystem.getCanvas2D(c, LAGFIX_CANVAS_OPTS);
+      withTransform(g, halfW * LAG_PLINTH_SS, top * LAG_PLINTH_SS, 0, LAG_PLINTH_SS, LAG_PLINTH_SS, () => {
+        drawOctagonalStonePlinthRaw(g, 0, 0, { rx, ry, rise, footMode });
+      });
+      ent = { img: c, halfW, top, cw, ch };
+      lagPlinthCache.set(key, ent);
+      lagBakeStats.bakedPlinths++;
+    } catch (err) { lagBakeStats.bakeFailures++; drawOctagonalStonePlinthRaw(targetCtx, x, y, opts); return; }
+  }
+  drawSprite(targetCtx, ent.img, Math.round(x) - ent.halfW, Math.round(y) - ent.top, { w: ent.cw, h: ent.ch, anchorX: 0, anchorY: 0 });
+  pass3GroundingStats.plinthDraws++;
+}
+
+function drawOctagonalStonePlinthRaw(targetCtx, x, y, opts = {}) {
   const pal = pass3BiomeStonePalette();
   const rx = opts.rx || 32;
   const ry = opts.ry || 14;
@@ -3368,11 +3481,10 @@ function drawTiledObsidianCap(targetCtx, x, y, w, h) {
     const sh = Math.min(tile, y + h - ty);
     for (let tx = x; tx < x + w; tx += tile) {
       const sw = Math.min(tile, x + w - tx);
-      drawSprite(targetCtx, capImg, Math.round(tx + sw * 0.5), Math.round(ty + sh * 0.5), {
+      drawSprite(targetCtx, lagFiltered(capImg, capFilter), Math.round(tx + sw * 0.5), Math.round(ty + sh * 0.5), {
         w: sw + 1,
         h: sh + 1,
         alpha: 1.0,
-        filter: capFilter,
       });
     }
   }
@@ -3502,7 +3614,7 @@ function drawScarletLayer3FloorArchitecture(targetCtx, alpha = 1) {
   if (!img) return;
   const dmap = state.dungeonMap;
   if (!dmap) return;
-  drawSprite(targetCtx, img, dmap.width * 0.5, dmap.height * 0.5, { w: dmap.width, h: dmap.height, alpha, filter: "brightness(0.92) saturate(0.55)" });
+  drawSprite(targetCtx, lagFiltered(img, "brightness(0.92) saturate(0.55)"), dmap.width * 0.5, dmap.height * 0.5, { w: dmap.width, h: dmap.height, alpha });
 }
 
 // ======================= Layer 4 (?layer=4): architectural props + split-budget lighting =======================
@@ -3513,7 +3625,7 @@ function drawScarletLayer4Medallions(targetCtx, visX, visY, visW, visH) {
   const pad = 260;
   for (const m of scarletAbyssState.floorMedallions) {
     if (m.x + m.size < visX - pad || m.x - m.size > visX + visW + pad || m.y + m.size < visY - pad || m.y - m.size > visY + visH + pad) continue;
-    drawSprite(targetCtx, img, Math.round(m.x), Math.round(m.y), { w: m.size, h: m.size, alpha: 0.85, filter: "brightness(0.86) saturate(0.60)" });
+    drawSprite(targetCtx, lagFiltered(img, "brightness(0.86) saturate(0.60)"), Math.round(m.x), Math.round(m.y), { w: m.size, h: m.size, alpha: 0.85 });
   }
   drawReliquaryMonolithRubbleDecals(targetCtx, visX, visY, visW, visH);
 }
@@ -3834,7 +3946,7 @@ function drawReliquaryMonolithRubbleDecals(targetCtx, visX, visY, visW, visH) {
     if (m.x + 120 < visX || m.x - 120 > visX + visW || m.y + 120 < visY || m.y - 120 > visY + visH) continue;
     const settleP = m.shatterT ? clamp(((state.t || 0) - m.shatterT) / 0.22, 0.18, 1) : 1;
     const rw = Math.round(108 * (0.86 + 0.14 * settleP));
-    if (glac) drawSprite(targetCtx, img, Math.round(m.x), Math.round(m.y), { w: rw, h: rw, alpha: 0.96 * settleP, filter: GLACIAL_FROST_CRYSTAL_FILTER });
+    if (glac) drawSprite(targetCtx, lagFiltered(img, GLACIAL_FROST_CRYSTAL_FILTER), Math.round(m.x), Math.round(m.y), { w: rw, h: rw, alpha: 0.96 * settleP });
     else drawSprite(targetCtx, img, Math.round(m.x), Math.round(m.y), { w: rw, h: rw, alpha: 0.96 * settleP });
   }
 }
@@ -3861,7 +3973,7 @@ function drawReliquaryMonolith(targetCtx, m, visX, visY, visW, visH) {
       meshDeformerStats.viewportCulled++;
     }
   } else {
-    if (glac) drawSprite(targetCtx, img, m.x, m.y, { w: mw, h: mh, anchorY: 1, filter: GLACIAL_FROST_CRYSTAL_FILTER });
+    if (glac) drawSprite(targetCtx, lagFiltered(img, GLACIAL_FROST_CRYSTAL_FILTER), m.x, m.y, { w: mw, h: mh, anchorY: 1 });
     else drawSprite(targetCtx, img, m.x, m.y, { w: mw, h: mh, anchorY: 1 });
     meshDeformerStats.idleMonolithPlainDraws++;
   }
@@ -4145,11 +4257,10 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
       let archIdx = 0;
       while (x < endX) {
         const segW = Math.min(archWorldW, endX - x);
-        drawSpriteFrame(targetCtx, southImg, archIdx % archCols, archSrcW, sh, Math.round(x + segW * 0.5), Math.round(sr.y + sr.h * 0.5), {
+        drawSpriteFrame(targetCtx, lagFiltered(southImg, isGlacialCloisterDungeon() ? "sepia(0.55) hue-rotate(162deg) saturate(1.25) brightness(0.84)" : "brightness(0.66) saturate(0.55)"), archIdx % archCols, archSrcW, sh, Math.round(x + segW * 0.5), Math.round(sr.y + sr.h * 0.5), {
           w: segW + 1,
           h: sr.h,
           alpha: 1.0,
-          filter: isGlacialCloisterDungeon() ? "sepia(0.55) hue-rotate(162deg) saturate(1.25) brightness(0.84)" : "brightness(0.66) saturate(0.55)",
         });
         x += segW;
         archIdx++;
@@ -4163,11 +4274,10 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
   if (capImg) {
     for (const p of scarletAbyssState.gothicButtressPiers) {
       if (p.x + p.w < visX - pad || p.x > visX + visW + pad || p.y + p.h < visY - pad || p.y > visY + visH + pad) continue;
-      drawSprite(targetCtx, capImg, Math.round(p.x + p.w * 0.5), Math.round(p.y + p.h * 0.5), {
+      drawSprite(targetCtx, lagFiltered(capImg, isGlacialCloisterDungeon() ? GLACIAL_FROST_STONE_FILTER : "brightness(0.65) saturate(0.55)"), Math.round(p.x + p.w * 0.5), Math.round(p.y + p.h * 0.5), {
         w: p.w,
         h: p.h,
         alpha: 1.0,
-        filter: isGlacialCloisterDungeon() ? GLACIAL_FROST_STONE_FILTER : "brightness(0.65) saturate(0.55)",
       });
     }
   }
@@ -7531,9 +7641,8 @@ function drawEnemy(e) {
       : "brightness(0) invert(0.68) sepia(0.18)";
     const eLiftBright = isConclaveMob ? 1.48 : (e.sprite === "crawler" || e.sprite === "warden" || e.isBoss ? 1.72 : 2.05);
     if (eImg) {
-      drawSprite(ctx, eImg, -2, bob - 1, { w: e.w, h: e.h, anchorY: 1, alpha: 0.92, filter: eRimSilhouette });
-      drawSprite(ctx, eImg, 2, bob - 1, { w: e.w, h: e.h, anchorY: 1, alpha: 0.92, filter: eRimSilhouette });
-      drawSprite(ctx, eImg, 0, bob - 2, { w: e.w, h: e.h, anchorY: 1, alpha: 0.95, filter: eRimSilhouette });
+      // Lag fix: the 3 filtered rim draws are pre-baked into one padded canvas (1 unfiltered draw).
+      lagDrawRimmed(ctx, lagRimmed(eImg, eRimSilhouette, lagImgW(eImg) / Math.max(1, e.w), lagImgH(eImg) / Math.max(1, e.h)), 0, bob, e.w, e.h, 1, 1);
     }
     // Sprite Mesh Deformer v1 on heroes, bosses and elites only; regular swarm mobs use the standard fast sprite draw.
     const useMesh = eImg && isCrimsonDungeon() && (e.isBoss || e.isElite);
@@ -7555,11 +7664,10 @@ function drawEnemy(e) {
       else { meshDeformerStats.enemyDraws++; meshDeformEnemiesThisFrame++; }
     } else {
       if (e.whiteFlashFrames > 0) {
-        drawSprite(ctx, eImg, 0, bob, { w: e.w, h: e.h, anchorY: 1, filter: "brightness(0) invert(1)" });
+        drawSprite(ctx, lagFiltered(eImg, LAG_WHITE_FILTER), 0, bob, { w: e.w, h: e.h, anchorY: 1 });
         e.whiteFlashFrames--;
       } else {
-        const eFilter = "brightness(" + (e.flash > 0 ? (eLiftBright + e.flash * 1.4).toFixed(2) : eLiftBright.toFixed(2)) + ") contrast(1.04)";
-        drawSprite(ctx, eImg, 0, bob, { w: e.w, h: e.h, anchorY: 1, filter: eFilter });
+        drawSprite(ctx, lagFiltered(eImg, lagLiftFilter(eLiftBright, e.flash)), 0, bob, { w: e.w, h: e.h, anchorY: 1 });
       }
     }
   });
@@ -8136,7 +8244,7 @@ function drawLandmark(l) {
       const ring = prog && state.mode !== "title" ? prog.pacingNow().ringIndex : 0;
       const flare = clamp(ring / 6, 0, 1);
       const pulse = clamp(0.64 + 0.18 * flare + (0.12 + 0.08 * flare) * Math.sin(state.t * (1.4 + 0.25 * ring) + l.x * 0.01), 0, 1);
-      drawSprite(ctx, IMG.rootSeal, l.x, l.y, { w: l.w, h: l.h, alpha: clamp(pulse * 0.62, 0.32, 0.54), filter: "brightness(0.55) saturate(0.42)" });
+      drawSprite(ctx, lagFiltered(IMG.rootSeal, "brightness(0.55) saturate(0.42)"), l.x, l.y, { w: l.w, h: l.h, alpha: clamp(pulse * 0.62, 0.32, 0.54), });
       return;
     }
     if (clo) {
@@ -8144,11 +8252,11 @@ function drawLandmark(l) {
       const ring = prog && state.mode !== "title" ? prog.pacingNow().ringIndex : 0;
       const flare = clamp(ring / 6, 0, 1);
       const pulse = clamp(0.52 + 0.14 * flare + (0.08 + 0.06 * flare) * Math.sin(state.t * (1.6 + 0.25 * ring) + l.x * 0.01), 0.34, 0.58);
-      drawSprite(ctx, IMG.frostSeal, l.x, l.y, { w: l.w, h: l.h, alpha: pulse, filter: "brightness(0.42) saturate(0.38)" });
+      drawSprite(ctx, lagFiltered(IMG.frostSeal, "brightness(0.42) saturate(0.38)"), l.x, l.y, { w: l.w, h: l.h, alpha: pulse, });
       return;
     }
     const pulse = 0.54 + 0.08 * Math.sin(state.t * 1.8 + l.x * 0.01);
-    drawSprite(ctx, IMG.rune, l.x, l.y, { w: l.w, h: l.h, alpha: pulse, filter: "brightness(0.56) saturate(0.44)" });
+    drawSprite(ctx, lagFiltered(IMG.rune, "brightness(0.56) saturate(0.44)"), l.x, l.y, { w: l.w, h: l.h, alpha: pulse, });
   } else if (l.kind === "banner") {
     drawOctagonalStonePlinth(ctx, l.x, l.y - 1, { rx: 26, ry: 11, rise: 7, footMode: "pole" });
     const bImg = IMG.bannerGlacial || IMG.lantern;
@@ -8267,9 +8375,7 @@ function drawHero() {
   const needsHeroLift = !isVespera(); // Vespera is already L* 52.3; Crimson (18.6) & Drya (18.4) lift into L* 44-56
   withTransform(ctx, h.x, h.y, h.lean, h.facing, 1, () => {
     if (heroImg) {
-      drawSprite(ctx, heroImg, -2, bob - 1, { w: dw, h: dh, anchorY: 1, alpha: blink, filter: heroRimSil });
-      drawSprite(ctx, heroImg, 2, bob - 1, { w: dw, h: dh, anchorY: 1, alpha: blink, filter: heroRimSil });
-      drawSprite(ctx, heroImg, 0, bob - 2, { w: dw, h: dh, anchorY: 1, alpha: blink, filter: heroRimSil });
+      lagDrawRimmed(ctx, lagRimmed(heroImg, heroRimSil, lagImgW(heroImg) / Math.max(1, dw), lagImgH(heroImg) / Math.max(1, dh)), 0, bob, dw, dh, 1, blink);
     }
     if (heroImg && isCrimsonDungeon()) {
       resetMesh(HERO_DEFORM_MESH);
@@ -8292,7 +8398,7 @@ function drawHero() {
       meshDeformerStats.heroDraws++;
     } else {
       const hFilter = needsHeroLift ? "brightness(1.85) contrast(1.04)" : undefined;
-      drawSprite(ctx, heroImg, 0, bob, { w: dw, h: dh, anchorY: 1, alpha: blink, filter: hFilter });
+      drawSprite(ctx, hFilter ? lagFiltered(heroImg, hFilter) : heroImg, 0, bob, { w: dw, h: dh, anchorY: 1, alpha: blink });
     }
   });
   if (!(isScarletChasmActive() && renderLayer <= 4)) {
