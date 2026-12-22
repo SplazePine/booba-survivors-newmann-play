@@ -1248,8 +1248,17 @@ const SCARLET_WEAR = Object.freeze({
   barricade: { scorch: 0.95, crack: 1.0, wet: 0.12, r: 160 },
   bossSlam: { scorch: 0.88, crack: 1.0, wet: 0.05, r: 145 },
   monolithShatter: { scorch: 0.42, crack: 0.82, wet: 0.0, r: 128 },
+  // Visual Polish Pass 2: Vespera's Glacial Cloister frost combat (frost / impact wear: wet = frost rime channel)
+  frostLance: { scorch: 0.10, crack: 0.42, wet: 0.62, r: 70 },
+  frostDetonate: { scorch: 0.14, crack: 0.70, wet: 0.85, r: 104 },
+  frostShard: { scorch: 0.06, crack: 0.30, wet: 0.50, r: 60 },
+  frostNova: { scorch: 0.16, crack: 0.66, wet: 0.90, r: 120 },
+  frostKill: { scorch: 0.08, crack: 0.36, wet: 0.55, r: 64 },
+  frostShatter: { scorch: 0.10, crack: 0.82, wet: 0.70, r: 128 },
 });
-const SCARLET_WEAR_HEAVY_KINDS = Object.freeze(["sigil", "bloodRite", "barricade", "bossSlam", "monolithShatter"]);
+const SCARLET_WEAR_HEAVY_KINDS = Object.freeze(["sigil", "bloodRite", "barricade", "bossSlam", "monolithShatter",
+  "frostLance", "frostDetonate", "frostShard", "frostNova", "frostKill", "frostShatter"]);
+const GLACIAL_FROST_WEAR_KINDS = Object.freeze(["frostLance", "frostDetonate", "frostShard", "frostNova", "frostKill", "frostShatter"]);
 const smartTilePermanentWearFloor = new Uint8Array(128 * 128 * 4);
 function markPermanentScarletFracture(wx, wy, worldRadiusPx) {
   const dm = state && state.dungeonMap;
@@ -1343,6 +1352,7 @@ function flushScarletWearQueue() {
 function stampScarletWearKind(wx, wy, kind, radiusScale) {
   const k = SCARLET_WEAR[kind];
   if (!k || !SCARLET_WEAR_HEAVY_KINDS.includes(kind)) return; // heavy moments only
+  if (GLACIAL_FROST_WEAR_KINDS.includes(kind) && !isGlacialCloisterDungeon()) return;
   stampScarletWear(wx, wy, smartTileWearRadiusTexels(k.r * (radiusScale || 1)), { scorch: k.scorch, crack: k.crack, wet: k.wet });
   smartTileWearByKind[kind] = (smartTileWearByKind[kind] || 0) + 1;
 }
@@ -1553,6 +1563,32 @@ function addScarletTransientLight(x, y, o) {
   });
   smartTileTransientSpawned++;
 }
+// Visual Polish Pass 2: Vespera's weapons / projectiles / kills light the Smart Tile floor (cool cyan-ice) and
+// leave frost wear, matching Scarlet Nave's heavy-moment combat lights. Throttled per kind so lance volleys and
+// orbiting shards never flood the 6 combat slots.
+const GLACIAL_COMBAT_LIGHT_COLOR = Object.freeze([0.45, 0.88, 1.0]);
+const GLACIAL_COMBAT_FX = Object.freeze({
+  frostLance: { gap: 0.22, radius: 112, intensity: 1.9, life: 0.15 },
+  frostDetonate: { gap: 0.18, radius: 140, intensity: 2.6, life: 0.18 },
+  frostShard: { gap: 0.30, radius: 100, intensity: 1.6, life: 0.14 },
+  frostNova: { gap: 0.20, radius: 140, intensity: 2.5, life: 0.18 },
+  frostKill: { gap: 0.16, radius: 104, intensity: 1.8, life: 0.14 },
+});
+const glacialCombatFxLast = {};
+let glacialCombatFxSpawned = 0;
+function glacialCombatFx(x, y, kind) {
+  if (!isGlacialCloisterDungeon()) return false;
+  const c = GLACIAL_COMBAT_FX[kind];
+  if (!c) return false;
+  const now = state ? state.t : 0;
+  const last = glacialCombatFxLast[kind];
+  if (last !== undefined && now >= last && now - last < c.gap) return false;
+  glacialCombatFxLast[kind] = now;
+  addScarletTransientLight(x, y, { radius: c.radius, intensity: c.intensity, color: GLACIAL_COMBAT_LIGHT_COLOR.slice(), life: c.life, kind });
+  stampScarletWearKind(x, y, kind);
+  glacialCombatFxSpawned++;
+  return true;
+}
 function stepScarletTransientLights(dt) {
   for (let i = smartTileTransientLights.length - 1; i >= 0; i--) {
     smartTileTransientLights[i].t += dt;
@@ -1571,6 +1607,8 @@ const SMART_TILE_EDGE_FADE_PX = 120;
 let smartTilePersistentLightCount = 0;
 let smartTileCombatLightCount = 0;
 let smartTilePersistentEvictions = 0; // persistent lights dropped because of combat flashes (must stay 0)
+let smartTileBasinPersistentCount = 0; // static basin glows kept in persistent slots 0-9
+let smartTileBasinCombatSlotCount = 0; // static basin glows occupying combat slots 10-15 (must stay 0)
 function stSmooth(e0, e1, x) {
   const t = clamp((x - e0) / (e1 - e0), 0, 1);
   return t * t * (3 - 2 * t);
@@ -1595,8 +1633,8 @@ function collectSmartTileLights(vx, vy) {
     const breathe = 0.96 + 0.04 * Math.sin(t * 2.4);
     const isGlacial = isGlacialCloisterDungeon();
     aura = isGlacial
-      ? { x: state.hero.x, y: state.hero.y - 24, radius: 245, intensity: 1.32 * breathe, color: [0.58, 0.88, 1.0], z: 62 }
-      : { x: state.hero.x, y: state.hero.y - 24, radius: 80, intensity: 0.35 * breathe, color: [1.0, 0.76, 0.42], z: 68 };
+      ? { x: state.hero.x, y: state.hero.y - 24, radius: 220, intensity: 0.46 * breathe, color: [0.80, 0.89, 0.96], z: 82 }
+      : { x: state.hero.x, y: state.hero.y - 24, radius: 155, intensity: 0.42 * breathe, color: [0.96, 0.86, 0.72], z: 82 };
   }
   const addRoom = (x, y, radius, intensity, color, z) => {
     const fade = edgeFade(x, y);
@@ -1613,27 +1651,55 @@ function collectSmartTileLights(vx, vy) {
   if (state && Array.isArray(state.landmarks)) {
     for (const l of state.landmarks) {
       if (l.kind !== "brazier" || !l.light) continue;
-      if (isGlac) addRoom(l.x, l.y - 42, 285, 1.42 * flame(l.light.phase || 0, 0.07), [1.0, 0.54, 0.24], 60);
-      else addRoom(l.x, l.y - 36, 82, (0.35 + 0.03 * waveInt) * flame(l.light.phase || 0, 0.06 + 0.02 * waveInt), brazierCol, 58);
+      if (isGlac) addRoom(l.x, l.y - 42, 260, 0.46 * flame(l.light.phase || 0, 0.06), [0.78, 0.89, 0.98], 78);
+      else addRoom(l.x, l.y - 36, 150, (0.40 + 0.02 * waveInt) * flame(l.light.phase || 0, 0.06 + 0.02 * waveInt), brazierCol, 74);
     }
   }
   if (state && Array.isArray(state.reliquaryMonoliths)) {
     for (const m of state.reliquaryMonoliths) {
       if (m.state !== "cracked") continue;
-      addRoom(m.x, m.y - 24, 80, 0.36 * flame(m.x * 0.017, 0.07), [0.96, 0.22, 0.44], 60);
+      if (isGlac) addRoom(m.x, m.y - 24, 110, 0.40 * flame(m.x * 0.017, 0.07), [0.42, 0.85, 1.0], 60);
+      else addRoom(m.x, m.y - 24, 80, 0.36 * flame(m.x * 0.017, 0.07), [0.96, 0.22, 0.44], 60);
     }
   }
   if (state && Array.isArray(state.dungeonSconces)) {
     for (const sc of state.dungeonSconces) {
-      if (isGlac) addRoom(sc.x, sc.y, (sc.baseRadius || 210) * 1.08, (sc.baseIntensity || 0.95) * 1.12 * flame(sc.phase || 0, 0.07), [1.0, 0.50, 0.24], 58);
-      else addRoom(sc.x, sc.y, 74, 0.32 * flame(sc.phase || 0, 0.06), [1.0, 0.68, 0.32], 56);
+      if (isGlac) addRoom(sc.x, sc.y, 200, 0.40 * flame(sc.phase || 0, 0.06), [0.78, 0.88, 0.96], 72);
+      else addRoom(sc.x, sc.y, 130, 0.38 * flame(sc.phase || 0, 0.06), [0.95, 0.82, 0.64], 68);
     }
   }
   if (state && state.dungeonMap && Array.isArray(state.dungeonMap.pois)) {
     for (const poi of state.dungeonMap.pois) {
       if (poi.collected) continue;
-      if (isGlac) addRoom(poi.x, poi.y - 12, 200, 1.05, hexToRgb01(poi.lightColor || "#facc15"), 56);
-      else addRoom(poi.x, poi.y - 12, 78, 0.34, hexToRgb01(poi.lightColor || "#facc15"), 56);
+      if (isGlac) addRoom(poi.x, poi.y - 12, 185, 0.42, [0.80, 0.89, 0.96], 70);
+      else addRoom(poi.x, poi.y - 12, 130, 0.38, hexToRgb01(poi.lightColor || "#facc15"), 68);
+    }
+  }
+  // Visual Polish Pass 2: static ritual basin glow lives in the persistent room-light pool (slots 0-9), so all
+  // 6 combat slots (10-15) stay exclusively available for combat flashes.
+  smartTileBasinPersistentCount = 0;
+  smartTileBasinCombatSlotCount = 0;
+  if (scarletCaReady()) {
+    const ca = scarletSmartTileBridge.ca;
+    for (const bs of smartTileBasins) {
+      let water = 0, elec = 0;
+      for (const f of bs.cells) {
+        const st = ca.getCell(f.gx, f.gy);
+        if (st === ST_CA.WATER) water++;
+        else if (st === ST_CA.ELECTRIFIED_WATER) elec++;
+      }
+      const wet = water + elec;
+      if (!wet) continue;
+      const frac = wet / Math.max(1, bs.cells.length);
+      const pulse = 0.94 + 0.06 * Math.sin(t * 8.2 + bs.gx0);
+      const before = persistent.length;
+      if (elec > 0) addRoom(bs.cx, bs.cy, 170 + 110 * frac, 1.25 * pulse * (0.55 + 0.45 * (elec / Math.max(1, bs.cells.length))), [0.45, 0.85, 1.0], 60);
+      else addRoom(bs.cx, bs.cy, 150 + 100 * frac, 0.8 * pulse * (0.5 + 0.5 * frac), [0.55, 0.80, 1.0], 72);
+      if (persistent.length > before) {
+        persistent[persistent.length - 1].basin = true;
+        // basins are static room fixtures: rank them just behind nearby room lights but never let them evict the hero aura
+        persistent[persistent.length - 1].d += 60;
+      }
     }
   }
   persistent.sort((a, b) => a.d - b.d);
@@ -1650,7 +1716,10 @@ function collectSmartTileLights(vx, vy) {
   const keptRoom = persistent.slice(0, roomSlots);
   const out = [];
   if (aura) out.push(aura);
-  for (const L of keptRoom) out.push({ x: L.x, y: L.y, radius: L.radius, intensity: L.intensity, color: L.color, z: L.z });
+  for (const L of keptRoom) {
+    out.push({ x: L.x, y: L.y, radius: L.radius, intensity: L.intensity, color: L.color, z: L.z });
+    if (L.basin) smartTileBasinPersistentCount++;
+  }
   smartTilePersistentLightCount = out.length;
 
   // ---- Combat flashes (slots 10-15) ----
@@ -1665,24 +1734,7 @@ function collectSmartTileLights(vx, vy) {
     if (k <= 0.02) continue;
     addCombat(tl.x, tl.y, tl.radius, tl.intensity * k, tl.color, 46, 3);
   }
-  // basin glow anchored to each large ritual basin's fixed centre (never hops cell to cell)
-  if (scarletCaReady()) {
-    const ca = scarletSmartTileBridge.ca;
-    for (const bs of smartTileBasins) {
-      let water = 0, elec = 0;
-      for (const f of bs.cells) {
-        const st = ca.getCell(f.gx, f.gy);
-        if (st === ST_CA.WATER) water++;
-        else if (st === ST_CA.ELECTRIFIED_WATER) elec++;
-      }
-      const wet = water + elec;
-      if (!wet) continue;
-      const frac = wet / Math.max(1, bs.cells.length);
-      const pulse = 0.94 + 0.06 * Math.sin(t * 8.2 + bs.gx0);
-      if (elec > 0) addCombat(bs.cx, bs.cy, 170 + 110 * frac, 1.25 * pulse * (0.55 + 0.45 * (elec / Math.max(1, bs.cells.length))), [0.45, 0.85, 1.0], 60, 2);
-      else addCombat(bs.cx, bs.cy, 150 + 100 * frac, 0.8 * pulse * (0.5 + 0.5 * frac), [0.55, 0.80, 1.0], 72, 1);
-    }
-  }
+  // (static basin glow moved to the persistent room-light pool above: Visual Polish Pass 2)
   combat.sort((a, b) => a.score - b.score);
   const keptCombat = combat.slice(0, SMART_TILE_COMBAT_LIGHT_SLOTS);
   smartTileCombatLightCount = keptCombat.length;
@@ -1727,9 +1779,9 @@ if (typeof Image !== "undefined" && typeof fetch === "function") {
   });
 }
 const CONSERVATORY_THEME = Object.freeze({
-  bg: "#07140d",
-  wallFill: "#0f2217",
-  wallRim: "#68d898",
+  bg: "#0e1615",
+  wallFill: "#16201b",
+  wallRim: "#52635a",
   floorPrimary: "#14261c",
   floorSecondary: "#1a3124",
   barricadeFill: "#4d8a58",
@@ -1737,9 +1789,9 @@ const CONSERVATORY_THEME = Object.freeze({
   landmarkGlow: "#68ffaa",
 });
 const GLACIAL_CLOISTER_THEME = Object.freeze({
-  bg: "#070e18",
-  wallFill: "#0c1828",
-  wallRim: "#8fd8f2",
+  bg: "#0e141c",
+  wallFill: "#161e28",
+  wallRim: "#54616e",
   floorPrimary: "#162436",
   floorSecondary: "#1c2e44",
   barricadeFill: "#4a89b8",
@@ -1747,9 +1799,9 @@ const GLACIAL_CLOISTER_THEME = Object.freeze({
   landmarkGlow: "#7ee8ff",
 });
 const SCARLET_NAVE_THEME = Object.freeze({
-  bg: "#12070c",
-  wallFill: "#1d1924",
-  wallRim: "#c9984f",
+  bg: "#10131a",
+  wallFill: "#1d1b22",
+  wallRim: "#685c57",
   floorPrimary: "#2e1620",
   floorSecondary: "#371b27",
   barricadeFill: "#b86b24",
@@ -1871,6 +1923,21 @@ function pushPopup(x, y, text, color) {
   state.popups.push({ x, y, text, t: 0, color: color || "#ffe38c" });
 }
 
+// Visual Polish Pass 2: Combat Mastery HUD strings are themed per waifu (no Crimson leakage on Vespera / Drya).
+const MASTERY_COMBO_LABELS = Object.freeze({
+  vespera: Object.freeze({ "CRIMSON FLURRY": "GLACIAL FLURRY", "SANGUINE CHAIN": "FROSTBITE CHAIN", "BLOOD RITE": "WINTER RITE" }),
+  drya: Object.freeze({ "CRIMSON FLURRY": "BRIAR FLURRY", "SANGUINE CHAIN": "VERDANT CHAIN", "BLOOD RITE": "WILDGROWTH RITE" }),
+});
+function masteryComboLabel(combo) {
+  const c = String(combo || "");
+  const map = state && MASTERY_COMBO_LABELS[state.runWaifu];
+  return (map && map[c]) || c;
+}
+function masteryWeaponLabel() {
+  if (isVespera()) return "FROST LANCE";
+  if (isDrya()) return "BRIAR WHIP";
+  return "SCARLET BLADE";
+}
 function naveMasteryDamageMul() {
   if (!isCrimsonDungeon() || !state.naveV113) return 1;
   return NAVE_MASTERY_MULT[state.naveV113.tier] || 1;
@@ -1933,7 +2000,7 @@ function recordNaveMasteryHit(moveId, killed) {
     if (nv.uiDirty.watch("tier", nv.tier, "mastery") && prevTier !== nv.tier) {
       nv.uiDirty.mark("toast");
       nv.toastsShown += 1;
-      toasts.push("MASTERY RANK UP · SCARLET BLADE [" + nv.tier.toUpperCase() + "]!");
+      toasts.push("MASTERY RANK UP · " + masteryWeaponLabel() + " [" + nv.tier.toUpperCase() + "]!");
       pushPopup(state.hero.x, state.hero.y - HERO_H - 18, "MASTERY: " + nv.tier.toUpperCase() + "!", NAVE_MASTERY_COLOR[nv.tier] || "#ffe47a");
       if (state.hero) {
         juiceLight(state.hero.x, state.hero.y - 24, { color: "#ffd27a", radius: 340, intensity: 1.9, life: 0.6 });
@@ -1964,43 +2031,43 @@ const E = createEngine({
     maxParticles: 1024,
     presets: {
       ember: { count: 1, speed: [14, 34], angle: [-Math.PI * 0.72, -Math.PI * 0.28], life: [1.4, 2.6], size: [1.5, 3], grow: 0.4,
-        gravity: -14, drag: 0.4, alpha: 0.85, shape: "circle", blend: "lighter", colorOverLife: ["#fff4d6", "#ff9a3c", "#d82818"] },
+        gravity: -14, drag: 0.4, alpha: 0.42, shape: "circle", blend: "lighter", colorOverLife: ["#fff4d6", "#ff9a3c", "#d82818"] },
       dust: { count: 1, speed: [4, 12], angle: [0, Math.PI * 2], life: [2.8, 4.5], size: [1.0, 1.8], grow: 1,
         gravity: -3, drag: 0.2, alpha: 0.3, shape: "circle", color: ["#c9b8c8", "#a898b0", "#e0c8b8"] },
       blood: { count: 6, speed: [60, 190], angle: [0, Math.PI * 2], life: [0.22, 0.45], size: [2, 4], grow: 0.5,
         gravity: 260, drag: 2.2, alpha: 0.9, shape: "circle", color: ["#c8102e", "#8e0b22", "#ff3b4e"] },
-      deathburst: { count: 12, speed: [80, 260], angle: [0, Math.PI * 2], life: [0.3, 0.6], size: [3, 6], sizeCurve: "shrink", alphaCurve: "fadeTail",
-        gravity: 160, drag: 2.5, alpha: 0.95, shape: "diamond", blend: "lighter", colorOverLife: ["#fff4d6", "#ff5a3c", "#c8102e"] },
-      slashspark: { count: 7, speed: [140, 320], angle: [0, Math.PI * 2], life: [0.14, 0.3], size: [2, 4], sizeCurve: "shrink", alphaCurve: "fadeTail",
-        gravity: 0, drag: 3.0, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff4a3a"] },
-      goldburst: { count: 20, speed: [90, 300], angle: [0, Math.PI * 2], life: [0.38, 0.78], size: [3, 6.5], sizeCurve: "popExpand", alphaCurve: "fadeTail",
-        gravity: 100, drag: 2.0, alpha: 1, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff6a2a"] },
-      cleaveflare: { count: 14, speed: [160, 380], angle: [0, Math.PI * 2], life: [0.18, 0.38], size: [2.5, 5], sizeCurve: "shrink", alphaCurve: "fadeTail",
-        gravity: 30, drag: 2.6, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff3a5a"] },
-      boltimpact: { count: 10, speed: [140, 340], angle: [0, Math.PI * 2], life: [0.18, 0.38], size: [2.5, 5], sizeCurve: "shrink", alphaCurve: "fadeTail",
-        gravity: 40, drag: 2.8, alpha: 1, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#ff6a9a", "#c8102e"] },
-      frostspark: { count: 7, speed: [120, 300], angle: [0, Math.PI * 2], life: [0.16, 0.34], size: [2, 4], sizeCurve: "shrink", alphaCurve: "fadeTail",
-        gravity: 20, drag: 3.0, alpha: 1, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#9fe8ff", "#3a7bff"] },
-      iceshatter: { count: 12, speed: [90, 280], angle: [0, Math.PI * 2], life: [0.3, 0.62], size: [2.5, 5.5], sizeCurve: "shrink", alphaCurve: "fadeTail",
-        gravity: 120, drag: 2.2, alpha: 0.95, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#bff4ff", "#4f8dff"] },
+      deathburst: { count: 10, speed: [80, 260], angle: [0, Math.PI * 2], life: [0.26, 0.5], size: [2.5, 5], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 160, drag: 2.5, alpha: 0.42, shape: "diamond", blend: "lighter", colorOverLife: ["#fff4d6", "#ff5a3c", "#c8102e"] },
+      slashspark: { count: 7, speed: [140, 320], angle: [0, Math.PI * 2], life: [0.14, 0.28], size: [2, 3.8], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 0, drag: 3.0, alpha: 0.42, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff4a3a"] },
+      goldburst: { count: 12, speed: [90, 300], angle: [0, Math.PI * 2], life: [0.34, 0.68], size: [2.5, 5.5], sizeCurve: "popExpand", alphaCurve: "fadeTail",
+        gravity: 100, drag: 2.0, alpha: 0.45, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff6a2a"] },
+      cleaveflare: { count: 10, speed: [160, 380], angle: [0, Math.PI * 2], life: [0.16, 0.32], size: [2.2, 4.5], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 30, drag: 2.6, alpha: 0.42, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff3a5a"] },
+      boltimpact: { count: 8, speed: [140, 340], angle: [0, Math.PI * 2], life: [0.16, 0.32], size: [2.2, 4.5], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 40, drag: 2.8, alpha: 0.42, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#ff6a9a", "#c8102e"] },
+      frostspark: { count: 7, speed: [120, 300], angle: [0, Math.PI * 2], life: [0.15, 0.3], size: [2, 3.8], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 20, drag: 3.0, alpha: 0.42, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#9fe8ff", "#3a7bff"] },
+      iceshatter: { count: 10, speed: [90, 280], angle: [0, Math.PI * 2], life: [0.26, 0.54], size: [2.2, 4.8], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 120, drag: 2.2, alpha: 0.42, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#bff4ff", "#4f8dff"] },
       frostdust: { count: 1, speed: [8, 26], angle: [Math.PI * 0.6, Math.PI * 1.4], life: [0.4, 0.8], size: [1.5, 3], sizeCurve: "shrink", alphaCurve: "fadeTail",
-        gravity: 30, drag: 1.2, alpha: 0.8, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#a8ecff", "#5a8cff"] },
+        gravity: 30, drag: 1.2, alpha: 0.40, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#a8ecff", "#5a8cff"] },
       snowfall: { count: 1, speed: [10, 26], angle: [Math.PI * 0.38, Math.PI * 0.62], life: [3.2, 5.2], size: [1.4, 3.0], grow: 1,
-        gravity: 4, drag: 0.15, alpha: 0.55, shape: "circle", blend: "lighter", colorOverLife: ["#ffffff", "#c8f0ff", "#7fb8ff"] },
+        gravity: 4, drag: 0.15, alpha: 0.38, shape: "circle", blend: "lighter", colorOverLife: ["#ffffff", "#c8f0ff", "#7fb8ff"] },
       lanternfrost: { count: 1, speed: [10, 26], angle: [-Math.PI * 0.7, -Math.PI * 0.3], life: [1.2, 2.2], size: [1.2, 2.6], grow: 0.4,
-        gravity: -8, drag: 0.4, alpha: 0.7, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#9ff0ff", "#3f8fe8"] },
-      thornspark: { count: 7, speed: [120, 310], angle: [0, Math.PI * 2], life: [0.16, 0.34], size: [2, 4.2], sizeCurve: "shrink", alphaCurve: "fadeTail",
-        gravity: 25, drag: 2.8, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#f6ffd0", "#4dff88", "#128a42"] },
-      sporeburst: { count: 14, speed: [70, 250], angle: [0, Math.PI * 2], life: [0.28, 0.58], size: [2.5, 5.5], sizeCurve: "popExpand", alphaCurve: "fadeTail",
-        gravity: 40, drag: 2.2, alpha: 0.95, shape: "circle", blend: "lighter", colorOverLife: ["#fff6b8", "#5aff8c", "#188f46"] },
+        gravity: -8, drag: 0.4, alpha: 0.40, shape: "diamond", blend: "lighter", colorOverLife: ["#ffffff", "#9ff0ff", "#3f8fe8"] },
+      thornspark: { count: 7, speed: [120, 310], angle: [0, Math.PI * 2], life: [0.16, 0.32], size: [2, 4.0], sizeCurve: "shrink", alphaCurve: "fadeTail",
+        gravity: 25, drag: 2.8, alpha: 0.42, shape: "spark", blend: "lighter", colorOverLife: ["#f6ffd0", "#4dff88", "#128a42"] },
+      sporeburst: { count: 10, speed: [70, 250], angle: [0, Math.PI * 2], life: [0.24, 0.50], size: [2.2, 4.8], sizeCurve: "popExpand", alphaCurve: "fadeTail",
+        gravity: 40, drag: 2.2, alpha: 0.42, shape: "circle", blend: "lighter", colorOverLife: ["#fff6b8", "#5aff8c", "#188f46"] },
       leafdust: { count: 1, speed: [10, 28], angle: [Math.PI * 0.6, Math.PI * 1.4], life: [0.45, 0.85], size: [1.6, 3.2], sizeCurve: "shrink", alphaCurve: "fadeTail",
-        gravity: 22, drag: 1.2, alpha: 0.85, shape: "diamond", blend: "lighter", colorOverLife: ["#f2ffba", "#4dff88", "#1d9c4c"] },
+        gravity: 22, drag: 1.2, alpha: 0.40, shape: "diamond", blend: "lighter", colorOverLife: ["#f2ffba", "#4dff88", "#1d9c4c"] },
       pollen: { count: 1, speed: [8, 22], angle: [-Math.PI * 0.8, -Math.PI * 0.2], life: [3.0, 5.0], size: [1.4, 2.8], grow: 1,
-        gravity: -4, drag: 0.2, alpha: 0.58, shape: "circle", blend: "lighter", colorOverLife: ["#fff4b0", "#6bff95", "#24a855"] },
+        gravity: -4, drag: 0.2, alpha: 0.38, shape: "circle", blend: "lighter", colorOverLife: ["#fff4b0", "#6bff95", "#24a855"] },
       lanternemerald: { count: 1, speed: [10, 26], angle: [-Math.PI * 0.7, -Math.PI * 0.3], life: [1.2, 2.2], size: [1.3, 2.8], grow: 0.4,
-        gravity: -10, drag: 0.4, alpha: 0.75, shape: "diamond", blend: "lighter", colorOverLife: ["#f4ffb8", "#52ff88", "#158f43"] },
-      bossnova: { count: 38, speed: [120, 440], angle: [0, Math.PI * 2], life: [0.45, 0.95], size: [3.5, 8], sizeCurve: "popExpand", alphaCurve: "fadeTail",
-        gravity: 50, drag: 1.7, alpha: 1, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff5a3c", "#c8102e"] },
+        gravity: -10, drag: 0.4, alpha: 0.40, shape: "diamond", blend: "lighter", colorOverLife: ["#f4ffb8", "#52ff88", "#158f43"] },
+      bossnova: { count: 12, speed: [120, 440], angle: [0, Math.PI * 2], life: [0.40, 0.80], size: [3.0, 6.5], sizeCurve: "popExpand", alphaCurve: "fadeTail",
+        gravity: 50, drag: 1.7, alpha: 0.45, shape: "spark", blend: "lighter", colorOverLife: ["#ffffff", "#ffd27a", "#ff5a3c", "#c8102e"] },
     },
   },
   impact: { masses: { hero: 3, imp: 1, shambler: 2.2, wisp: 0.8, crawler: 1.6, gourd: 1.8, boss: 6, slash: 2, sigil: 1.2, bolt: 1.1 } },
@@ -2425,6 +2492,11 @@ function drawScarletLeyLineConduits(targetCtx, dmap, camX, camY, ovMode) {
   }
 }
 
+// Visual Polish Pass 2: Glacial Cloister abyss = glacial chasm. The gold blood-astrolabe plates are re-graded to
+// frost-blue ice rings (Band 1 L* 6-14, C* <= 12) so no Scarlet gold leaks into Vespera's stage.
+const GLACIAL_ABYSS_ASTROLABE_FILTER = "grayscale(1) sepia(1) hue-rotate(165deg) saturate(1.5) brightness(0.62)";
+const GLACIAL_FROST_CRYSTAL_FILTER = "grayscale(0.85) sepia(1) hue-rotate(160deg) saturate(2.1) brightness(1.22)";
+const GLACIAL_FROST_STONE_FILTER = "sepia(0.55) hue-rotate(162deg) saturate(1.25) brightness(0.80)";
 function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
   const dmap = state.dungeonMap;
   if (!dmap) return;
@@ -2437,17 +2509,17 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
   // Layer 0 — Deep Chasm Atmosphere (Parallax 0.05x): midnight indigo-sapphire / glacial / twilight-emerald gradient (L* 8-16, zero #000000 crush)
   const l0x = ovMode ? 0 : Math.round(-relX * ABYSS_PARALLAX.base);
   const l0y = ovMode ? 0 : Math.round(-relY * ABYSS_PARALLAX.base);
-  const abyssBg = isGlacialCloisterDungeon() ? "#081428" : (isConservatoryDungeon() ? "#091818" : "#0b1126");
+  const abyssBg = isGlacialCloisterDungeon() ? "#111720" : (isConservatoryDungeon() ? "#111917" : "#14161e");
   drawRect(targetCtx, 0, 0, VIEW_W, VIEW_H, abyssBg, 1);
-  drawRect(targetCtx, 0, Math.round(VIEW_H * 0.35), VIEW_W, Math.round(VIEW_H * 0.65), "#161436", 0.55);
+  drawRect(targetCtx, 0, Math.round(VIEW_H * 0.35), VIEW_W, Math.round(VIEW_H * 0.65), "#171922", 0.30);
   if (IMG.abyssChasmBase) {
     const bw = VIEW_W + 260, bh = VIEW_H + 180;
     const cx0 = Math.round(VIEW_W * 0.5 + clamp(l0x, -120, 120));
     const cy0 = Math.round(VIEW_H * 0.5 + clamp(l0y, -80, 80));
-    drawSprite(targetCtx, IMG.abyssChasmBase, cx0, cy0, { w: bw, h: bh, alpha: 0.92 });
+    drawSprite(targetCtx, IMG.abyssChasmBase, cx0, cy0, { w: bw, h: bh, alpha: 0.85, filter: "brightness(0.56) saturate(0.42)" });
   }
 
-  // Layer 1 — Sunken Cathedral & Stained-Glass Spires (Parallax 0.14x, Grok Imagine Plate A)
+  // Layer 1 — Sunken Cathedral & Stained-Glass Spires (Parallax 0.14x, Band 1 L* 6-14, C* <= 12)
   const l1x = ovMode ? 0 : Math.round(camX * ABYSS_PARALLAX.spires);
   const l1y = ovMode ? 0 : Math.round(camY * ABYSS_PARALLAX.spires);
   const spiresImg = IMG.abyssSpiresPlate || IMG.abyssCathedralSpires;
@@ -2460,7 +2532,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
       const stagger = (rowIdx & 1) ? Math.round(tw * 0.5) : 0;
       const sx0 = ((l1x + stagger) % tw + tw) % tw;
       for (let x = -sx0 - tw * 0.5; x < VIEW_W + tw; x += tw) {
-        drawSprite(targetCtx, spiresImg, Math.round(x + tw * 0.5), Math.round(y + th * 0.5), { w: tw + 16, h: th + 16, alpha: 0.92 });
+        drawSprite(targetCtx, spiresImg, Math.round(x + tw * 0.5), Math.round(y + th * 0.5), { w: tw + 16, h: th + 16, alpha: 0.84, filter: "brightness(0.54) saturate(0.38)" });
       }
       rowIdx++;
     }
@@ -2508,16 +2580,16 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
     for (const rc of ringCenters) {
       if (rc.cx + rc.size < -140 || rc.cx - rc.size > VIEW_W + 140 || rc.cy + rc.size < -140 || rc.cy - rc.size > VIEW_H + 140) continue;
       withTransform(targetCtx, rc.cx, rc.cy, 0, 1.0, rc.flat || 0.76, () => {
-        drawSprite(targetCtx, astroOuterImg, 0, 0, { w: rc.size, h: rc.size, angle: rc.outerAng, alpha: rc.alpha });
+        drawSprite(targetCtx, astroOuterImg, 0, 0, { w: rc.size, h: rc.size, angle: rc.outerAng, alpha: rc.alpha * (isGlacialCloisterDungeon() ? 0.42 : 0.55), filter: isGlacialCloisterDungeon() ? GLACIAL_ABYSS_ASTROLABE_FILTER : "brightness(0.46) saturate(0.30)" });
         if (astroInnerImg) {
           const innerSize = Math.round(rc.size * 0.60);
-          drawSprite(targetCtx, astroInnerImg, 0, 0, { w: innerSize, h: innerSize, angle: rc.innerAng, alpha: Math.min(0.92, rc.alpha + 0.06) });
+          drawSprite(targetCtx, astroInnerImg, 0, 0, { w: innerSize, h: innerSize, angle: rc.innerAng, alpha: Math.min(0.55, rc.alpha * (isGlacialCloisterDungeon() ? 0.44 : 0.58)), filter: isGlacialCloisterDungeon() ? GLACIAL_ABYSS_ASTROLABE_FILTER : "brightness(0.46) saturate(0.30)" });
         }
       });
     }
   }
 
-  // Layer 3 — Drifting Translucent Twilight Mist Ribbons (alpha 0.16-0.22) + Sparse Gold/Violet Spirit Motes (Parallax 0.38x, strictly beneath Layers 1-4)
+  // Layer 3 — Drifting Translucent Twilight Mist Ribbons clamped into Band 1 (L* 6-14, C* <= 12)
   const l3x = ovMode ? Math.round(state.t * 10) : Math.round(camX * ABYSS_PARALLAX.mist + state.t * 12);
   const l3y = ovMode ? Math.round(-state.t * 4) : Math.round(camY * ABYSS_PARALLAX.mist - state.t * 5);
   const mistImg = IMG.abyssTwilightMist || IMG.abyssChasmMist;
@@ -2527,7 +2599,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
     const moy = ((l3y % mh) + mh) % mh;
     for (let my = -moy - mh * 0.5; my < VIEW_H + mh; my += mh) {
       for (let mx = -mox - mw * 0.5; mx < VIEW_W + mw; mx += mw) {
-        drawSprite(targetCtx, mistImg, Math.round(mx + mw * 0.5), Math.round(my + mh * 0.5), { w: mw * 1.15, h: mh * 1.15, alpha: 0.19 });
+        drawSprite(targetCtx, mistImg, Math.round(mx + mw * 0.5), Math.round(my + mh * 0.5), { w: mw * 1.15, h: mh * 1.15, alpha: 0.14, filter: "brightness(0.36) saturate(0.32)" });
       }
     }
   }
@@ -2542,7 +2614,7 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
         : ((((lt.y - Math.round(camY * lt.depth) - Math.round(state.t * (4 + (i % 3) * 2))) % (VIEW_H + 120)) + (VIEW_H + 120)) % (VIEW_H + 120)) - 60;
       const sway = Math.sin(state.t * (1.2 + (i % 4) * 0.25) + lt.phase) * 0.09;
       const sz = Math.round((ovMode ? 24 : 38) * lt.scale);
-      drawSprite(targetCtx, IMG.abyssLanternSprite, lx, ly, { w: sz, h: sz, angle: sway, alpha: 0.90 });
+      drawSprite(targetCtx, IMG.abyssLanternSprite, lx, ly, { w: sz, h: sz, angle: sway, alpha: 0.52, filter: "brightness(0.45) saturate(0.32)" });
     }
   }
   const fxOffX = ovMode ? Math.round((dmap.width * 0.5) * ABYSS_PARALLAX.mist - VIEW_W * 0.5) : Math.round(camX * ABYSS_PARALLAX.mist);
@@ -2589,15 +2661,708 @@ function drawSoftAOShadow(targetCtx, x, y, span, depthPx, baseAlpha, dir = "sout
   }
 }
 
-// Crisp inner stone rim highlight strip (carved bevel catching light) drawn with Sprite System rect helper.
+// Crisp 2px L* 36-42 top-lip stone bevel separating Band 3 walls (L* 10-15) from Band 2 floor (L* 18-28).
+function wallTopLipColor() {
+  return isGlacialCloisterDungeon() ? "#54616e" : (isConservatoryDungeon() ? "#52635a" : "#685c57");
+}
 function drawScarletInnerStoneRim(targetCtx, x, y, w, h) {
-  drawRect(targetCtx, Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), "#8d99ad", 0.42);
-  drawRect(targetCtx, Math.round(x + (w > h ? 0 : 1)), Math.round(y + (w > h ? 1 : 0)), Math.max(1, Math.round(w > h ? w : 1)), Math.max(1, Math.round(w > h ? 1 : h)), "#c3ccda", 0.30);
+  drawRect(targetCtx, Math.round(x), Math.round(y), Math.max(2, Math.round(w)), Math.max(2, Math.round(h)), wallTopLipColor(), 0.96);
+}
+
+// ======================= Pass 3: Carved Octagonal Plinths, Recessed Drop-Walls, Beveled Trims & Carpet Thresholds =======================
+const pass3GroundingStats = { plinthDraws: 0, basinTrims: 0, carpetThresholds: 0, wallTrims: 0 };
+
+// ======================= Pass 4: Texel Density Normalization (2.5-3.5 px/wu) & Core Game Feel =======================
+const PASS4_TARGET_PX_PER_WU = 3.0;
+const PASS4_MAX_PX_PER_WU = 3.5;
+const PASS4_SPRITE_WORLD_H = Object.freeze({
+  hero: HERO_H, heroVespera: HERO_H, heroDrya: HERO_H,
+  gemGreen: 18, gemPurple: 21, gemGold: 24, heal: 30,
+  brazier: 104, lantern: 104, sporeLantern: 108, bannerGlacial: 112,
+  reliquaryMonolithIntact: 120, reliquaryMonolithCracked: 120, reliquaryMonolithRubble: 108,
+  wallSconceScarlet: 42, sigil: 44, bolt: 15,
+  thrall: 61, warden: 101, hexer: 88, vowhunter: 79,
+  imp: 61, shambler: 101, wisp: 88, crawler: 79, gourd: 101,
+  conclaveThrall: 74, conclaveGolem: 104, conclaveSeer: 90, conclaveShardslayer: 78, conclaveWarden: 148, mirrorQueen: 180,
+  blightedHusk: 74, blightedHulk: 104, blightedAcolyte: 90, blightedStalker: 78, blightedAlchemist: 148, rotMother: 180,
+  overlord: 148, matriarch: 176,
+});
+const PASS4_CRYSTAL_KEYS = new Set(["gemGreen", "gemPurple", "gemGold", "heal"]);
+const pass4TexelReport = { targetBand: [2.5, 3.5], normalizedCount: 0, maxBeforePxPerWu: 0, maxAfterPxPerWu: 0, sprites: {} };
+const pass4Feel = {
+  recentKillTimes: [],
+  hitStopsTriggered: 0,
+  multiKillHitStops: 0,
+  maxHitStopMs: 0,
+  cameraPunchesTriggered: 0,
+  swarmHitRecoils: 0,
+  monolithChunksSpawned: 0,
+  monolithDustCloudsSpawned: 0,
+  surfaceSteps: { water: 0, carpet: 0, stone: 0, frost: 0 },
+  waterShimmerDraws: 0,
+};
+const pass4CamPunch = { ox: 0, oy: 0 };
+
+function resetPass4FeelCounters() {
+  pass4Feel.recentKillTimes.length = 0;
+  pass4Feel.hitStopsTriggered = 0;
+  pass4Feel.multiKillHitStops = 0;
+  pass4Feel.maxHitStopMs = 0;
+  pass4Feel.cameraPunchesTriggered = 0;
+  pass4Feel.swarmHitRecoils = 0;
+  pass4Feel.monolithChunksSpawned = 0;
+  pass4Feel.monolithDustCloudsSpawned = 0;
+  pass4Feel.surfaceSteps = { water: 0, carpet: 0, stone: 0, frost: 0 };
+  pass4Feel.waterShimmerDraws = 0;
+  pass4CamPunch.ox = 0;
+  pass4CamPunch.oy = 0;
+}
+
+function triggerCameraMicroPunch(dx, dy, mag) {
+  const n = norm(dx, dy);
+  const m = clamp(mag || 4, 2, 8.5);
+  const px = (n.len > 0.001 ? n.x : 1) * m;
+  const py = (n.len > 0.001 ? n.y : 0) * m;
+  pass4CamPunch.ox = clamp(pass4CamPunch.ox * 0.45 + px, -9, 9);
+  pass4CamPunch.oy = clamp(pass4CamPunch.oy * 0.45 + py, -9, 9);
+  pass4Feel.cameraPunchesTriggered++;
+}
+
+function stepCameraMicroPunch(dt) {
+  const k = Math.exp(-22 * dt);
+  pass4CamPunch.ox *= k;
+  pass4CamPunch.oy *= k;
+  if (Math.abs(pass4CamPunch.ox) < 0.04) pass4CamPunch.ox = 0;
+  if (Math.abs(pass4CamPunch.oy) < 0.04) pass4CamPunch.oy = 0;
+}
+
+// Multi-step progressive 2x mip-chain downsampler using strictly Sprite System v2.6 helpers (zero raw Canvas2D calls).
+function normalizeSpriteTexelDensities(imgs) {
+  if (!imgs || typeof document === "undefined" || !modules || !modules.spriteSystem) return;
+  const get2D = modules.spriteSystem.getCanvas2D;
+  if (typeof get2D !== "function") return;
+  pass4TexelReport.normalizedCount = 0;
+  pass4TexelReport.maxBeforePxPerWu = 0;
+  pass4TexelReport.maxAfterPxPerWu = 0;
+  pass4TexelReport.sprites = {};
+  for (const [key, drawnH] of Object.entries(PASS4_SPRITE_WORLD_H)) {
+    const img = imgs[key];
+    if (!img) continue;
+    const srcW = (img.naturalWidth || img.width) | 0;
+    const srcH = (img.naturalHeight || img.height) | 0;
+    if (!(srcW > 0 && srcH > 0 && drawnH > 0)) continue;
+    const beforeDensity = srcH / drawnH;
+    if (beforeDensity > pass4TexelReport.maxBeforePxPerWu) pass4TexelReport.maxBeforePxPerWu = +beforeDensity.toFixed(2);
+    if (beforeDensity <= PASS4_MAX_PX_PER_WU) {
+      if (beforeDensity > pass4TexelReport.maxAfterPxPerWu) pass4TexelReport.maxAfterPxPerWu = +beforeDensity.toFixed(2);
+      pass4TexelReport.sprites[key] = { drawnH, beforeW: srcW, beforeH: srcH, beforePxPerWu: +beforeDensity.toFixed(2), afterW: srcW, afterH: srcH, afterPxPerWu: +beforeDensity.toFixed(2), steps: 0 };
+      continue;
+    }
+    const targetH = Math.max(24, Math.round(drawnH * PASS4_TARGET_PX_PER_WU));
+    const targetW = Math.max(16, Math.round(targetH * (srcW / srcH)));
+    let cur = img;
+    let cw = srcW, ch = srcH;
+    let steps = 0;
+    const isCrystal = PASS4_CRYSTAL_KEYS.has(key);
+    while (ch > targetH * 1.65) {
+      const nw = Math.max(targetW, Math.round(cw * 0.5));
+      const nh = Math.max(targetH, Math.round(ch * 0.5));
+      const c = document.createElement("canvas");
+      c.width = nw; c.height = nh;
+      const g = get2D(c);
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = "high";
+      drawSprite(g, cur, nw * 0.5, nh * 0.5, { w: nw, h: nh });
+      cur = c; cw = nw; ch = nh; steps++;
+    }
+    const fin = document.createElement("canvas");
+    fin.width = targetW; fin.height = targetH;
+    const fg = get2D(fin);
+    fg.imageSmoothingEnabled = true;
+    fg.imageSmoothingQuality = "high";
+    drawSprite(fg, cur, targetW * 0.5, targetH * 0.5, {
+      w: targetW, h: targetH,
+      filter: isCrystal ? "contrast(1.16) saturate(1.12)" : "contrast(1.03)",
+    });
+    steps++;
+    imgs[key] = fin;
+    const afterDensity = targetH / drawnH;
+    if (afterDensity > pass4TexelReport.maxAfterPxPerWu) pass4TexelReport.maxAfterPxPerWu = +afterDensity.toFixed(2);
+    pass4TexelReport.normalizedCount++;
+    pass4TexelReport.sprites[key] = {
+      drawnH, beforeW: srcW, beforeH: srcH, beforePxPerWu: +beforeDensity.toFixed(2),
+      afterW: targetW, afterH: targetH, afterPxPerWu: +afterDensity.toFixed(2), steps,
+    };
+  }
+  if (typeof window !== "undefined") window.__pass4 = { texelDensity: pass4TexelReport, feel: pass4Feel };
+}
+
+function spawnMonolithShatterPhysics(m, glacMono) {
+  if (!state) return;
+  if (!Array.isArray(state.monolithDebris)) state.monolithDebris = [];
+  if (!Array.isArray(state.monolithDustClouds)) state.monolithDustClouds = [];
+  const chunkColors = glacMono
+    ? [["#b8f2ff", "#e8fbff"], ["#66c8f2", "#c6f4ff"], ["#3989bd", "#9be2ff"]]
+    : [["#4d3f4a", "#7a6672"], ["#66505b", "#967c88"], ["#7c2b3c", "#c85268"]];
+  const chunkCount = 16;
+  for (let i = 0; i < chunkCount; i++) {
+    const ang = (i / chunkCount) * Math.PI * 2 + (E.rng() - 0.5) * 0.36;
+    const spd = 85 + E.rng() * 195;
+    const pal = chunkColors[i % chunkColors.length];
+    state.monolithDebris.push({
+      x: m.x + (E.rng() - 0.5) * 28,
+      y: m.y - 10 + (E.rng() - 0.5) * 18,
+      z: 18 + E.rng() * 58,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd * 0.68,
+      vz: 140 + E.rng() * 210,
+      rot: E.rng() * Math.PI * 2,
+      vrot: (E.rng() - 0.5) * 13,
+      w: 6 + E.rng() * 8,
+      h: 5 + E.rng() * 7,
+      bounces: 0,
+      fill: pal[0],
+      edge: pal[1],
+      t: 0,
+      life: 1.45 + E.rng() * 0.65,
+    });
+    pass4Feel.monolithChunksSpawned++;
+  }
+  const dustCount = 10;
+  for (let i = 0; i < dustCount; i++) {
+    const ang = (i / dustCount) * Math.PI * 2 + (E.rng() - 0.5) * 0.45;
+    const spd = 16 + E.rng() * 34;
+    state.monolithDustClouds.push({
+      x: m.x + Math.cos(ang) * (8 + E.rng() * 16),
+      y: m.y - 4 + Math.sin(ang) * (6 + E.rng() * 12),
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd * 0.62 - 6,
+      r0: 18 + E.rng() * 14,
+      r1: 58 + E.rng() * 34,
+      t: 0,
+      life: 1.5,
+      peakAlpha: 0.24 + E.rng() * 0.14,
+      color: glacMono ? "#9adcf2" : "#9c858b",
+      ringColor: glacMono ? "#c8f4ff" : "#bfa6aa",
+    });
+    pass4Feel.monolithDustCloudsSpawned++;
+  }
+}
+
+function stepMonolithShatterPhysics(dt) {
+  if (!state) return;
+  if (Array.isArray(state.monolithDebris)) {
+    for (let i = state.monolithDebris.length - 1; i >= 0; i--) {
+      const c = state.monolithDebris[i];
+      c.t += dt;
+      if (c.t >= c.life) { state.monolithDebris.splice(i, 1); continue; }
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.vz -= 680 * dt;
+      c.z += c.vz * dt;
+      if (c.z <= 0) {
+        c.z = 0;
+        if (c.bounces < 2 && Math.abs(c.vz) > 48) {
+          c.vz = -c.vz * 0.42;
+          c.vx *= 0.68;
+          c.vy *= 0.68;
+          c.vrot *= 0.62;
+          c.bounces++;
+        } else {
+          c.vz = 0;
+          c.vx *= Math.exp(-9 * dt);
+          c.vy *= Math.exp(-9 * dt);
+          c.vrot *= Math.exp(-10 * dt);
+        }
+      }
+      c.rot += c.vrot * dt;
+    }
+  }
+  if (Array.isArray(state.monolithDustClouds)) {
+    for (let i = state.monolithDustClouds.length - 1; i >= 0; i--) {
+      const d = state.monolithDustClouds[i];
+      d.t += dt;
+      if (d.t >= d.life) { state.monolithDustClouds.splice(i, 1); continue; }
+      const drag = Math.exp(-1.8 * dt);
+      d.vx *= drag;
+      d.vy *= drag;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+    }
+  }
+}
+
+function drawMonolithShatterDust(targetCtx, visX, visY, visW, visH) {
+  if (!state || !Array.isArray(state.monolithDustClouds) || !state.monolithDustClouds.length) return;
+  for (const d of state.monolithDustClouds) {
+    if (d.x + 120 < visX || d.x - 120 > visX + visW || d.y + 120 < visY || d.y - 120 > visY + visH) continue;
+    const p = clamp(d.t / d.life, 0, 1);
+    const fadeIn = clamp(p / 0.14, 0, 1);
+    const fadeOut = Math.pow(1 - p, 1.35);
+    const a = clamp(d.peakAlpha * fadeIn * fadeOut, 0, 0.40);
+    if (a <= 0.01) continue;
+    const rx = lerp(d.r0, d.r1, Math.sqrt(p));
+    const ry = rx * 0.56;
+    if (IMG.shadow) drawDecal(targetCtx, IMG.shadow, d.x, d.y + 4, rx * 1.45, ry * 1.25, a * 0.62);
+    drawEllipseStroke(targetCtx, d.x, d.y - p * 8, rx * 0.72, ry * 0.72, { color: d.color, width: Math.max(3, rx * 0.28), alpha: a * 0.55 });
+    drawEllipseStroke(targetCtx, d.x, d.y - p * 10, rx * 0.92, ry * 0.88, { color: d.ringColor, width: 2.0, alpha: a * 0.42 });
+  }
+}
+
+function drawMonolithShatterChunks(targetCtx, visX, visY, visW, visH) {
+  if (!state || !Array.isArray(state.monolithDebris) || !state.monolithDebris.length) return;
+  for (const c of state.monolithDebris) {
+    if (c.x + 60 < visX || c.x - 60 > visX + visW || c.y + 60 < visY || c.y - 60 > visY + visH) continue;
+    const p = clamp(c.t / c.life, 0, 1);
+    const a = p < 0.72 ? 0.96 : clamp((1 - p) / 0.28, 0, 1) * 0.96;
+    if (a <= 0.02) continue;
+    if (IMG.shadow) {
+      const shScale = clamp(1 - c.z / 180, 0.45, 1);
+      drawDecal(targetCtx, IMG.shadow, c.x, c.y + 2, c.w * 1.55 * shScale, c.h * 0.72 * shScale, a * 0.62);
+    }
+    withTransform(targetCtx, c.x, c.y - c.z, c.rot, 1, 1, () => {
+      drawRect(targetCtx, -c.w * 0.5, -c.h * 0.5, c.w, c.h, c.fill, a);
+      drawRect(targetCtx, -c.w * 0.5, -c.h * 0.5, c.w, Math.max(1.5, c.h * 0.34), c.edge, a * 0.92);
+    });
+  }
+}
+
+function getHeroSurfaceKind(wx, wy) {
+  const dmap = state && state.dungeonMap;
+  if (dmap) {
+    const cs = dmap.cellSize || 40;
+    const gx = Math.floor(wx / cs);
+    const gy = Math.floor(wy / cs);
+    if (Array.isArray(smartTileBasins)) {
+      for (const bs of smartTileBasins) {
+        if (bs && gx >= bs.gx0 && gx < bs.gx0 + bs.w && gy >= bs.gy0 && gy < bs.gy0 + bs.h) return "water";
+      }
+    }
+    const fz = typeof dmap.getFloorZones === "function" ? dmap.getFloorZones() : null;
+    if (fz && fz.zones && gx >= 0 && gy >= 0 && gx < dmap.cols && gy < dmap.rows) {
+      const z = fz.zones[gy * dmap.cols + gx];
+      if (z === 2 || z === 3) return "carpet";
+    }
+  }
+  return isCloister() ? "frost" : "stone";
+}
+
+function stepHeroSurfaceFootsteps(h, speed, dt) {
+  if (!state) return;
+  if (!Array.isArray(state.surfaceStepDecals)) state.surfaceStepDecals = [];
+  for (let i = state.surfaceStepDecals.length - 1; i >= 0; i--) {
+    const s = state.surfaceStepDecals[i];
+    s.t += dt;
+    if (s.t >= s.life) state.surfaceStepDecals.splice(i, 1);
+  }
+  if (!h || h.moveBlend <= 0.22 || speed < 24) return;
+  h._stepDist = (h._stepDist || 0) + speed * dt;
+  if (h._stepDist < 34) return;
+  h._stepDist -= 34;
+  h._stepSide = -(h._stepSide || 1);
+  const surf = getHeroSurfaceKind(h.x, h.y);
+  const fxX = h.x + h._stepSide * 5;
+  const fxY = h.y + 1;
+  if (surf === "water") {
+    pass4Feel.surfaceSteps.water++;
+    const glac = isGlacialCloisterDungeon() || isCloister();
+    state.surfaceStepDecals.push({ kind: "water", x: fxX, y: fxY, t: 0, life: 0.58, r0: 6, r1: 28, color: glac ? "#9ceeff" : "#b8dce8", alpha: 0.36 });
+    state.surfaceStepDecals.push({ kind: "water", x: fxX, y: fxY, t: 0.08, life: 0.52, r0: 4, r1: 19, color: glac ? "#dcf8ff" : "#e2f2f8", alpha: 0.28 });
+  } else if (surf === "carpet") {
+    smartTileCarpetSteps++;
+    pass4Feel.surfaceSteps.carpet++;
+    const glac = isGlacialCloisterDungeon() || isCloister();
+    state.surfaceStepDecals.push({ kind: "carpet", x: fxX, y: fxY, t: 0, life: 0.40, r0: 4, r1: 13, color: glac ? "#88c8e2" : "#c48496", alpha: 0.24 });
+  } else if (surf === "frost") {
+    pass4Feel.surfaceSteps.frost++;
+    state.surfaceStepDecals.push({ kind: "frost", x: fxX, y: fxY, t: 0, life: 0.46, r0: 3, r1: 11, color: "#a8ecff", alpha: 0.32 });
+  } else {
+    pass4Feel.surfaceSteps.stone++;
+    state.surfaceStepDecals.push({ kind: "stone", x: fxX, y: fxY, t: 0, life: 0.36, r0: 3, r1: 11, color: "#9e9088", alpha: 0.22 });
+  }
+  if (state.surfaceStepDecals.length > 48) state.surfaceStepDecals.splice(0, state.surfaceStepDecals.length - 48);
+}
+
+function drawSurfaceFootsteps(targetCtx, visX, visY, visW, visH) {
+  if (!state || !Array.isArray(state.surfaceStepDecals) || !state.surfaceStepDecals.length) return;
+  for (const s of state.surfaceStepDecals) {
+    if (s.x + 40 < visX || s.x - 40 > visX + visW || s.y + 40 < visY || s.y - 40 > visY + visH) continue;
+    const p = clamp(s.t / s.life, 0, 1);
+    const a = s.alpha * (1 - p);
+    if (a <= 0.01) continue;
+    const r = lerp(s.r0, s.r1, p);
+    if (s.kind === "water") {
+      drawEllipseStroke(targetCtx, s.x, s.y, r, r * 0.44, { color: s.color, width: 1.6 * (1 - p * 0.5), alpha: a });
+    } else if (s.kind === "frost") {
+      drawRect(targetCtx, s.x - 2.5, s.y - 1.5, 5, 3, s.color, a * 0.85);
+      drawEllipseStroke(targetCtx, s.x, s.y, r * 0.8, r * 0.36, { color: s.color, width: 1.2, alpha: a * 0.72 });
+    } else {
+      drawEllipseStroke(targetCtx, s.x, s.y - p * 3, r * 0.72, r * 0.38, { color: s.color, width: 2.2, alpha: a });
+    }
+  }
+}
+
+// Subtle animated caustic & specular shimmer strictly inside water / glacial basin interiors (zero rim bleed, alpha <= 0.28).
+function drawBasinWaterShimmer(targetCtx, visX, visY, visW, visH) {
+  const dmap = state && state.dungeonMap;
+  if (!dmap || !Array.isArray(smartTileBasins) || !smartTileBasins.length) return;
+  const cs = dmap.cellSize || 40;
+  const glac = isGlacialCloisterDungeon() || isCloister();
+  const t = state.t || 0;
+  const causticCol = glac ? "#8ce8ff" : "#9ad0e2";
+  const glintCol = glac ? "#e8fbff" : "#ffe6d4";
+  const pad = 64;
+  for (let bi = 0; bi < smartTileBasins.length; bi++) {
+    const bs = smartTileBasins[bi];
+    if (!bs) continue;
+    const ix = bs.gx0 * cs + 18;
+    const iy = bs.gy0 * cs + 38;
+    const iw = Math.max(12, bs.w * cs - 36);
+    const ih = Math.max(12, bs.h * cs - 46);
+    if (ix + iw < visX - pad || ix > visX + visW + pad || iy + ih < visY - pad || iy > visY + visH + pad) continue;
+
+    for (let k = 0; k < 3; k++) {
+      const phase = t * (0.55 + k * 0.14) + bi * 1.7 + k * 2.1;
+      const u = 0.16 + 0.68 * (0.5 + 0.5 * Math.sin(phase));
+      const v = 0.22 + 0.56 * ((k + 0.5) / 3 + 0.08 * Math.cos(phase * 0.8));
+      const cx = ix + iw * u;
+      const cy = iy + ih * v;
+      const rx = Math.min(iw * 0.26, 18 + 8 * Math.sin(phase * 1.3));
+      const ry = Math.min(ih * 0.22, 5.5 + 2.5 * Math.cos(phase * 1.1));
+      const a = (glac ? 0.15 : 0.13) + 0.05 * Math.sin(phase * 1.7);
+      drawEllipseStroke(targetCtx, cx, cy, rx, ry, { color: causticCol, width: 1.5, alpha: a });
+    }
+    for (let g = 0; g < 4; g++) {
+      const gp = t * (1.35 + g * 0.22) + bi * 2.3 + g * 1.9;
+      const pulse = Math.pow(0.5 + 0.5 * Math.sin(gp), 3);
+      if (pulse < 0.18) continue;
+      const gx = ix + iw * (0.14 + 0.72 * (((bi * 3 + g * 7) % 11) / 10));
+      const gy = iy + ih * (0.18 + 0.64 * (((bi * 5 + g * 3) % 9) / 8));
+      const ga = (glac ? 0.26 : 0.22) * pulse;
+      drawRect(targetCtx, gx - 4, gy - 0.8, 8, 1.6, glintCol, ga);
+      drawRect(targetCtx, gx - 0.8, gy - 3, 1.6, 6, glintCol, ga * 0.85);
+    }
+    pass4Feel.waterShimmerDraws++;
+  }
+}
+
+
+function pass3BiomeStonePalette() {
+  if (isGlacialCloisterDungeon()) {
+    return {
+      top: "#3a4c60",
+      inlay: "#273647",
+      riserFront: "#1d2a39",
+      riserWest: "#2a3c51",
+      riserEast: "#141d29",
+      lip: "#728fa8",
+      groove: "#0d1622",
+      mortar: "#121c28",
+      dropFaceA: "#243446",
+      dropFaceB: "#1e2c3c",
+      wetRim: "#06111e",
+      fringeMain: "#92bdd8",
+      fringeDark: "#486b86",
+      fringeBand: "#2a4966",
+      threshTop: "#364759",
+      threshBevel: "#5e7891",
+    };
+  }
+  if (isConservatoryDungeon()) {
+    return {
+      top: "#334339",
+      inlay: "#222f27",
+      riserFront: "#19241d",
+      riserWest: "#24342a",
+      riserEast: "#111914",
+      lip: "#5f7668",
+      groove: "#0b130e",
+      mortar: "#121b15",
+      dropFaceA: "#233027",
+      dropFaceB: "#1c2720",
+      wetRim: "#07100a",
+      fringeMain: "#99b37c",
+      fringeDark: "#4c633c",
+      fringeBand: "#293c28",
+      threshTop: "#303e35",
+      threshBevel: "#546b5c",
+    };
+  }
+  return {
+    top: "#3b343f",
+    inlay: "#28222c",
+    riserFront: "#1f1a24",
+    riserWest: "#2d2634",
+    riserEast: "#15111a",
+    lip: "#6d6065",
+    groove: "#100c14",
+    mortar: "#141018",
+    dropFaceA: "#28222d",
+    dropFaceB: "#211b26",
+    wetRim: "#08040c",
+    fringeMain: "#b89352",
+    fringeDark: "#6a4f25",
+    fringeBand: "#5c1b28",
+    threshTop: "#363039",
+    threshBevel: "#65595e",
+  };
+}
+
+// Carved octagonal stone plinth (2.5D ~58 deg projection) + tight per-foot contact AO.
+// Uses strictly Sprite System v2.6 draw helpers (zero raw Canvas2D calls).
+function drawOctagonalStonePlinth(targetCtx, x, y, opts = {}) {
+  const pal = pass3BiomeStonePalette();
+  const rx = opts.rx || 32;
+  const ry = opts.ry || 14;
+  const rise = opts.rise || 9;
+  const footMode = opts.footMode || "tripod"; // "tripod" | "pedestal" | "pole"
+  const cx = Math.round(x);
+  const cy = Math.round(y);
+  const flatHalf = Math.round(rx * 0.56);
+  const chamY = Math.max(3, Math.round(ry * 0.44));
+
+  // 1. Tight base contact AO hugging the plinth foot
+  if (IMG.shadow) {
+    drawDecal(targetCtx, IMG.shadow, cx + 2, cy + rise + 2, rx * 2.22, ry * 1.98, 0.72);
+    drawDecal(targetCtx, IMG.shadow, cx + 1, cy + rise + 1, rx * 1.85, ry * 1.45, 0.54);
+  }
+  drawRect(targetCtx, cx - flatHalf - 4, cy + ry + rise - 1, (flatHalf + 4) * 2, 3, "#06030a", 0.64);
+
+  // 2. Carved octagonal vertical riser (SW chamfer, S front face, SE chamfer)
+  const rTopY = cy + ry - chamY;
+  const rBotY = cy + ry + rise;
+  // Center front face
+  drawRect(targetCtx, cx - flatHalf, cy + ry, flatHalf * 2, rise, pal.riserFront, 0.98);
+  // Left (SW) & right (SE) 45-deg chamfered riser faces in 2px horizontal steps
+  const steps = Math.max(2, Math.ceil(chamY / 2));
+  for (let i = 0; i < steps; i++) {
+    const frac = i / steps;
+    const bandY = Math.round(rTopY + frac * chamY);
+    const bandH = Math.max(2, Math.ceil(chamY / steps));
+    const outerHalf = Math.round(rx - frac * (rx - flatHalf));
+    const sideW = Math.max(2, outerHalf - flatHalf);
+    drawRect(targetCtx, cx - outerHalf, bandY, sideW, rise + bandH, pal.riserWest, 0.98);
+    drawRect(targetCtx, cx + flatHalf, bandY, sideW, rise + bandH, pal.riserEast, 0.98);
+  }
+  // Carved mid-riser molding groove + bottom plinth lip
+  drawRect(targetCtx, cx - flatHalf, cy + ry + Math.floor(rise * 0.52), flatHalf * 2, 1, pal.groove, 0.85);
+  drawRect(targetCtx, cx - flatHalf, rBotY - 2, flatHalf * 2, 2, pal.groove, 0.72);
+
+  // 3. Carved octagonal top cap (45-deg chamfered north/south edges)
+  const topSteps = Math.max(3, Math.ceil(chamY / 2));
+  for (let i = 0; i < topSteps; i++) {
+    const frac = i / topSteps;
+    const halfW = Math.round(flatHalf + frac * (rx - flatHalf));
+    const stepH = Math.max(2, Math.ceil(chamY / topSteps));
+    const ny = Math.round(cy - ry + frac * chamY);
+    const sy = Math.round(cy + ry - frac * chamY - stepH);
+    drawRect(targetCtx, cx - halfW, ny, halfW * 2, stepH + 1, pal.top, 0.99);
+    drawRect(targetCtx, cx - halfW, sy, halfW * 2, stepH + 1, pal.top, 0.99);
+  }
+  // Full-width center band of top cap
+  drawRect(targetCtx, cx - rx, cy - ry + chamY, rx * 2, Math.max(2, (ry - chamY) * 2 + 1), pal.top, 0.99);
+
+  // 4. Recessed carved inner octagonal inlay + chiseled bevel lip highlights
+  const irx = Math.round(rx * 0.74);
+  const iry = Math.round(ry * 0.68);
+  const iflat = Math.round(irx * 0.58);
+  drawRect(targetCtx, cx - irx, cy - Math.round(iry * 0.45), irx * 2, Math.max(2, Math.round(iry * 0.9)), pal.inlay, 0.95);
+  drawRect(targetCtx, cx - iflat, cy - iry, iflat * 2, iry * 2, pal.inlay, 0.95);
+  // Crisp north & south top-lip bevel highlights
+  drawRect(targetCtx, cx - flatHalf, cy - ry, flatHalf * 2, 2, pal.lip, 0.92);
+  drawRect(targetCtx, cx - flatHalf, cy + ry - 1, flatHalf * 2, 2, pal.lip, 0.78);
+  drawRect(targetCtx, cx - rx, cy - ry + chamY, 2, Math.max(2, (ry - chamY) * 2), pal.lip, 0.55);
+
+  // 5. Tight per-foot / socket contact AO directly on the plinth top surface
+  if (footMode === "tripod") {
+    const legSpan = Math.round(rx * 0.47);
+    if (IMG.shadow) {
+      drawDecal(targetCtx, IMG.shadow, cx - legSpan, cy + 1, 17, 7, 0.84);
+      drawDecal(targetCtx, IMG.shadow, cx + legSpan, cy + 1, 17, 7, 0.84);
+      drawDecal(targetCtx, IMG.shadow, cx, cy - 4, 16, 6, 0.78);
+    }
+    drawRect(targetCtx, cx - legSpan - 3, cy, 6, 2, "#06030a", 0.76);
+    drawRect(targetCtx, cx + legSpan - 3, cy, 6, 2, "#06030a", 0.76);
+  } else if (footMode === "pedestal") {
+    drawRect(targetCtx, cx - 10, cy - 4, 20, 8, pal.groove, 0.72);
+    if (IMG.shadow) drawDecal(targetCtx, IMG.shadow, cx, cy, 28, 10, 0.84);
+  } else {
+    drawRect(targetCtx, cx - 7, cy - 3, 14, 6, pal.groove, 0.78);
+    if (IMG.shadow) drawDecal(targetCtx, IMG.shadow, cx, cy, 22, 9, 0.84);
+  }
+  pass3GroundingStats.plinthDraws++;
+}
+
+// Recessed 32px north drop-wall, 12px E/W beveled inner trim & wet-stone AO rim for sunken basins,
+// plus worn stone thresholds & woven gold/frost fringe on carpet runner ends.
+function drawArchitecturalGrounding(targetCtx, visX, visY, visW, visH) {
+  const dmap = state.dungeonMap;
+  if (!dmap) return;
+  const cs = dmap.cellSize || 40;
+  const pal = pass3BiomeStonePalette();
+  const pad = 120;
+
+  // --- A. Sunken Water / Glacial Basins: 32px recessed north drop-wall + 12px E/W beveled trim + wet-stone AO rim ---
+  if (Array.isArray(smartTileBasins) && smartTileBasins.length) {
+    const DROP_H = 32;
+    const BEVEL_W = 12;
+    const COPING = 5;
+    for (const bs of smartTileBasins) {
+      if (!bs) continue;
+      const rx = bs.gx0 * cs;
+      const ry = bs.gy0 * cs;
+      const rw = bs.w * cs;
+      const rh = bs.h * cs;
+      if (rx + rw + 32 < visX - pad || rx - 32 > visX + visW + pad || ry + rh + 32 < visY - pad || ry - 32 > visY + visH + pad) continue;
+
+      // 1. Outer wet-stone dampness / roughness AO rim around the basin perimeter
+      drawRect(targetCtx, rx - 14, ry - 14, rw + 28, 14, pal.wetRim, 0.22);
+      drawRect(targetCtx, rx - 14, ry + rh, rw + 28, 14, pal.wetRim, 0.24);
+      drawRect(targetCtx, rx - 14, ry, 14, rh, pal.wetRim, 0.22);
+      drawRect(targetCtx, rx + rw, ry, 14, rh, pal.wetRim, 0.22);
+      drawRect(targetCtx, rx - 7, ry - 7, rw + 14, 7, pal.wetRim, 0.34);
+      drawRect(targetCtx, rx - 7, ry + rh, rw + 14, 7, pal.wetRim, 0.36);
+      drawRect(targetCtx, rx - 7, ry, 7, rh, pal.wetRim, 0.34);
+      drawRect(targetCtx, rx + rw, ry, 7, rh, pal.wetRim, 0.34);
+
+      // 2. 32px Recessed North Inner Drop-Wall (visible vertical masonry face + ashlar courses + cast AO)
+      const innerX = rx + COPING;
+      const innerW = Math.max(8, rw - COPING * 2);
+      const dropY = ry + COPING;
+      // Top overhang coping shadow
+      drawRect(targetCtx, innerX, dropY, innerW, 6, "#06040a", 0.78);
+      // Course 1 & Course 2 recessed vertical stone masonry
+      const c1Y = dropY + 6;
+      const c1H = 11;
+      const c2Y = c1Y + c1H;
+      const c2H = DROP_H - 6 - c1H;
+      drawRect(targetCtx, innerX, c1Y, innerW, c1H, pal.dropFaceA, 0.96);
+      drawRect(targetCtx, innerX, c2Y, innerW, c2H, pal.dropFaceB, 0.96);
+      // Horizontal mortar seam between courses
+      drawRect(targetCtx, innerX, c2Y, innerW, 2, pal.mortar, 0.85);
+      // Staggered vertical ashlar mortar joints
+      for (let mx = innerX + 24; mx < innerX + innerW - 12; mx += 32) {
+        drawRect(targetCtx, mx, c1Y, 2, c1H, pal.mortar, 0.72);
+        drawRect(targetCtx, mx - 14, c2Y + 1, 2, c2H - 1, pal.mortar, 0.72);
+      }
+      // Wet waterline darkening along the base of the drop-wall
+      drawRect(targetCtx, innerX, dropY + DROP_H - 5, innerW, 5, pal.wetRim, 0.56);
+      // Downward-cast floor/water AO below the recessed north drop-wall
+      drawSoftAOShadow(targetCtx, innerX + BEVEL_W - 2, dropY + DROP_H, Math.max(8, innerW - (BEVEL_W - 2) * 2), 20, 0.68, "south");
+
+      // 3. 12px East & West Beveled Inner Trim + inward-cast AO
+      const trimY = ry + COPING;
+      const trimH = Math.max(8, rh - COPING * 2);
+      // West inner bevel (faces east into the basin)
+      drawRect(targetCtx, rx + COPING, trimY, 4, trimH, pal.top, 0.96);
+      drawRect(targetCtx, rx + COPING + 4, trimY, 5, trimH, pal.riserWest, 0.95);
+      drawRect(targetCtx, rx + COPING + 9, trimY, 3, trimH, pal.groove, 0.88);
+      drawSoftAOShadow(targetCtx, rx + COPING + BEVEL_W, trimY + DROP_H * 0.5, Math.max(8, trimH - DROP_H * 0.5), 14, 0.56, "east");
+      // East inner bevel (faces west into the basin)
+      drawRect(targetCtx, rx + rw - COPING - 4, trimY, 4, trimH, pal.riserFront, 0.96);
+      drawRect(targetCtx, rx + rw - COPING - 9, trimY, 5, trimH, pal.riserEast, 0.95);
+      drawRect(targetCtx, rx + rw - COPING - 12, trimY, 3, trimH, pal.groove, 0.88);
+      drawSoftAOShadow(targetCtx, rx + rw - COPING - BEVEL_W, trimY + DROP_H * 0.5, Math.max(8, trimH - DROP_H * 0.5), 14, 0.58, "west");
+
+      // 4. Outer Carved Stone Coping Lip (N, S, W, E) + crisp top-lip bevel highlights
+      drawRect(targetCtx, rx, ry, rw, COPING, pal.top, 0.98);
+      drawRect(targetCtx, rx, ry + rh - COPING, rw, COPING, pal.riserFront, 0.98);
+      drawRect(targetCtx, rx, ry, COPING, rh, pal.top, 0.98);
+      drawRect(targetCtx, rx + rw - COPING, ry, COPING, rh, pal.riserFront, 0.98);
+      drawRect(targetCtx, rx, ry, rw, 2, pal.lip, 0.90);
+      drawRect(targetCtx, rx, ry + rh - COPING, rw, 2, pal.lip, 0.84);
+      drawSoftAOShadow(targetCtx, innerX + BEVEL_W, ry + rh - COPING, Math.max(8, innerW - BEVEL_W * 2), 10, 0.44, "north");
+      pass3GroundingStats.basinTrims++;
+    }
+  }
+
+  // --- B. Carpet Runner Thresholds & Woven Gold/Frost Fringe ---
+  const drawCarpetEnd = (x, y, span, dir) => {
+    // dir: "south" | "north" | "west" | "east" (direction facing outward from carpet onto stone)
+    const isHoriz = dir === "south" || dir === "north";
+    const bx = isHoriz ? x : (dir === "west" ? x - 24 : x);
+    const by = isHoriz ? (dir === "north" ? y - 24 : y) : y;
+    const bw = isHoriz ? span : 24;
+    const bh = isHoriz ? 24 : span;
+    if (bx + bw < visX - pad || bx > visX + visW + pad || by + bh < visY - pad || by > visY + visH + pad) return;
+
+    const threshThick = 14;
+    const overhang = 10;
+    if (dir === "south") {
+      // Worn stone threshold sill just beyond carpet end + outward drop shadow
+      drawSoftAOShadow(targetCtx, x - overhang, y + threshThick, span + overhang * 2, 10, 0.48, "south");
+      drawRect(targetCtx, x - overhang, y, span + overhang * 2, threshThick, pal.threshTop, 0.96);
+      drawRect(targetCtx, x - overhang, y, span + overhang * 2, 2, pal.threshBevel, 0.86);
+      drawRect(targetCtx, x - overhang, y + threshThick - 2, span + overhang * 2, 2, pal.groove, 0.82);
+      // Woven embroidered end band on carpet edge
+      drawRect(targetCtx, x + 2, y - 8, span - 4, 6, pal.fringeBand, 0.95);
+      drawRect(targetCtx, x + 2, y - 9, span - 4, 2, pal.fringeMain, 0.90);
+      drawRect(targetCtx, x + 2, y - 2, span - 4, 2, pal.groove, 0.72);
+      // Individual woven fringe tassels overhanging the threshold
+      for (let fx = x + 4; fx < x + span - 4; fx += 6) {
+        drawRect(targetCtx, fx, y, 3, 8, pal.fringeMain, 0.92);
+        drawRect(targetCtx, fx, y + 6, 3, 2, pal.fringeDark, 0.85);
+      }
+    } else if (dir === "north") {
+      drawSoftAOShadow(targetCtx, x - overhang, y - threshThick, span + overhang * 2, 10, 0.48, "north");
+      drawRect(targetCtx, x - overhang, y - threshThick, span + overhang * 2, threshThick, pal.threshTop, 0.96);
+      drawRect(targetCtx, x - overhang, y - threshThick, span + overhang * 2, 2, pal.threshBevel, 0.86);
+      drawRect(targetCtx, x - overhang, y - 2, span + overhang * 2, 2, pal.groove, 0.82);
+      drawRect(targetCtx, x + 2, y + 2, span - 4, 6, pal.fringeBand, 0.95);
+      drawRect(targetCtx, x + 2, y + 7, span - 4, 2, pal.fringeMain, 0.90);
+      for (let fx = x + 4; fx < x + span - 4; fx += 6) {
+        drawRect(targetCtx, fx, y - 8, 3, 8, pal.fringeMain, 0.92);
+        drawRect(targetCtx, fx, y - 8, 3, 2, pal.fringeDark, 0.85);
+      }
+    } else if (dir === "west") {
+      drawSoftAOShadow(targetCtx, x - threshThick, y - overhang, span + overhang * 2, 10, 0.48, "west");
+      drawRect(targetCtx, x - threshThick, y - overhang, threshThick, span + overhang * 2, pal.threshTop, 0.96);
+      drawRect(targetCtx, x - threshThick, y - overhang, 2, span + overhang * 2, pal.threshBevel, 0.86);
+      drawRect(targetCtx, x - 2, y - overhang, 2, span + overhang * 2, pal.groove, 0.82);
+      drawRect(targetCtx, x + 2, y + 2, 6, span - 4, pal.fringeBand, 0.95);
+      drawRect(targetCtx, x + 7, y + 2, 2, span - 4, pal.fringeMain, 0.90);
+      for (let fy = y + 4; fy < y + span - 4; fy += 6) {
+        drawRect(targetCtx, x - 8, fy, 8, 3, pal.fringeMain, 0.92);
+        drawRect(targetCtx, x - 8, fy, 2, 3, pal.fringeDark, 0.85);
+      }
+    } else if (dir === "east") {
+      drawSoftAOShadow(targetCtx, x + threshThick, y - overhang, span + overhang * 2, 10, 0.48, "east");
+      drawRect(targetCtx, x, y - overhang, threshThick, span + overhang * 2, pal.threshTop, 0.96);
+      drawRect(targetCtx, x + threshThick - 2, y - overhang, 2, span + overhang * 2, pal.groove, 0.82);
+      drawRect(targetCtx, x, y - overhang, 2, span + overhang * 2, pal.threshBevel, 0.86);
+      drawRect(targetCtx, x - 8, y + 2, 6, span - 4, pal.fringeBand, 0.95);
+      drawRect(targetCtx, x - 9, y + 2, 2, span - 4, pal.fringeMain, 0.90);
+      for (let fy = y + 4; fy < y + span - 4; fy += 6) {
+        drawRect(targetCtx, x, fy, 8, 3, pal.fringeMain, 0.92);
+        drawRect(targetCtx, x + 6, fy, 2, 3, pal.fringeDark, 0.85);
+      }
+    }
+    pass3GroundingStats.carpetThresholds++;
+  };
+
+  if (isGlacialCloisterDungeon()) {
+    drawCarpetEnd(48 * cs, 62 * cs, 4 * cs, "south");
+    drawCarpetEnd(48 * cs, 20 * cs, 4 * cs, "north");
+    drawCarpetEnd(23 * cs, 39 * cs, 3 * cs, "west");
+    drawCarpetEnd(77 * cs, 39 * cs, 3 * cs, "east");
+  } else if (isSunkenReliquary()) {
+    drawCarpetEnd(48 * cs, 62 * cs, 4 * cs, "south");
+    drawCarpetEnd(48 * cs, 20 * cs, 4 * cs, "north");
+    drawCarpetEnd(24 * cs, 39 * cs, 3 * cs, "west");
+    drawCarpetEnd(76 * cs, 39 * cs, 3 * cs, "east");
+  } else if (isScarletStageOnly()) {
+    const [sx0, sy0, sx1, sy1] = l3FloorArch().spine;
+    const span = (sx1 - sx0 + 1) * cs;
+    drawCarpetEnd(sx0 * cs, (sy1 + 1) * cs, span, "south");
+    drawCarpetEnd(sx0 * cs, sy0 * cs, span, "north");
+  }
+  if (typeof window !== "undefined") window.__pass3Grounding = pass3GroundingStats;
 }
 
 function drawTiledObsidianCap(targetCtx, x, y, w, h) {
   const capImg = IMG.gothicWallCap || IMG.wallCapObsidian;
   if (!capImg) return;
+  const capFilter = isGlacialCloisterDungeon() ? GLACIAL_FROST_STONE_FILTER : "brightness(0.62) saturate(0.55)";
   const tile = 64;
   for (let ty = y; ty < y + h; ty += tile) {
     const sh = Math.min(tile, y + h - ty);
@@ -2607,6 +3372,7 @@ function drawTiledObsidianCap(targetCtx, x, y, w, h) {
         w: sw + 1,
         h: sh + 1,
         alpha: 1.0,
+        filter: capFilter,
       });
     }
   }
@@ -2736,18 +3502,18 @@ function drawScarletLayer3FloorArchitecture(targetCtx, alpha = 1) {
   if (!img) return;
   const dmap = state.dungeonMap;
   if (!dmap) return;
-  drawSprite(targetCtx, img, dmap.width * 0.5, dmap.height * 0.5, { w: dmap.width, h: dmap.height, alpha });
+  drawSprite(targetCtx, img, dmap.width * 0.5, dmap.height * 0.5, { w: dmap.width, h: dmap.height, alpha, filter: "brightness(0.92) saturate(0.55)" });
 }
 
 // ======================= Layer 4 (?layer=4): architectural props + split-budget lighting =======================
-// Floor decal pass: muted carved stone medallions (L* 20-26), drawn under contact shadows, Crimson and props.
+// Floor decal pass: muted carved stone medallions (< L* 26), drawn under contact shadows, Crimson and props.
 function drawScarletLayer4Medallions(targetCtx, visX, visY, visW, visH) {
   const img = IMG.layer4MedallionMutedStone;
   if (!img) return;
   const pad = 260;
   for (const m of scarletAbyssState.floorMedallions) {
     if (m.x + m.size < visX - pad || m.x - m.size > visX + visW + pad || m.y + m.size < visY - pad || m.y - m.size > visY + visH + pad) continue;
-    drawSprite(targetCtx, img, Math.round(m.x), Math.round(m.y), { w: m.size, h: m.size, alpha: 0.9 });
+    drawSprite(targetCtx, img, Math.round(m.x), Math.round(m.y), { w: m.size, h: m.size, alpha: 0.85, filter: "brightness(0.86) saturate(0.60)" });
   }
   drawReliquaryMonolithRubbleDecals(targetCtx, visX, visY, visW, visH);
 }
@@ -2804,10 +3570,7 @@ function drawScarletLayer4Destructible(targetCtx, p) {
 }
 
 function drawScarletLayer4Brazier(targetCtx, l) {
-  // crisp dark directional contact shadow beneath the base (no warm floor-bounce decal: lighting comes from the split-budget pools)
-  // softened: two overlapping decals tucked directly under the legs, lower opacity, still crisp dark grounding
-  drawDecal(targetCtx, IMG.shadow, l.x + 4, l.y - 1, 72, 22, 0.62);
-  drawDecal(targetCtx, IMG.shadow, l.x + 1, l.y - 2, 50, 15, 0.58);
+  drawOctagonalStonePlinth(targetCtx, l.x, l.y - 11, { rx: 34, ry: 14, rise: 9, footMode: "tripod" });
   const img = IMG.brazier;
   if (img) drawSprite(targetCtx, img, l.x, l.y, { w: 78, h: 104, anchorY: 1 });
 }
@@ -3003,14 +3766,15 @@ function damageReliquaryMonolith(m, dmg, source, hitX, hitY) {
   m.recoilDir = (hitX != null && hitX < m.x) ? 1 : -1;
   const hx = hitX != null ? hitX : m.x;
   const hy = hitY != null ? hitY : m.y - 36;
-  fx.burst("slashspark", hx, hy, { count: 8, colorOverLife: ["#ffd8e2", "#e02454", "#4a0818"], blend: "lighter" });
+  const glacMono = isGlacialCloisterDungeon();
+  fx.burst("slashspark", hx, hy, { count: 8, colorOverLife: glacMono ? ["#ffffff", "#8fe6ff", "#1d5f9a"] : ["#ffd8e2", "#e02454", "#4a0818"], blend: "lighter" });
   fx.shake(0.10, 0.07);
 
   if (m.hp > 0 && m.hp <= m.maxHp * 0.6 && m.state === "intact") {
     m.state = "cracked";
     m.lightAllocated = true;
-    fx.burst("spark", m.x, m.y - 44, { count: 14, colorOverLife: ["#ffffff", "#ff3b6b", "#7a0c28"], blend: "lighter" });
-    state.popups.push({ x: m.x, y: m.y - 64, text: "RELIQUARY CRACKED!", t: 0, color: "#ff6b8b" });
+    fx.burst("spark", m.x, m.y - 44, { count: 10, alpha: 0.42, colorOverLife: glacMono ? ["#ffffff", "#9fe8ff", "#2a7fc4"] : ["#ffffff", "#ff3b6b", "#7a0c28"], blend: "lighter" });
+    state.popups.push({ x: m.x, y: m.y - 64, text: glacMono ? "FROST RELIQUARY CRACKED!" : "RELIQUARY CRACKED!", t: 0, color: glacMono ? "#9fe8ff" : "#ff6b8b" });
   } else if (m.hp <= 0) {
     m.state = "shattered";
     m.colliderActive = false;
@@ -3019,16 +3783,24 @@ function damageReliquaryMonolith(m, dmg, source, hitX, hitY) {
     m.shatterT = state.t || 0;
     layer4LightFade.delete("m_" + m.id);
 
-    addScarletTransientLight(m.x, m.y - 16, { radius: 165, intensity: 2.8, color: [1.0, 0.20, 0.40], life: 0.22, kind: "monolithShatter" });
+    addScarletTransientLight(m.x, m.y - 16, { radius: 165, intensity: 2.8, color: glacMono ? [0.45, 0.88, 1.0] : [1.0, 0.20, 0.40], life: 0.22, kind: "monolithShatter" });
     markPermanentScarletFracture(m.x, m.y, 128);
-    stampScarletWearKind(m.x, m.y, "monolithShatter");
+    stampScarletWearKind(m.x, m.y, glacMono ? "frostShatter" : "monolithShatter");
     scarletShockPools(m.x, m.y, 190);
 
-    fx.shockwave(m.x, m.y, { startRadius: 14, endRadius: 230, lifeSec: 0.42, lineWidth: 6.5, colorOverLife: ["#ffffff", "#ff3864", "#6e0820"], blend: "lighter" });
-    fx.shockwave(m.x, m.y, { startRadius: 8, endRadius: 155, lifeSec: 0.30, lineWidth: 4.0, colorOverLife: ["#ffe6b3", "#ff5a7a", "#4a0818"], blend: "lighter" });
-    fx.burst("spark", m.x, m.y - 24, { count: 24, colorOverLife: ["#ffffff", "#ff3b6b", "#5c0a1e"], blend: "lighter" });
-    fx.burst("slashspark", m.x, m.y - 18, { count: 16, colorOverLife: ["#ffd8a8", "#c81e3a", "#2c0610"], blend: "lighter" });
+    fx.shockwave(m.x, m.y, { startRadius: 14, endRadius: 230, lifeSec: 0.42, lineWidth: 6.5, colorOverLife: glacMono ? ["#ffffff", "#8fe6ff", "#1f5f9e"] : ["#ffffff", "#ff3864", "#6e0820"], blend: "lighter" });
+    fx.shockwave(m.x, m.y, { startRadius: 8, endRadius: 155, lifeSec: 0.30, lineWidth: 4.0, colorOverLife: glacMono ? ["#e8fbff", "#6fd8ff", "#174a80"] : ["#ffe6b3", "#ff5a7a", "#4a0818"], blend: "lighter" });
+    fx.burst("spark", m.x, m.y - 24, { count: 12, alpha: 0.45, colorOverLife: glacMono ? ["#ffffff", "#9fe8ff", "#1d5f9a"] : ["#ffffff", "#ff3b6b", "#5c0a1e"], blend: "lighter" });
+    fx.burst("slashspark", m.x, m.y - 18, { count: 12, alpha: 0.42, colorOverLife: glacMono ? ["#ffffff", "#7fdcff", "#123a66"] : ["#ffd8a8", "#c81e3a", "#2c0610"], blend: "lighter" });
     fx.shake(0.42, 0.28);
+    spawnMonolithShatterPhysics(m, glacMono);
+    triggerCameraMicroPunch((m.x - state.hero.x), (m.y - state.hero.y), 6.5);
+    if (E && E.hitstop) {
+      E.hitstop.remaining = Math.max(E.hitstop.remaining || 0, 0.045);
+      E.hitstop.total = Math.max(E.hitstop.total || 0, 0.045);
+      pass4Feel.hitStopsTriggered++;
+      if (45 > pass4Feel.maxHitStopMs) pass4Feel.maxHitStopMs = 45;
+    }
 
     let waveHits = 0;
     if (Array.isArray(state.enemies)) {
@@ -3046,7 +3818,7 @@ function damageReliquaryMonolith(m, dmg, source, hitX, hitY) {
     }
     m.bloodWaveHits = waveHits;
     state.monolithsShattered = (state.monolithsShattered || 0) + 1;
-    state.popups.push({ x: m.x, y: m.y - 48, text: "BLOOD-WAVE SHATTER!", t: 0, color: "#ff5a7a" });
+    state.popups.push({ x: m.x, y: m.y - 48, text: glacMono ? "FROST-WAVE SHATTER!" : "BLOOD-WAVE SHATTER!", t: 0, color: glacMono ? "#9fe8ff" : "#ff5a7a" });
     toasts.push("RELIQUARY SHATTERED · KITING LANE OPENED!");
   }
   return prevState !== m.state || true;
@@ -3056,10 +3828,14 @@ function drawReliquaryMonolithRubbleDecals(targetCtx, visX, visY, visW, visH) {
   if (!isScarletChasmActive() || !Array.isArray(state.reliquaryMonoliths)) return;
   const img = IMG.reliquaryMonolithRubble;
   if (!img) return;
+  const glac = isGlacialCloisterDungeon();
   for (const m of state.reliquaryMonoliths) {
     if (m.state !== "shattered") continue;
     if (m.x + 120 < visX || m.x - 120 > visX + visW || m.y + 120 < visY || m.y - 120 > visY + visH) continue;
-    drawSprite(targetCtx, img, Math.round(m.x), Math.round(m.y), { w: 108, h: 108, alpha: 0.96 });
+    const settleP = m.shatterT ? clamp(((state.t || 0) - m.shatterT) / 0.22, 0.18, 1) : 1;
+    const rw = Math.round(108 * (0.86 + 0.14 * settleP));
+    if (glac) drawSprite(targetCtx, img, Math.round(m.x), Math.round(m.y), { w: rw, h: rw, alpha: 0.96 * settleP, filter: GLACIAL_FROST_CRYSTAL_FILTER });
+    else drawSprite(targetCtx, img, Math.round(m.x), Math.round(m.y), { w: rw, h: rw, alpha: 0.96 * settleP });
   }
 }
 
@@ -3067,6 +3843,7 @@ function drawReliquaryMonolith(targetCtx, m, visX, visY, visW, visH) {
   if (!m || m.state === "shattered") return;
   const img = m.state === "cracked" ? IMG.reliquaryMonolithCracked : IMG.reliquaryMonolithIntact;
   if (!img) return;
+  const glac = isGlacialCloisterDungeon();
   drawDecal(targetCtx, IMG.shadow, m.x + 5, m.y - 1, 78, 24, 0.72);
   drawDecal(targetCtx, IMG.shadow, m.x + 1, m.y - 2, 54, 16, 0.62);
   const mw = 90, mh = 120;
@@ -3075,14 +3852,17 @@ function drawReliquaryMonolith(targetCtx, m, visX, visY, visW, visH) {
       resetMesh(MONOLITH_DEFORM_MESH);
       applyHitRecoil(MONOLITH_DEFORM_MESH, { progress: 1 - clamp(m.recoilT / 0.28, 0, 1), dirX: m.recoilDir || 1, dirY: -0.25, strength: 0.14 });
       guardAndRecordMesh(MONOLITH_DEFORM_MESH);
-      drawDeformedSprite(targetCtx, img, MONOLITH_DEFORM_MESH, { x: m.x - mw * 0.5, y: m.y - mh, w: mw, h: mh }, { uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true });
+      drawDeformedSprite(targetCtx, img, MONOLITH_DEFORM_MESH, { x: m.x - mw * 0.5, y: m.y - mh, w: mw, h: mh }, glac
+        ? { uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true, tint: "#7fdcff", tintAlpha: 0.42 }
+        : { uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true });
       meshDeformerStats.monolithMeshDraws++;
       meshDeformerStats.propDraws++;
     } else {
       meshDeformerStats.viewportCulled++;
     }
   } else {
-    drawSprite(targetCtx, img, m.x, m.y, { w: mw, h: mh, anchorY: 1 });
+    if (glac) drawSprite(targetCtx, img, m.x, m.y, { w: mw, h: mh, anchorY: 1, filter: GLACIAL_FROST_CRYSTAL_FILTER });
+    else drawSprite(targetCtx, img, m.x, m.y, { w: mw, h: mh, anchorY: 1 });
     meshDeformerStats.idleMonolithPlainDraws++;
   }
 }
@@ -3250,9 +4030,14 @@ function collectLayer4RoomLights() {
 
 function drawScarletLayer4Lighting(targetCtx) {
   const lights = collectLayer4RoomLights();
+  const glacL4 = isGlacialCloisterDungeon();
   for (const L of lights) {
     if (L.a <= 0.002) continue;
-    if (L.kind === "monolithRuby") {
+    if (glacL4 && L.kind !== "basin" && IMG.layer4LightPoolCyan) {
+      // Visual Polish Pass 2: Glacial Cloister cyan ice lanterns / sconces / frost-crystal reliquaries cast cool cyan
+      // ice-light [0.42, 0.85, 1.0] pools, never Scarlet warm firelight or ruby glow.
+      drawSprite(targetCtx, IMG.layer4LightPoolCyan, L.x, L.y, { w: L.r * 2, h: L.r * 2, alpha: clamp(L.a, 0, 1) });
+    } else if (L.kind === "monolithRuby") {
       const rImg = IMG.layer4LightPoolRuby || IMG.layer4LightPoolWarm;
       if (rImg) drawSprite(targetCtx, rImg, L.x, L.y, { w: L.r * 2, h: L.r * 2, alpha: clamp(L.a, 0, 1) });
     } else if (L.kind === "brazier" && (L.waveTint || 0) > 0.05 && IMG.layer4LightPoolRuby && IMG.layer4LightPoolWarm) {
@@ -3285,42 +4070,71 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
       });
       x += segW;
     }
-    // Subtle L* 18 top rim lip separating playable stone from the chasm below
-    drawRect(targetCtx, run.x, run.y, run.w, 2, "#2c3342", 0.92);
+    // Crisp 2px L* 36-42 top-lip bevel separating playable stone from the chasm below
+    drawRect(targetCtx, run.x, run.y, run.w, 2, wallTopLipColor(), 0.96);
   }
   for (const nr of scarletAbyssState.northRims) {
     if (nr.x + nr.w < visX - pad || nr.x > visX + visW + pad || nr.y + nr.h < visY - pad || nr.y > visY + visH + pad) continue;
-    drawRect(targetCtx, nr.x, nr.y, nr.w, 2, "#2c3342", 0.85);
+    drawRect(targetCtx, nr.x, nr.y, nr.w, 2, wallTopLipColor(), 0.94);
   }
 
-  // 2. Thick 64px carved charcoal-stone wall caps on LEFT & RIGHT vertical walls + 20px soft contact AO (zero flat stripes)
+  // 2. Thick 64px carved stone wall caps + 12px E/W beveled inner trim + 22px cast floor AO
+  const wPal = pass3BiomeStonePalette();
   for (const wc of scarletAbyssState.westWallCaps) {
-    if (wc.x + wc.w + 24 < visX - pad || wc.x > visX + visW + pad || wc.y + wc.h < visY - pad || wc.y > visY + visH + pad) continue;
-    drawSoftAOShadow(targetCtx, wc.x + wc.w, wc.y, wc.h, 16, 0.64, "east");
+    if (wc.x + wc.w + 36 < visX - pad || wc.x > visX + visW + pad || wc.y + wc.h < visY - pad || wc.y > visY + visH + pad) continue;
+    // 12px beveled east-facing inner trim + 22px cast floor AO
+    drawSoftAOShadow(targetCtx, wc.x + wc.w + 12, wc.y, wc.h, 22, 0.70, "east");
+    drawRect(targetCtx, wc.x + wc.w, wc.y, 4, wc.h, wPal.top, 0.96);
+    drawRect(targetCtx, wc.x + wc.w + 4, wc.y, 5, wc.h, wPal.riserWest, 0.96);
+    drawRect(targetCtx, wc.x + wc.w + 9, wc.y, 3, wc.h, wPal.groove, 0.90);
     drawTiledObsidianCap(targetCtx, wc.x, wc.y, wc.w, wc.h);
-    drawScarletInnerStoneRim(targetCtx, wc.x + wc.w - 3, wc.y, 3, wc.h);
+    drawScarletInnerStoneRim(targetCtx, wc.x + wc.w - 2, wc.y, 2, wc.h);
+    pass3GroundingStats.wallTrims++;
   }
   for (const ec of scarletAbyssState.eastWallCaps) {
-    if (ec.x + ec.w < visX - pad || ec.x - 24 > visX + visW + pad || ec.y + ec.h < visY - pad || ec.y > visY + visH + pad) continue;
-    drawSoftAOShadow(targetCtx, ec.x, ec.y, ec.h, 16, 0.64, "west");
+    if (ec.x + ec.w < visX - pad || ec.x - 36 > visX + visW + pad || ec.y + ec.h < visY - pad || ec.y > visY + visH + pad) continue;
+    // 12px beveled west-facing inner trim + 22px cast floor AO
+    drawSoftAOShadow(targetCtx, ec.x - 12, ec.y, ec.h, 22, 0.70, "west");
+    drawRect(targetCtx, ec.x - 4, ec.y, 4, ec.h, wPal.riserFront, 0.96);
+    drawRect(targetCtx, ec.x - 9, ec.y, 5, ec.h, wPal.riserEast, 0.96);
+    drawRect(targetCtx, ec.x - 12, ec.y, 3, ec.h, wPal.groove, 0.90);
     drawTiledObsidianCap(targetCtx, ec.x, ec.y, ec.w, ec.h);
-    drawScarletInnerStoneRim(targetCtx, ec.x, ec.y, 3, ec.h);
+    drawScarletInnerStoneRim(targetCtx, ec.x, ec.y, 2, ec.h);
+    pass3GroundingStats.wallTrims++;
   }
 
-  // 3. Thick 64px carved charcoal-stone wall caps on BOTTOM (north-facing) walls + 20px soft contact AO
+  // 3. Thick 64px carved stone wall caps on BOTTOM (north-facing) walls + 10px beveled north inner trim + 22px cast AO
   for (const nc of scarletAbyssState.northWallCaps) {
-    if (nc.x + nc.w < visX - pad || nc.x > visX + visW + pad || nc.y + nc.h < visY - pad || nc.y - 24 > visY + visH + pad) continue;
-    drawSoftAOShadow(targetCtx, nc.x, nc.y, nc.w, 20, 0.60, "north");
+    if (nc.x + nc.w < visX - pad || nc.x > visX + visW + pad || nc.y + nc.h < visY - pad || nc.y - 34 > visY + visH + pad) continue;
+    drawSoftAOShadow(targetCtx, nc.x, nc.y - 10, nc.w, 22, 0.68, "north");
+    drawRect(targetCtx, nc.x, nc.y - 4, nc.w, 4, wPal.top, 0.96);
+    drawRect(targetCtx, nc.x, nc.y - 8, nc.w, 4, wPal.riserFront, 0.94);
+    drawRect(targetCtx, nc.x, nc.y - 10, nc.w, 2, wPal.groove, 0.88);
     drawTiledObsidianCap(targetCtx, nc.x, nc.y, nc.w, nc.h);
+    drawScarletInnerStoneRim(targetCtx, nc.x, nc.y, nc.w, 2);
+    pass3GroundingStats.wallTrims++;
   }
 
-  // 4. Thick 64px top cap + continuous 64px crisp 2.5D south-facing gothic blind-arch wall facade + 20px floor contact AO
+  // 4. Thick 64px top cap + continuous 64px south-facing gothic wall facade + 32px recessed north inner drop-wall dado + 24px cast AO
   const southImg = IMG.gothicWallSouth || IMG.wallFacadeGothic;
   if (southImg) {
     for (const sr of scarletAbyssState.southWallRuns) {
-      if (sr.x + sr.w < visX - pad || sr.x > visX + visW + pad || sr.y + sr.h + 24 < visY - pad || sr.y - sr.capThick > visY + visH + pad) continue;
+      if (sr.x + sr.w < visX - pad || sr.x > visX + visW + pad || sr.y + sr.h + 56 < visY - pad || sr.y - sr.capThick > visY + visH + pad) continue;
       drawTiledObsidianCap(targetCtx, sr.x, sr.y - sr.capThick, sr.w, sr.capThick);
-      drawSoftAOShadow(targetCtx, sr.x, sr.y + sr.h - 2, sr.w, 20, 0.66, "south");
+      // 32px recessed north inner drop-wall dado below facade + 24px downward-cast floor AO
+      const dadoY = sr.y + sr.h - 2;
+      const dadoH = 32;
+      drawSoftAOShadow(targetCtx, sr.x, dadoY + dadoH - 2, sr.w, 24, 0.72, "south");
+      drawRect(targetCtx, sr.x, dadoY, sr.w, 5, "#06040a", 0.76);
+      drawRect(targetCtx, sr.x, dadoY + 5, sr.w, 12, wPal.dropFaceA, 0.96);
+      drawRect(targetCtx, sr.x, dadoY + 17, sr.w, 12, wPal.dropFaceB, 0.96);
+      drawRect(targetCtx, sr.x, dadoY + 17, sr.w, 2, wPal.mortar, 0.82);
+      for (let mx = sr.x + 28; mx < sr.x + sr.w - 16; mx += 40) {
+        drawRect(targetCtx, mx, dadoY + 5, 2, 12, wPal.mortar, 0.68);
+        drawRect(targetCtx, mx - 18, dadoY + 18, 2, 11, wPal.mortar, 0.68);
+      }
+      drawRect(targetCtx, sr.x, dadoY + dadoH - 3, sr.w, 3, wPal.groove, 0.86);
+      pass3GroundingStats.wallTrims++;
       const sw = southImg.naturalWidth || southImg.width || 320;
       const sh = southImg.naturalHeight || southImg.height || 128;
       const archCols = 5;
@@ -3335,15 +4149,16 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
           w: segW + 1,
           h: sr.h,
           alpha: 1.0,
+          filter: isGlacialCloisterDungeon() ? "sepia(0.55) hue-rotate(162deg) saturate(1.25) brightness(0.84)" : "brightness(0.66) saturate(0.55)",
         });
         x += segW;
         archIdx++;
       }
+      drawScarletInnerStoneRim(targetCtx, sr.x, sr.y, sr.w, 2);
     }
   }
 
   // 5. Layer 2 v2: orthogonal 64x64 top-down square corner/jamb caps flush with the 64px wall caps
-  // (gothicCornerButtress2x isometric octagon is never drawn).
   const capImg = IMG.gothicCornerCapSquare || null;
   if (capImg) {
     for (const p of scarletAbyssState.gothicButtressPiers) {
@@ -3352,6 +4167,7 @@ function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
         w: p.w,
         h: p.h,
         alpha: 1.0,
+        filter: isGlacialCloisterDungeon() ? GLACIAL_FROST_STONE_FILTER : "brightness(0.65) saturate(0.55)",
       });
     }
   }
@@ -4051,11 +4867,11 @@ const WP_CONFIG_CRIMSON = {
     {
       id: "cleave", name: "CRIMSON CLEAVE", kind: "melee", tags: ["blade", "crimson"],
       levels: [
-        // Crimson Cleave slash scaling: Lv 1 starts small and compact, then grows every level up to Evolved Sanguine Nova.
-        { damage: 3, cooldown: 0.75, reach: 84, area: 1.00, count: 1, pierce: 99, knockback: 260, halfArc: 0.70 },
-        { damage: 4, cooldown: 0.67, reach: 116, area: 1.12, count: 1, pierce: 99, knockback: 270, halfArc: 0.92 },
-        { damage: 5, cooldown: 0.59, reach: 148, area: 1.24, count: 1, pierce: 99, knockback: 280, halfArc: 1.14 },
-        { damage: 6, cooldown: 0.51, reach: 180, area: 1.36, count: 1, pierce: 99, knockback: 290, halfArc: 1.36 },
+        // Crimson Cleave slash scaling: Lv 1 starts small and tight (reach 50, halfArc 0.46), then grows every level up to Evolved Sanguine Nova.
+        { damage: 3, cooldown: 0.75, reach: 50, area: 1.00, count: 1, pierce: 99, knockback: 260, halfArc: 0.46 },
+        { damage: 4, cooldown: 0.67, reach: 88, area: 1.12, count: 1, pierce: 99, knockback: 270, halfArc: 0.72 },
+        { damage: 5, cooldown: 0.59, reach: 128, area: 1.24, count: 1, pierce: 99, knockback: 280, halfArc: 1.00 },
+        { damage: 6, cooldown: 0.51, reach: 170, area: 1.36, count: 1, pierce: 99, knockback: 290, halfArc: 1.28 },
         { damage: 7, cooldown: 0.43, reach: 212, area: 1.48, count: 1, pierce: 99, knockback: 300, halfArc: 1.58 },
       ],
       visual: {
@@ -4330,8 +5146,9 @@ let roles = null;
 let grid = null;
 let swarm = null;
 let choreo = null;
-const CONCLAVE_TELEGRAPH_STYLE = Object.freeze({ color: "#ff3b5c", width: 3 });
-const BLIGHTED_TELEGRAPH_STYLE = Object.freeze({ color: "#ff7a2e", width: 3 });
+const SCARLET_TELEGRAPH_STYLE = Object.freeze({ color: "#ffc07a", width: 3.2 });
+const CONCLAVE_TELEGRAPH_STYLE = Object.freeze({ color: "#ffc07a", width: 3.2 });
+const BLIGHTED_TELEGRAPH_STYLE = Object.freeze({ color: "#ffc07a", width: 3.2 });
 const ROLE_TO_SPRITE = { fodder: "thrall", bruiser: "warden", ranged: "hexer", dasher: "vowhunter", miniboss: "overlord" };
 // Chapter II: Vespera's Glacial Cloister fields the Frostspire Conclave instead of the Scarlet Covenant (Crimson's mapping untouched).
 const ROLE_TO_SPRITE_CONCLAVE = { fodder: "conclaveThrall", bruiser: "conclaveGolem", ranged: "conclaveSeer", dasher: "conclaveShardslayer", miniboss: "conclaveWarden" };
@@ -4566,7 +5383,7 @@ function spawnIceLance(h, ang, L, heavy) {
 function iceLanceDetonate(b, pal) {
   // Boreal Cataclysm: heavy cryo-lances detonate into crystalline shockwaves on hit
   fx.shockwave(b.x, b.y, { startRadius: 8, endRadius: 96, lifeSec: 0.36, lineWidth: 5, colorOverLife: pal, blend: "lighter" });
-  fx.burst("iceshatter", b.x, b.y, { count: 16, blend: "lighter", colorOverLife: pal });
+  fx.burst("iceshatter", b.x, b.y, { count: 12, alpha: 0.42, blend: "lighter", colorOverLife: pal });
   juiceLight(b.x, b.y, { color: pal[1] || "#bff4ff", radius: 210, intensity: 1.5, life: 0.3 });
   for (const o of grid.queryCircle(b.x, b.y, 96)) {
     if (o.dead || b.hit.has(o)) continue;
@@ -4578,16 +5395,13 @@ function iceLanceDetonate(b, pal) {
 function castIceNova(h, N, reach, dmg, delayIdx) {
   h.swingT = 0.001; h.swingDir = h.facing || 1; meshDeformerStats.swings++;
   if (isCrimsonDungeon()) {
-    triggerSmartTileFire(h.x, h.y - 20, reach * 0.85, "iceNova");
-    triggerSmartTileShock(h.x, h.y - 20, reach * 0.95, "iceNova");
-    queueSmartTileWear(h.x, h.y - 16, Math.min(130, reach * 0.72), 0.25, 0.78, 0.70, "sigil");
-    spawnSmartTileCombatFlash(h.x, h.y - 20, { color: [0.55, 0.92, 1.0], radius: 140, intensity: 1.35, life: 0.18, priority: 2 });
+    glacialCombatFx(h.x, h.y - 20, "frostNova");
   }
   const pal = N.fx.colorOverLife;
   const lw = Math.max(2, N.fx.ribbonWidth);
   fx.shockwave(h.x, h.y - 30, { startRadius: Math.max(10, reach * (delayIdx ? 0.42 : 0.22)), endRadius: reach, lifeSec: 0.42, lineWidth: lw, colorOverLife: pal, blend: "lighter" });
   const shards = Math.min(22, Math.round(6 + N.fx.intensity * 14));
-  fx.burst("iceshatter", h.x, h.y - 30, { count: shards, blend: "lighter", colorOverLife: pal });
+  fx.burst("iceshatter", h.x, h.y - 30, { count: Math.min(12, shards), alpha: 0.42, blend: "lighter", colorOverLife: pal });
   juiceLight(h.x, h.y - 30, { color: pal[1] || "#9fe8ff", radius: reach * 1.3, intensity: 0.8 + N.fx.intensity * 0.6, bloom: 0.32, life: 0.3 });
   for (const e of grid.queryCircle(h.x, h.y - 30, reach + 48)) {
     if (e.dead) continue;
@@ -4676,6 +5490,7 @@ function stepVesperaWeapons(dt) {
     const bf = b.fx;
     const pal = bf ? bf.colorOverLife : ["#ffffff", "#8fe6ff", "#2f6fe0"];
     damageEnemy(e, b.dmg, b.x - b.vx * 0.05, b.y - b.vy * 0.05, { knock: b.knock, particles: "frostspark", sound: "hit" });
+    glacialCombatFx(b.x, b.y, b.heavy ? "frostDetonate" : "frostLance");
     fx.burst("frostspark", b.x, b.y, { angle: b.angle + Math.PI, spread: 1.1, colorOverLife: pal, blend: "lighter" });
     if (b.heavy) {
       iceLanceDetonate(b, pal);
@@ -4694,6 +5509,7 @@ function stepVesperaWeapons(dt) {
     if (e.dead || e.sigilCd.has(sg)) continue;
     e.sigilCd.set(sg, IR.cooldown);
     damageEnemy(e, IR.dmg, sg.x, sg.y, { knock: IR.knock, particles: "frostspark", sound: "sigil" });
+    glacialCombatFx(sg.x, sg.y, "frostShard");
     juiceLight(sg.x, sg.y, { color: IR.fx.colorOverLife[1] || "#8fe6ff", radius: IR.evolved ? 150 : 110, intensity: 1.1, life: 0.22 });
     if (IR.evolved) fx.burst("frostspark", sg.x, sg.y, { count: 4, blend: "lighter", colorOverLife: IR.fx.colorOverLife });
   }
@@ -4815,7 +5631,7 @@ function explodeSeedPod(b) {
   const pal = (b.fx && b.fx.colorOverLife) || ["#fff6b8", "#5aff8c", "#188f46"];
   const br = b.burstRadius || 56;
   fx.shockwave(b.x, b.y, { startRadius: 8, endRadius: br, lifeSec: 0.30, lineWidth: b.evolved ? 5 : 3.2, colorOverLife: pal, blend: "lighter" });
-  fx.burst("sporeburst", b.x, b.y, { count: b.evolved ? 14 : 8, blend: "lighter", colorOverLife: pal });
+  fx.burst("sporeburst", b.x, b.y, { count: b.evolved ? 12 : 8, alpha: 0.42, blend: "lighter", colorOverLife: pal });
   juiceLight(b.x, b.y, { color: pal[1] || "#5aff8c", radius: br * 1.45, intensity: b.evolved ? 1.2 : 0.85, bloom: 0.32, life: 0.22 });
   for (const o of grid.queryCircle(b.x, b.y, br + 36)) {
     if (o.dead || b.hit.has(o)) continue;
@@ -4860,7 +5676,7 @@ function stepDryaWeapons(dt) {
       state.slashes.push(slash);
       E.hits.add(slash, { group: "slash" });
       fx.slash(h.x, h.y - 40, { angle: sAim, sweep: TW.half * 2, radius: TW.reach * 0.96, thickness: Math.round(3 + wf.ribbonWidth * 1.9), lifeSec: TW.life, colorOverLife: wf.colorOverLife, blend: wf.blend });
-      fx.burst("thornspark", hx, hy, { count: Math.min(18, Math.round(6 + wf.intensity * 10)), angle: sAim, spread: TW.half * 1.2, colorOverLife: wf.colorOverLife, blend: wf.blend });
+      fx.burst("thornspark", hx, hy, { count: Math.min(12, Math.round(6 + wf.intensity * 6)), alpha: 0.42, angle: sAim, spread: TW.half * 1.2, colorOverLife: wf.colorOverLife, blend: wf.blend });
     }
     if (wf.vfxFlags.includes("evolvedBriar")) {
       fx.shockwave(h.x, h.y - 40, { startRadius: TW.reach * 0.30, endRadius: TW.reach * 1.15, lifeSec: 0.34, lineWidth: 5.5, colorOverLife: wf.colorOverLife, blend: "lighter" });
@@ -5599,11 +6415,48 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
   if (res && res.staggered) {
     pushPopup(e.x, e.y - e.h - 14, "STAGGER!", "#ffe38c");
   }
+  // Pass 4: Dynamic multi-kill hit-stop (35-50ms), directional camera micro-punch & swarm hit-recoil
+  let dynHitstop = 0.015;
+  if (killed) {
+    const nowT = state.t || 0;
+    pass4Feel.recentKillTimes.push(nowT);
+    while (pass4Feel.recentKillTimes.length && nowT - pass4Feel.recentKillTimes[0] > 0.18) {
+      pass4Feel.recentKillTimes.shift();
+    }
+    const multiKills = pass4Feel.recentKillTimes.length;
+    if (e.isBoss) {
+      dynHitstop = 0.15;
+      triggerCameraMicroPunch(kn.x, kn.y, 7.5);
+    } else if (multiKills >= 2) {
+      dynHitstop = clamp(0.035 + (multiKills - 2) * 0.005, 0.035, 0.050);
+      pass4Feel.multiKillHitStops++;
+      triggerCameraMicroPunch(kn.x, kn.y, clamp(4.2 + (multiKills - 2) * 0.8, 4.2, 6.8));
+    } else if (e.isElite || e.role !== "fodder") {
+      dynHitstop = 0.045;
+      triggerCameraMicroPunch(kn.x, kn.y, 5.2);
+    } else {
+      dynHitstop = 0.022;
+      triggerCameraMicroPunch(kn.x, kn.y, 3.2);
+    }
+  } else if (e.isBoss || e.isElite || e.role !== "fodder") {
+    dynHitstop = 0.038;
+    triggerCameraMicroPunch(kn.x, kn.y, 3.5);
+  }
+  if (dynHitstop >= 0.020) {
+    pass4Feel.hitStopsTriggered++;
+    const ms = Math.round(dynHitstop * 1000);
+    if (ms > pass4Feel.maxHitStopMs) pass4Feel.maxHitStopMs = ms;
+  }
+  e.recoilT = 0.13;
+  e.recoilDir = kn.x >= 0 ? 1 : -1;
+  e.whiteFlashFrames = 2;
+  if (!e.isBoss && !e.isElite) pass4Feel.swarmHitRecoils++;
+
   const cy = e.y - e.h * 0.5;
   const hj = hitJuice(E, {
     x: e.x, y: cy, from: { x: fromX, y: fromY },
     intensity: killed ? (e.isBoss ? 1.5 : 1.25) : 0.8,
-    hitstop: killed ? (e.isBoss ? 0.15 : (e.role === "fodder" ? 0.015 : 0.06)) : 0.015,
+    hitstop: dynHitstop,
     shake: killed ? (e.isBoss ? 0.55 : (e.role === "fodder" ? 0.05 : 0.22)) : (e.role === "fodder" ? 0.03 : 0.06),
     flash: false,
     particles: killed ? (e.isBoss ? "goldburst" : "deathburst") : (o.particles || "blood"),
@@ -5619,6 +6472,7 @@ function damageEnemy(e, dmg, fromX, fromY, opts) {
   e.flash = 1;
   if (killed) {
     juiceDecal(e.x, e.y + 2, e.role === "fodder" ? { rx: 11, ry: 5, life: 6 } : { rx: 20, ry: 8, life: 8 });
+    glacialCombatFx(e.x, e.y, "frostKill");
     if (e.role === "dasher") fx.clearTrail("dash-" + e.id);
     if (e.role !== "fodder" && !e.isBoss) {
       fx.shockwave(e.x, e.y - e.h * 0.4, { startRadius: 6, endRadius: e.role === "bruiser" ? 64 : 48, lifeSec: 0.3, lineWidth: 3.2, colorOverLife: ["#ffe2a0", "#ff4d6a", "#901020"], blend: "lighter" });
@@ -5746,8 +6600,8 @@ function damageDungeonBarricade(bar, dmg, hitX, hitY) {
         scarletMeltFrost(bar.x, bar.y, 170, "barricade");
       }
       fx.burst("goldburst", { x: bar.x, y: bar.y });
-      fx.burst("slashspark", bar.x, bar.y, { count: 18, colorOverLife: ["#ffe6b3", "#a85c28", "#4a2511"], blend: "lighter" });
-      fx.burst("spark", bar.x, bar.y, { count: 14, colorOverLife: ["#ff90a0", "#c81e3a", "#3a0812"], blend: "lighter" });
+      fx.burst("slashspark", bar.x, bar.y, { count: 12, alpha: 0.42, colorOverLife: ["#ffe6b3", "#a85c28", "#4a2511"], blend: "lighter" });
+      fx.burst("spark", bar.x, bar.y, { count: 10, alpha: 0.42, colorOverLife: ["#ff90a0", "#c81e3a", "#3a0812"], blend: "lighter" });
       fx.shockwave(bar.x, bar.y, { startRadius: 14, endRadius: 165, lifeSec: 0.38, lineWidth: 5.5, colorOverLife: ["#ffffff", "#ffd27a", "#b86b24"], blend: "lighter" });
       fx.shockwave(bar.x, bar.y, { startRadius: 8, endRadius: 112, lifeSec: 0.28, lineWidth: 3.5, colorOverLife: ["#ff8096", "#e02448", "#4a0818"], blend: "lighter" });
       fx.shake(0.38, 0.26);
@@ -5803,7 +6657,7 @@ function resolveSimpChoice(choiceIdx) {
     prog.heal(healAmt);
     syncHeroFromProg();
     const gained = Math.max(1, Math.round(prog.health.hp - before) || healAmt);
-    fx.burst("slashspark", h.x, h.y - 24, { count: 18, colorOverLife: ["#ffd0dc", "#ff2855", "#6a081e"], blend: "lighter" });
+    fx.burst("slashspark", h.x, h.y - 24, { count: 12, alpha: 0.42, colorOverLife: ["#ffd0dc", "#ff2855", "#6a081e"], blend: "lighter" });
     fx.shockwave(h.x, h.y - 20, { startRadius: 12, endRadius: 145, lifeSec: 0.38, lineWidth: 4.5, colorOverLife: ["#ffe0e8", "#ff2a5a", "#5a0618"], blend: "lighter" });
     juiceLight(h.x, h.y - 24, { color: "#ff3860", radius: 240, intensity: 1.45, life: 0.42 });
     pushPopup(h.x, h.y - HERO_H - 8, "CONSUMED SIMP! +" + gained + " HP", "#ff7088");
@@ -5839,7 +6693,7 @@ function stepActiveSimp(dt) {
   s.t -= dt;
   s.bob += dt * 9.5;
   if (s.t <= 0) {
-    fx.burst("slashspark", s.x, s.y - 18, { count: 14, colorOverLife: ["#ffe0ea", s.type.color, "#5c0c20"], blend: "lighter" });
+    fx.burst("slashspark", s.x, s.y - 18, { count: 10, alpha: 0.42, colorOverLife: ["#ffe0ea", s.type.color, "#5c0c20"], blend: "lighter" });
     fx.shockwave(s.x, s.y - 16, { startRadius: 8, endRadius: 88, lifeSec: 0.30, lineWidth: 3, colorOverLife: ["#ffffff", s.type.color, "#4a0818"], blend: "lighter" });
     state.popups.push({ x: s.x, y: s.y - 42, text: "SIMP EXHAUSTED!", t: 0, color: "#ffb8c8" });
     toasts.push("SIMP EXHAUSTED!");
@@ -5913,7 +6767,7 @@ function stepDungeonPOIs() {
     state.poisCollected = (state.poisCollected || 0) + 1;
     if (poi._light) { lighting.remove(poi._light); poi._light = null; }
     fx.burst("goldburst", { x: poi.x, y: poi.y - 12 });
-    fx.burst("slashspark", poi.x, poi.y - 12, { count: 16, colorOverLife: ["#ffffff", poi.lightColor || "#facc15", "#c81e3a"], blend: "lighter" });
+    fx.burst("slashspark", poi.x, poi.y - 12, { count: 12, alpha: 0.42, colorOverLife: ["#ffffff", poi.lightColor || "#facc15", "#c81e3a"], blend: "lighter" });
     fx.shockwave(poi.x, poi.y, { startRadius: 16, endRadius: 185, lifeSec: 0.44, lineWidth: 5, colorOverLife: ["#ffffff", poi.lightColor || "#facc15", "#7d293e"], blend: "lighter" });
     fx.shockwave(poi.x, poi.y, { startRadius: 10, endRadius: 120, lifeSec: 0.30, lineWidth: 3.5, colorOverLife: ["#fff6d6", "#ff4868", "#4a0818"], blend: "lighter" });
     juiceLight(poi.x, poi.y, { color: poi.lightColor || "#facc15", radius: 290, intensity: 1.55, life: 0.48 });
@@ -6208,6 +7062,8 @@ function stepCombat(dt) {
       }
     }
     if (e.hurtT > 0 && !e.isBoss) e.hurtT -= dt;
+    if (e.recoilT > 0) e.recoilT = Math.max(0, e.recoilT - dt);
+    if (e.flash > 0) e.flash = Math.max(0, e.flash - dt * 7);
     if (h.x !== e.x) e.facing = h.x < e.x ? -1 : 1;
     for (const [k, v] of e.sigilCd) { if (v - dt <= 0) e.sigilCd.delete(k); else e.sigilCd.set(k, v - dt); }
   }
@@ -6301,7 +7157,7 @@ function stepCombat(dt) {
         state.slashes.push(slash);
         E.hits.add(slash, { group: "slash" });
         fx.slash(h.x, h.y - 40, { angle: sAim, sweep: CL.half * 2, radius: CL.reach * 0.96, thickness: Math.round(3 + cf.ribbonWidth * 1.9), lifeSec: CL.life, colorOverLife: cf.colorOverLife, blend: cf.blend });
-        fx.burst("slashspark", hx, hy, { count: Math.min(18, Math.round(6 + cf.intensity * 10)), angle: sAim, spread: CL.half * 1.2, colorOverLife: cf.colorOverLife, blend: cf.blend });
+        fx.burst("slashspark", hx, hy, { count: Math.min(12, Math.round(6 + cf.intensity * 6)), alpha: 0.42, angle: sAim, spread: CL.half * 1.2, colorOverLife: cf.colorOverLife, blend: cf.blend });
       }
       if (cf.vfxFlags.includes("evolvedNova")) {
         fx.shockwave(h.x, h.y - 40, { startRadius: CL.reach * 0.32, endRadius: CL.reach * 1.15, lifeSec: 0.32, lineWidth: 5, colorOverLife: cf.colorOverLife, blend: "lighter" });
@@ -6452,7 +7308,7 @@ function stepCombat(dt) {
         state.cleaveKills = (state.cleaveKills || 0) + 1;
         state.cleaveKillT = 0;
         if (state.cleaveKills >= 3 && state.cleaveKills % 3 === 0) {
-          fx.burst("cleaveflare", e.x, e.y - e.h * 0.5, { angle: sl.aim, spread: 1.2, blend: "lighter" });
+          fx.burst("cleaveflare", e.x, e.y - e.h * 0.5, { count: 10, alpha: 0.42, angle: sl.aim, spread: 1.2, blend: "lighter" });
           fx.shockwave(h.x, h.y - 40, { startRadius: sl.reach * 0.45, endRadius: sl.reach * 1.22, lifeSec: 0.28, lineWidth: 4, colorOverLife: ["#ffffff", "#ffd27a", "#ff3a5a"], blend: "lighter" });
           juiceLight(e.x, e.y - e.h * 0.5, { color: "#ffd27a", radius: 200, intensity: 1.4, life: 0.3 });
           fx.shake(0.2, 0.18, { dirX: Math.cos(sl.aim), dirY: Math.sin(sl.aim) });
@@ -6498,7 +7354,7 @@ function stepCombat(dt) {
           state.monolithHintShown = true;
           state.monolithHintTimer = 5.0;
           state.monolithHintTarget = rm;
-          toasts.push("RELIQUARY MONOLITH · STRIKE TO SHATTER FOR BLOOD-WAVE & KITING LANE!");
+          toasts.push(isGlacialCloisterDungeon() ? "FROST-CRYSTAL RELIQUARY · STRIKE TO SHATTER FOR FROST-WAVE & KITING LANE!" : "RELIQUARY MONOLITH · STRIKE TO SHATTER FOR BLOOD-WAVE & KITING LANE!");
         }
         for (const sl of state.slashes) {
           if (sl.hit.has(rm)) continue;
@@ -6663,9 +7519,22 @@ function drawEnemy(e) {
     drawEllipseStroke(ctx, e.x, e.y + 1, rx, ry, { color: rimCol, width: e.isBoss ? 2.4 : 1.6, alpha: e.isBoss ? 0.86 : 0.62 });
   }
   const sq = E.impact ? (E.impact.state(e) && E.impact.state(e).squash) : null;
-  const sx = sq ? sq.sx : 1, sy = sq ? sq.sy : 1;
-  withTransform(ctx, e.x, e.y, 0, e.facing * sx, sy, () => {
+  const recP = (!e.isBoss && !e.isElite && e.recoilT > 0) ? clamp(e.recoilT / 0.13, 0, 1) : 0;
+  const recAngle = recP * 0.24 * (e.recoilDir || 1);
+  const sx = (sq ? sq.sx : 1) * (1 + recP * 0.14), sy = (sq ? sq.sy : 1) * (1 - recP * 0.10);
+  withTransform(ctx, e.x, e.y, recAngle, e.facing * sx, sy, () => {
     const eImg = IMG[e.sprite];
+    const isConclaveMob = isVespera() || String(e.sprite || "").startsWith("conclave");
+    // Fast zero-convolution 2px directional silhouette rim (L* 68 bone #ada596 / cyan #5bb1c4)
+    const eRimSilhouette = isConclaveMob
+      ? "brightness(0) invert(0.68) sepia(0.85) hue-rotate(155deg) saturate(1.45)"
+      : "brightness(0) invert(0.68) sepia(0.18)";
+    const eLiftBright = isConclaveMob ? 1.48 : (e.sprite === "crawler" || e.sprite === "warden" || e.isBoss ? 1.72 : 2.05);
+    if (eImg) {
+      drawSprite(ctx, eImg, -2, bob - 1, { w: e.w, h: e.h, anchorY: 1, alpha: 0.92, filter: eRimSilhouette });
+      drawSprite(ctx, eImg, 2, bob - 1, { w: e.w, h: e.h, anchorY: 1, alpha: 0.92, filter: eRimSilhouette });
+      drawSprite(ctx, eImg, 0, bob - 2, { w: e.w, h: e.h, anchorY: 1, alpha: 0.95, filter: eRimSilhouette });
+    }
     // Sprite Mesh Deformer v1 on heroes, bosses and elites only; regular swarm mobs use the standard fast sprite draw.
     const useMesh = eImg && isCrimsonDungeon() && (e.isBoss || e.isElite);
     if (useMesh) {
@@ -6678,12 +7547,20 @@ function drawEnemy(e) {
       guardAndRecordMesh(m);
       drawDeformedSprite(ctx, eImg, m, { x: -e.w * 0.5, y: bob - e.h, w: e.w, h: e.h }, {
         uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true,
+        tint: isConclaveMob ? "#c8eaf2" : "#e8dfd0",
+        tintAlpha: isConclaveMob ? 0.20 : 0.32,
         flash: e.flash > 0 ? clamp(e.flash * 0.85, 0, 0.9) : 0,
       });
       if (e.isBoss || e.isElite) meshDeformerStats.bossDraws++;
       else { meshDeformerStats.enemyDraws++; meshDeformEnemiesThisFrame++; }
     } else {
-      drawSprite(ctx, eImg, 0, bob, { w: e.w, h: e.h, anchorY: 1, flash: e.flash > 0 ? 1 + e.flash * 2.2 : undefined });
+      if (e.whiteFlashFrames > 0) {
+        drawSprite(ctx, eImg, 0, bob, { w: e.w, h: e.h, anchorY: 1, filter: "brightness(0) invert(1)" });
+        e.whiteFlashFrames--;
+      } else {
+        const eFilter = "brightness(" + (e.flash > 0 ? (eLiftBright + e.flash * 1.4).toFixed(2) : eLiftBright.toFixed(2)) + ") contrast(1.04)";
+        drawSprite(ctx, eImg, 0, bob, { w: e.w, h: e.h, anchorY: 1, filter: eFilter });
+      }
     }
   });
   if (!e.isBoss && e.hp < e.maxHp && e.hurtT > 0) {
@@ -6756,6 +7633,7 @@ function openTitle() { initialBootMode = "title"; reset(); }
 function reset() {
   fx.clear();
   lighting.clear();
+  resetPass4FeelCounters();
   state = {
     t: 0, tick: 0,
     hero: { x: WORLD_W / 2, y: WORLD_H / 2, vx: 0, vy: 0, hp: 20, maxHp: 20, facing: 1, moving: 0, moveBlend: 0, lean: 0, bobOffset: 0,
@@ -6881,8 +7759,46 @@ function readMove() {
   return { x: 0, y: 0, mag: 0, aimX: 0 };
 }
 
-function viewX() { return cam.x - VIEW_W / 2; }
-function viewY() { return cam.y - VIEW_H / 2; }
+// Render interpolation (fixed 60 Hz logic -> variable display refresh): during render() the camera and moving
+// entities are shown blended between the previous and current logic tick by the loop alpha, then restored.
+let renderCamOverride = null;
+const SMOOTH_SUBPIXEL_CAMERA = true;
+const SMOOTH_RENDER_INTERP = true;
+function viewX() { return (renderCamOverride ? renderCamOverride.x : cam.x) - VIEW_W / 2 + (renderCamOverride ? 0 : pass4CamPunch.ox); }
+function viewY() { return (renderCamOverride ? renderCamOverride.y : cam.y) - VIEW_H / 2 + (renderCamOverride ? 0 : pass4CamPunch.oy); }
+
+let motionPrev = null;
+const MOTION_LISTS = ["enemies", "gems", "heals", "sigils", "bolts", "slashes", "enemyProjectiles", "popups", "ambientCritters"];
+function captureMotionPrev() {
+  if (!state || !state.hero) { motionPrev = null; return; }
+  const m = { tick: state.tick, camX: cam.x, camY: cam.y, objs: new Map() };
+  const put = (o) => { if (o && typeof o.x === "number" && typeof o.y === "number") m.objs.set(o, [o.x, o.y]); };
+  put(state.hero);
+  put(state.activeSimp);
+  for (const k of MOTION_LISTS) { const arr = state[k]; if (Array.isArray(arr)) for (const o of arr) put(o); }
+  motionPrev = m;
+}
+function beginRenderInterp(alpha) {
+  if (!SMOOTH_RENDER_INTERP || !motionPrev || !state || !state.hero || state.mode === "title") return null;
+  const a = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1;
+  if (a >= 0.999) return null;
+  const saved = [];
+  // camera: skip if it teleported (stage reset / jump)
+  if (Math.abs(cam.x - motionPrev.camX) < 240 && Math.abs(cam.y - motionPrev.camY) < 240) {
+    renderCamOverride = { x: motionPrev.camX + (cam.x - motionPrev.camX) * a, y: motionPrev.camY + (cam.y - motionPrev.camY) * a };
+  }
+  for (const [o, p] of motionPrev.objs) {
+    const dx = o.x - p[0], dy = o.y - p[1];
+    if (Math.abs(dx) > 120 || Math.abs(dy) > 120) continue; // teleports / respawns draw at the current position
+    saved.push(o, o.x, o.y);
+    o.x = p[0] + dx * a;
+    o.y = p[1] + dy * a;
+  }
+  return () => {
+    renderCamOverride = null;
+    for (let i = 0; i < saved.length; i += 3) { saved[i].x = saved[i + 1]; saved[i].y = saved[i + 2]; }
+  };
+}
 
 function stepUi(dt) {
   toasts.tick(dt);
@@ -7015,6 +7931,9 @@ function step(dt) {
     if (nv.anim) nv.anim.step(dt);
     if (nv.comboT > 0) nv.comboT = Math.max(0, nv.comboT - dt);
   }
+  stepHeroSurfaceFootsteps(h, speed, dt);
+  stepMonolithShatterPhysics(dt);
+  stepCameraMicroPunch(dt);
   // Vespera & Drya: subtle movement sparkles (tick-driven, never consumes E.rng)
   if (isVespera() && h.moveBlend > 0.25 && state.tick % 5 === 0) {
     fx.burst("frostdust", h.x - h.facing * 10, h.y - 6, { blend: "lighter" });
@@ -7217,21 +8136,21 @@ function drawLandmark(l) {
       const ring = prog && state.mode !== "title" ? prog.pacingNow().ringIndex : 0;
       const flare = clamp(ring / 6, 0, 1);
       const pulse = clamp(0.64 + 0.18 * flare + (0.12 + 0.08 * flare) * Math.sin(state.t * (1.4 + 0.25 * ring) + l.x * 0.01), 0, 1);
-      drawDecal(ctx, IMG.rootSeal, l.x, l.y, l.w, l.h, pulse);
+      drawSprite(ctx, IMG.rootSeal, l.x, l.y, { w: l.w, h: l.h, alpha: clamp(pulse * 0.62, 0.32, 0.54), filter: "brightness(0.55) saturate(0.42)" });
       return;
     }
     if (clo) {
-      // frost-rune seals subtly pulse and flare brighter cyan as the rings escalate
+      // Band 2: clamp decal-frost-seal strictly below L* 26 so floor decals never outshine enemies
       const ring = prog && state.mode !== "title" ? prog.pacingNow().ringIndex : 0;
       const flare = clamp(ring / 6, 0, 1);
-      const pulse = clamp(0.62 + 0.2 * flare + (0.12 + 0.1 * flare) * Math.sin(state.t * (1.6 + 0.25 * ring) + l.x * 0.01), 0, 1);
-      drawDecal(ctx, IMG.frostSeal, l.x, l.y, l.w, l.h, pulse);
+      const pulse = clamp(0.52 + 0.14 * flare + (0.08 + 0.06 * flare) * Math.sin(state.t * (1.6 + 0.25 * ring) + l.x * 0.01), 0.34, 0.58);
+      drawSprite(ctx, IMG.frostSeal, l.x, l.y, { w: l.w, h: l.h, alpha: pulse, filter: "brightness(0.42) saturate(0.38)" });
       return;
     }
-    const pulse = 0.78 + 0.14 * Math.sin(state.t * 1.8 + l.x * 0.01);
-    drawDecal(ctx, IMG.rune, l.x, l.y, l.w, l.h, pulse);
+    const pulse = 0.54 + 0.08 * Math.sin(state.t * 1.8 + l.x * 0.01);
+    drawSprite(ctx, IMG.rune, l.x, l.y, { w: l.w, h: l.h, alpha: pulse, filter: "brightness(0.56) saturate(0.44)" });
   } else if (l.kind === "banner") {
-    drawDecal(ctx, IMG.shadow, l.x, l.y - 2, 64, 22, 0.78);
+    drawOctagonalStonePlinth(ctx, l.x, l.y - 1, { rx: 26, ry: 11, rise: 7, footMode: "pole" });
     const bImg = IMG.bannerGlacial || IMG.lantern;
     if (bImg) {
       resetMesh(PROP_DEFORM_MESH);
@@ -7242,17 +8161,11 @@ function drawLandmark(l) {
       meshDeformerStats.propDraws++;
     }
   } else if (l.kind === "brazier") {
-    // Grounded directional dark contact shadow tucked beneath the legs (zero muddy IMG.aura floor smear on Scarlet Chasm)
-    if (isScarletChasmActive()) {
-      drawDecal(ctx, IMG.shadow, l.x + 4, l.y - 1, 72, 22, 0.62);
-      drawDecal(ctx, IMG.shadow, l.x + 1, l.y - 2, 50, 15, 0.58);
-    } else {
-      drawDecal(ctx, IMG.shadow, l.x + 5, l.y + 1, 82, 26, 0.86);
-      drawDecal(ctx, IMG.shadow, l.x, l.y - 1, 56, 18, 0.70);
-      if (!clo && !con && IMG.aura) {
-        const flicker = 0.22 + 0.04 * Math.sin(state.t * 6.8 + l.x * 0.03);
-        drawDecal(ctx, IMG.aura, l.x, l.y - 2, 132, 54, flicker);
-      }
+    // Carved octagonal stone plinth + tight per-foot/pedestal contact AO (eliminates floating tripod oval)
+    drawOctagonalStonePlinth(ctx, l.x, (clo || con) ? (l.y - 3) : (l.y - 11), { rx: 34, ry: 14, rise: 9, footMode: (clo || con) ? "pedestal" : "tripod" });
+    if (!isScarletChasmActive() && !clo && !con && IMG.aura) {
+      const flicker = 0.22 + 0.04 * Math.sin(state.t * 6.8 + l.x * 0.03);
+      drawDecal(ctx, IMG.aura, l.x, l.y - 2, 132, 54, flicker);
     }
     const bImg = clo ? IMG.lantern : (con && IMG.sporeLantern ? IMG.sporeLantern : IMG.brazier);
     const bw = clo ? 74 : (con ? 70 : 78), bh = clo ? 104 : (con ? 108 : 104);
@@ -7343,9 +8256,21 @@ function drawHero() {
   const shW = 70 * (1 + bob / 40);
   drawDecal(ctx, IMG.shadow, h.x, h.y + 2, shW, 24, 0.9);
   if (!(isScarletChasmActive() && renderLayer <= 3)) drawDecal(ctx, IMG.aura, h.x, h.y + 2, 92, 34, 0.55 + 0.15 * Math.sin(state.t * 2.4));
-  const blink = h.inv > 0 && Math.floor(h.inv * 18) % 2 === 0 ? 0.45 : 1;
+  const iBlinkOn = h.inv > 0 && Math.floor(h.inv * 18) % 2 === 0;
+  // Keep Vespera & all heroes >= 0.78 opacity during i-frame blinks with a high-contrast gold/ivory rim pulse
+  const blink = iBlinkOn ? 0.78 : 1;
   const dw = HERO_H * aspect / breath, dh = HERO_H * breath * squash;
+  // Fast zero-convolution 2px gold/ivory (L* 80) directional silhouette rim
+  const heroRimSil = iBlinkOn
+    ? "brightness(0) invert(0.92) sepia(0.45) saturate(1.4)"
+    : "brightness(0) invert(0.82) sepia(0.48) saturate(1.35)";
+  const needsHeroLift = !isVespera(); // Vespera is already L* 52.3; Crimson (18.6) & Drya (18.4) lift into L* 44-56
   withTransform(ctx, h.x, h.y, h.lean, h.facing, 1, () => {
+    if (heroImg) {
+      drawSprite(ctx, heroImg, -2, bob - 1, { w: dw, h: dh, anchorY: 1, alpha: blink, filter: heroRimSil });
+      drawSprite(ctx, heroImg, 2, bob - 1, { w: dw, h: dh, anchorY: 1, alpha: blink, filter: heroRimSil });
+      drawSprite(ctx, heroImg, 0, bob - 2, { w: dw, h: dh, anchorY: 1, alpha: blink, filter: heroRimSil });
+    }
     if (heroImg && isCrimsonDungeon()) {
       resetMesh(HERO_DEFORM_MESH);
       applyJellyBounce(HERO_DEFORM_MESH, { phase: state.t * 2.8, amplitude: 0.032 * (0.4 + 0.6 * idle), decay: 0, anchorY: 1 });
@@ -7359,10 +8284,15 @@ function drawHero() {
       guardAndRecordMesh(HERO_DEFORM_MESH);
       drawDeformedSprite(ctx, heroImg, HERO_DEFORM_MESH, { x: -dw * 0.5, y: bob - dh, w: dw, h: dh }, {
         uvInsetPx: 0.5, clampUV: true, footPlant: true, preventFoldOver: true, alpha: blink,
+        tint: needsHeroLift ? "#f5ebd6" : undefined,
+        tintAlpha: needsHeroLift ? 0.34 : 0,
+        flash: iBlinkOn ? 0.26 : 0,
+        flashColor: "#f5e6b3",
       });
       meshDeformerStats.heroDraws++;
     } else {
-      drawSprite(ctx, heroImg, 0, bob, { w: dw, h: dh, anchorY: 1, alpha: blink });
+      const hFilter = needsHeroLift ? "brightness(1.85) contrast(1.04)" : undefined;
+      drawSprite(ctx, heroImg, 0, bob, { w: dw, h: dh, anchorY: 1, alpha: blink, filter: hFilter });
     }
   });
   if (!(isScarletChasmActive() && renderLayer <= 4)) {
@@ -7526,7 +8456,7 @@ function drawHud() {
     labelRight(mulPct > 0 ? ("+" + mulPct + "% DMG · " + nv.xp + "/" + nv.nextXp) : (nv.xp + "/" + nv.nextXp), mx + mw - 9, my + 15, 9.5, "#f5e6cc");
     drawBar(ctx, mx + 9, my + 21, mw - 18, 6, pct, { bg: "#1a060e", fill: col });
     if (nv.comboT > 0 && nv.lastCombo) {
-      labelLeft(nv.lastCombo + " ×" + nv.combos, mx + 2, my + mh + 13, 10, "#ffd87a");
+      labelLeft(masteryComboLabel(nv.lastCombo) + " ×" + nv.combos, mx + 2, my + mh + 13, 10, isVespera() ? "#9fe8ff" : (isDrya() ? "#9dffb8" : "#ffd87a"));
     }
   }
 
@@ -7697,7 +8627,7 @@ function drawHud() {
     if (state.monolithHintTimer > 0) {
       const bw = 468, bh = 28, bx = Math.round((VIEW_W - bw) / 2), by = VIEW_H - 106;
       drawGothicBrassFrame(bx, by, bw, bh, { bg: "rgba(18, 6, 14, 0.92)", innerBg: "rgba(38, 10, 24, 0.88)", rim: "#ff6b8b", hi: "#ffe694" });
-      label("RELIQUARY MONOLITH · STRIKE TO SHATTER FOR BLOOD-WAVE & KITING LANE", VIEW_W / 2, by + 18, 10, "#ffe8b8");
+      label(isGlacialCloisterDungeon() ? "FROST-CRYSTAL RELIQUARY · STRIKE TO SHATTER FOR FROST-WAVE & KITING LANE" : "RELIQUARY MONOLITH · STRIKE TO SHATTER FOR BLOOD-WAVE & KITING LANE", VIEW_W / 2, by + 18, 10, "#ffe8b8");
     }
   }
 
@@ -8187,7 +9117,8 @@ function render() {
   const shake = fx.getShakeOffset ? fx.getShakeOffset() : fx.offset();
   const vx = viewX(), vy = viewY();
   // integer-aligned camera so the combineAB mask cache and the live Smart Tile / 2D passes never disagree by 1 px
-  const camX = Math.round(vx), camY = Math.round(vy);
+  // Smooth pacing: keep the camera sub-pixel so slow camera drift (lookahead easing) no longer snaps in 0/1 px steps.
+  const camX = SMOOTH_SUBPIXEL_CAMERA ? vx : Math.round(vx), camY = SMOOTH_SUBPIXEL_CAMERA ? vy : Math.round(vy);
   meshDeformEnemiesThisFrame = 0;
   const relq = isHandcraftedDungeon();
   const dTheme = activeDungeonTheme();
@@ -8300,6 +9231,8 @@ function render() {
               drawScarletPaintedRoomPlates(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
               drawScarletDropOffSkirt(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
               drawScarletLayer3FloorArchitecture(targetCtx, 0.92);
+              drawArchitecturalGrounding(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
+              drawBasinWaterShimmer(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
               drawScarletLayer4Medallions(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
               drawScarletLayer4Sconces(targetCtx, mapCam.x, mapCam.y, mapCam.w, mapCam.h);
             } else if (useScarletChasm) {
@@ -8310,9 +9243,9 @@ function render() {
         {
           lights: ovMode
             ? (isGlacialCloisterDungeon() ? [
-                { x: 50 * 40, y: 65 * 40, radius: 560, intensity: 1.35, color: [0.58, 0.88, 1.0], z: 120 },
-                { x: 50 * 40, y: 40 * 40, radius: 700, intensity: 1.40, color: [0.64, 0.90, 1.0], z: 140 },
-                { x: 50 * 40, y: 15 * 40, radius: 580, intensity: 1.45, color: [0.52, 0.82, 1.0], z: 120 },
+                { x: 50 * 40, y: 65 * 40, radius: 560, intensity: 0.40, color: [0.76, 0.88, 0.96], z: 120 },
+                { x: 50 * 40, y: 40 * 40, radius: 700, intensity: 0.42, color: [0.78, 0.90, 0.98], z: 140 },
+                { x: 50 * 40, y: 15 * 40, radius: 580, intensity: 0.42, color: [0.74, 0.86, 0.96], z: 120 },
                 { x: 17 * 40, y: 40 * 40, radius: 540, intensity: 1.30, color: [0.46, 0.86, 1.0], z: 120 },
                 { x: 83 * 40, y: 40 * 40, radius: 540, intensity: 1.30, color: [0.46, 0.86, 1.0], z: 120 },
               ] : [
@@ -8376,6 +9309,10 @@ function render() {
         });
         if (useScarletChasm) drawScarletPaintedRoomPlates(ctx, camX, camY, VIEW_W, VIEW_H);
         if (useScarletChasm) drawScarletDropOffSkirt(ctx, camX, camY, VIEW_W, VIEW_H);
+        if (useScarletChasm) {
+          drawArchitecturalGrounding(ctx, camX, camY, VIEW_W, VIEW_H);
+          drawBasinWaterShimmer(ctx, camX, camY, VIEW_W, VIEW_H);
+        }
       }
       if (useScarletChasm && !smartTileDebugMode) {
         drawScarletLayer4Lighting(ctx);
@@ -8416,9 +9353,11 @@ function render() {
     // Enemy Roles v1 + Wave Choreography v1 telegraphs (Sprite System v2.7 draw helpers, zero raw ctx calls)
     // Chapter II: Conclave danger telegraphs in high-contrast frost-crimson with a wider stroke so they read on the dark sapphire mirror-ice
     // Chapter III: Blighted Order danger telegraphs in high-contrast toxic-amber so they read clearly on the dark moss-obsidian Conservatory floor
-    const teleStyle = isVespera() ? CONCLAVE_TELEGRAPH_STYLE : (isDrya() ? BLIGHTED_TELEGRAPH_STYLE : undefined);
+    const teleStyle = isVespera() ? CONCLAVE_TELEGRAPH_STYLE : (isDrya() ? BLIGHTED_TELEGRAPH_STYLE : SCARLET_TELEGRAPH_STYLE);
     drawTelegraphs(ctx, roles.getActiveTelegraphs(), modules.spriteSystem, teleStyle);
     waveChoreography.drawTelegraphs(ctx, choreo.getActiveTelegraphs(), modules.spriteSystem, teleStyle);
+    drawSurfaceFootsteps(ctx, visX, visY, visW, visH);
+    drawMonolithShatterDust(ctx, visX, visY, visW, visH);
     drawPickups();
     if (isVespera()) drawIceShards(true); else if (isDrya()) drawSporeRing(true); else drawSigils(true);
     const solids = state.landmarks.filter((l) => l.kind !== "rune").map((l) => ({ l, y: l.y }));
@@ -8437,6 +9376,7 @@ function render() {
     }
     if (isVespera()) drawIceShards(false); else if (isDrya()) drawSporeRing(false); else drawSigils(false);
     if (isVespera()) drawIceLances(); else if (isDrya()) drawSeedPods(); else drawBolts();
+    drawMonolithShatterChunks(ctx, visX, visY, visW, visH);
     drawSlashes();
     // Effects System v2 world pass: trails, afterimages, additive sparks, shockwaves, slash smears
     fx.drawWorld(ctx);
@@ -8753,9 +9693,15 @@ if (typeof window !== "undefined") {
         transientLightsSpawned: smartTileTransientSpawned,
         transientLightsActive: smartTileTransientLights.length,
         carpetSteps: smartTileCarpetSteps,
+        pass4: { texelDensity: pass4TexelReport, feel: pass4Feel },
         persistentLightCount: smartTilePersistentLightCount,
         combatLightCount: smartTileCombatLightCount,
         persistentEvictions: smartTilePersistentEvictions,
+        basinPersistentCount: smartTileBasinPersistentCount,
+        basinInCombatSlots: smartTileBasinCombatSlotCount,
+        combatSlotsTotal: SMART_TILE_COMBAT_LIGHT_SLOTS,
+        combatSlotsAvailable: SMART_TILE_COMBAT_LIGHT_SLOTS,
+        glacialCombatFxSpawned,
         lightBudget: { persistentSlots: "0-9", combatSlots: "10-15" },
         stageId: state ? (state.crimsonStage || selectedCrimsonStage) : selectedCrimsonStage,
         basinCount: smartTileBasins.length,
@@ -8863,9 +9809,10 @@ if (typeof window !== "undefined") {
 reset();
 loadAssets(ART).then((imgs) => {
   IMG = imgs;
+  normalizeSpriteTexelDensities(IMG);
   loop.on("input", () => { input.step(); syncPointer(); });
-  loop.on("logic", (e) => step(e.dt));
-  loop.on("render", () => render());
+  loop.on("logic", (e) => { captureMotionPrev(); step(e.dt); });
+  loop.on("render", (e) => { const restoreMotion = beginRenderInterp(e ? e.alpha : 1); try { render(); } finally { if (restoreMotion) restoreMotion(); } });
   loop.start();
 }).catch((err) => { console.error("[booba survivors] fatal:", err); });
 

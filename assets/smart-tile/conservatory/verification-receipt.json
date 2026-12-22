@@ -20,7 +20,7 @@
           "p99_L": 27.883,
           "mean_chroma": 2.772,
           "max_chroma": 13.054,
-          "normal_xy_variance": 0.129,
+          "normal_xy_variance": 0.027,
           "pass": true
         },
         "conservatory_carpet": {
@@ -32,7 +32,7 @@
           "p99_L": 31.6,
           "mean_chroma": 17.18,
           "max_chroma": 19.388,
-          "normal_xy_variance": 0.078,
+          "normal_xy_variance": 0.022,
           "pass": true
         },
         "conservatory_water": {
@@ -44,7 +44,7 @@
           "p99_L": 31.6,
           "mean_chroma": 9.143,
           "max_chroma": 17.705,
-          "normal_xy_variance": 0.111,
+          "normal_xy_variance": 0.025,
           "pass": true
         }
       },
@@ -108,19 +108,19 @@
     "4_normal_bounds_and_base_floor_id": {
       "normals": {
         "conservatory_flagstone": {
-          "max_len_sq": 0.81461,
+          "max_len_sq": 0.22075,
           "pass": true
         },
         "conservatory_carpet": {
-          "max_len_sq": 0.56486,
+          "max_len_sq": 0.21496,
           "pass": true
         },
         "conservatory_water": {
-          "max_len_sq": 0.79775,
+          "max_len_sq": 0.19909,
           "pass": true
         },
         "conservatory_pillar": {
-          "max_len_sq": 0.82679,
+          "max_len_sq": 0.37466,
           "pass": true
         }
       },
@@ -145,8 +145,8 @@
       "p99_L": 27.88294,
       "mean_chroma": 2.77212,
       "max_chroma": 13.05446,
-      "normal_xy_variance": 0.12943,
-      "normal_max_len_sq": 0.81461,
+      "normal_xy_variance": 0.02705,
+      "normal_max_len_sq": 0.22075,
       "max_linear_luma": 0.0691,
       "max_srgb_channel": 0.29964,
       "clipped_highlight_fraction_gt_0.95": 0.0,
@@ -156,7 +156,7 @@
         "illum_ratio_p95": 1.2217865290701775
       },
       "height_std": 0.2241,
-      "roughness_mean": 0.84,
+      "roughness_mean": 0.8264,
       "emissive_max": 0.0
     },
     "conservatory_carpet": {
@@ -170,8 +170,8 @@
       "p99_L": 31.6,
       "mean_chroma": 17.17971,
       "max_chroma": 19.3881,
-      "normal_xy_variance": 0.07804,
-      "normal_max_len_sq": 0.56486,
+      "normal_xy_variance": 0.0219,
+      "normal_max_len_sq": 0.21496,
       "max_linear_luma": 0.06909,
       "max_srgb_channel": 0.35357,
       "clipped_highlight_fraction_gt_0.95": 0.0,
@@ -181,7 +181,7 @@
         "illum_ratio_p95": 1.10332058141235
       },
       "height_std": 0.19443,
-      "roughness_mean": 0.85302,
+      "roughness_mean": 0.8474,
       "emissive_max": 0.0
     },
     "conservatory_water": {
@@ -195,8 +195,8 @@
       "p99_L": 31.59981,
       "mean_chroma": 9.1426,
       "max_chroma": 17.70458,
-      "normal_xy_variance": 0.11065,
-      "normal_max_len_sq": 0.79775,
+      "normal_xy_variance": 0.02461,
+      "normal_max_len_sq": 0.19909,
       "max_linear_luma": 0.0691,
       "max_srgb_channel": 0.36365,
       "clipped_highlight_fraction_gt_0.95": 0.0,
@@ -206,7 +206,7 @@
         "illum_ratio_p95": 1.1880117865534459
       },
       "height_std": 0.21216,
-      "roughness_mean": 0.17411,
+      "roughness_mean": 0.3547,
       "emissive_max": 0.0
     },
     "conservatory_pillar": {
@@ -220,8 +220,8 @@
       "p99_L": 42.18709,
       "mean_chroma": 2.95543,
       "max_chroma": 20.80399,
-      "normal_xy_variance": 0.12338,
-      "normal_max_len_sq": 0.82679,
+      "normal_xy_variance": 0.04057,
+      "normal_max_len_sq": 0.37466,
       "max_linear_luma": 0.24655,
       "max_srgb_channel": 0.55743,
       "clipped_highlight_fraction_gt_0.95": 0.0,
@@ -231,13 +231,13 @@
         "illum_ratio_p95": 1.5763793154210686
       },
       "height_std": 0.17478,
-      "roughness_mean": 0.72,
+      "roughness_mean": 0.75,
       "emissive_max": 0.0
     }
   },
   "outputs_sha256": {
     "atlas_a.png": "a24fe91d19082fd38a38297ede5ce71567e59a1310d875d3bf335cf4edc546ad",
-    "atlas_b.png": "97f840cdb796e532964e2c4bb568cbd624e05f6ad536b6ca9ef9604a63e5c85c",
+    "atlas_b.png": "bfc6f24884f3fcd1ac48a47446765e1734eda0d799a5d620c9049ed08e65d396",
     "occluder_coverage.png": "2bc834e20870132394e020b9ce14cf93aefc900b82e7d260cb7273daf48a5073",
     "pack.json": "1e0fe6d90a9cda9868654b1b6346917ce18fc0300c4fad485ab057b036865fcb"
   }

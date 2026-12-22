@@ -20,7 +20,7 @@
           "p99_L": 28.005,
           "mean_chroma": 6.874,
           "max_chroma": 10.297,
-          "normal_xy_variance": 0.188,
+          "normal_xy_variance": 0.024,
           "pass": true
         },
         "glacial_runner": {
@@ -32,7 +32,7 @@
           "p99_L": 31.6,
           "mean_chroma": 16.753,
           "max_chroma": 18.692,
-          "normal_xy_variance": 0.088,
+          "normal_xy_variance": 0.026,
           "pass": true
         },
         "glacial_basin": {
@@ -44,7 +44,7 @@
           "p99_L": 31.6,
           "mean_chroma": 11.785,
           "max_chroma": 16.718,
-          "normal_xy_variance": 0.174,
+          "normal_xy_variance": 0.023,
           "pass": true
         }
       },
@@ -108,19 +108,19 @@
     "4_normal_bounds_and_base_floor_id": {
       "normals": {
         "glacial_slate": {
-          "max_len_sq": 0.80169,
+          "max_len_sq": 0.15874,
           "pass": true
         },
         "glacial_runner": {
-          "max_len_sq": 0.58171,
+          "max_len_sq": 0.20377,
           "pass": true
         },
         "glacial_basin": {
-          "max_len_sq": 0.80981,
+          "max_len_sq": 0.14693,
           "pass": true
         },
         "glacial_pillar": {
-          "max_len_sq": 0.82962,
+          "max_len_sq": 0.43629,
           "pass": true
         }
       },
@@ -145,8 +145,8 @@
       "p99_L": 28.00541,
       "mean_chroma": 6.87434,
       "max_chroma": 10.29667,
-      "normal_xy_variance": 0.18782,
-      "normal_max_len_sq": 0.80169,
+      "normal_xy_variance": 0.024,
+      "normal_max_len_sq": 0.15874,
       "max_linear_luma": 0.0691,
       "max_srgb_channel": 0.31832,
       "clipped_highlight_fraction_gt_0.95": 0.0,
@@ -156,7 +156,7 @@
         "illum_ratio_p95": 1.0621855273589844
       },
       "height_std": 0.20964,
-      "roughness_mean": 0.84,
+      "roughness_mean": 0.8213,
       "emissive_max": 0.0
     },
     "glacial_runner": {
@@ -170,8 +170,8 @@
       "p99_L": 31.6,
       "mean_chroma": 16.75277,
       "max_chroma": 18.69183,
-      "normal_xy_variance": 0.08824,
-      "normal_max_len_sq": 0.58171,
+      "normal_xy_variance": 0.02573,
+      "normal_max_len_sq": 0.20377,
       "max_linear_luma": 0.0691,
       "max_srgb_channel": 0.39623,
       "clipped_highlight_fraction_gt_0.95": 0.0,
@@ -181,7 +181,7 @@
         "illum_ratio_p95": 1.4192379563595263
       },
       "height_std": 0.21929,
-      "roughness_mean": 0.84266,
+      "roughness_mean": 0.8454,
       "emissive_max": 0.0
     },
     "glacial_basin": {
@@ -195,8 +195,8 @@
       "p99_L": 31.6,
       "mean_chroma": 11.7855,
       "max_chroma": 16.71809,
-      "normal_xy_variance": 0.17412,
-      "normal_max_len_sq": 0.80981,
+      "normal_xy_variance": 0.02294,
+      "normal_max_len_sq": 0.14693,
       "max_linear_luma": 0.0691,
       "max_srgb_channel": 0.39333,
       "clipped_highlight_fraction_gt_0.95": 0.0,
@@ -206,7 +206,7 @@
         "illum_ratio_p95": 1.2361504379194752
       },
       "height_std": 0.25621,
-      "roughness_mean": 0.16639,
+      "roughness_mean": 0.3492,
       "emissive_max": 0.0
     },
     "glacial_pillar": {
@@ -220,8 +220,8 @@
       "p99_L": 55.17781,
       "mean_chroma": 5.56746,
       "max_chroma": 12.95032,
-      "normal_xy_variance": 0.1127,
-      "normal_max_len_sq": 0.82962,
+      "normal_xy_variance": 0.04436,
+      "normal_max_len_sq": 0.43629,
       "max_linear_luma": 0.28124,
       "max_srgb_channel": 0.655,
       "clipped_highlight_fraction_gt_0.95": 0.0,
@@ -231,13 +231,13 @@
         "illum_ratio_p95": 1.6786725574710264
       },
       "height_std": 0.1736,
-      "roughness_mean": 0.68,
+      "roughness_mean": 0.7345,
       "emissive_max": 0.0
     }
   },
   "outputs_sha256": {
     "atlas_a.png": "d1f98686e6ac54a0a265c01cd73f7d85cbcd59b77fafe6b88e43a318f336de30",
-    "atlas_b.png": "b7547ec1e46d7d9aee8b84e6e01ac247e5f1737495ef48fd33218cc1dd260e56",
+    "atlas_b.png": "ca9d8943d170e642075013384db90a501e0edd545d47efc329120dd640c02da1",
     "occluder_coverage.png": "38540d566b8c4b405ce3cbeee5782a0ab705efba1c91ea399a265ac94f16f448",
     "pack.json": "e2442eaf25937af3897600e9bc85441c2190c073e500329553cb1bb9e8a72d01"
   }

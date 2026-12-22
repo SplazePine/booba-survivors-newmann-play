@@ -44,7 +44,7 @@
           "p99_L": 31.6,
           "mean_chroma": 9.265,
           "max_chroma": 13.36,
-          "normal_xy_variance": 0.12,
+          "normal_xy_variance": 0.026,
           "pass": true
         }
       },
@@ -116,11 +116,11 @@
           "pass": true
         },
         "nave_cracked_water": {
-          "max_len_sq": 0.75556,
+          "max_len_sq": 0.21792,
           "pass": true
         },
         "cathedral_pillar": {
-          "max_len_sq": 0.81609,
+          "max_len_sq": 0.63831,
           "pass": true
         }
       },
@@ -156,7 +156,7 @@
         "illum_ratio_p95": 1.1307614678158275
       },
       "height_std": 0.2359,
-      "roughness_mean": 0.97,
+      "roughness_mean": 0.837,
       "emissive_max": 0.0
     },
     "nave_crimson_carpet": {
@@ -181,7 +181,7 @@
         "illum_ratio_p95": 1.119691119266961
       },
       "height_std": 0.2833,
-      "roughness_mean": 0.97027,
+      "roughness_mean": 0.8357,
       "emissive_max": 0.0
     },
     "nave_cracked_water": {
@@ -195,8 +195,8 @@
       "p99_L": 31.6,
       "mean_chroma": 9.26505,
       "max_chroma": 13.35974,
-      "normal_xy_variance": 0.11956,
-      "normal_max_len_sq": 0.75556,
+      "normal_xy_variance": 0.02587,
+      "normal_max_len_sq": 0.21792,
       "max_linear_luma": 0.0691,
       "max_srgb_channel": 0.36811,
       "clipped_highlight_fraction_gt_0.95": 0.0,
@@ -206,7 +206,7 @@
         "illum_ratio_p95": 1.044421245102941
       },
       "height_std": 0.17407,
-      "roughness_mean": 0.16254,
+      "roughness_mean": 0.3642,
       "emissive_max": 0.0
     },
     "cathedral_pillar": {
@@ -220,8 +220,8 @@
       "p99_L": 40.90504,
       "mean_chroma": 5.57901,
       "max_chroma": 31.54281,
-      "normal_xy_variance": 0.13811,
-      "normal_max_len_sq": 0.81609,
+      "normal_xy_variance": 0.04597,
+      "normal_max_len_sq": 0.63831,
       "max_linear_luma": 0.24401,
       "max_srgb_channel": 0.60644,
       "clipped_highlight_fraction_gt_0.95": 0.0,
@@ -231,13 +231,13 @@
         "illum_ratio_p95": 1.2065864850269645
       },
       "height_std": 0.17848,
-      "roughness_mean": 0.7,
+      "roughness_mean": 0.7419,
       "emissive_max": 0.41105
     }
   },
   "outputs_sha256": {
     "atlas_a.png": "35e319c9e8b6b1154777e24a6779480c537d74e243487ac2fc977a1834032ea5",
-    "atlas_b.png": "e53aa63b743e1665d04dfad491068d73c6c6cc55db5f2db2c0010e30d4f59f2d",
+    "atlas_b.png": "174c3879974078c0590a6d286216ba41c214e87e69b02fdb13b50babbc763745",
     "occluder_coverage.png": "28f482a960d58d947f158b150db6db67f62cc541cfa3f6dfdc26a708366ad0be",
     "pack.json": "9958ab18a4c3efeb9a15419ad87a9af0ab1b8e3ea52e57a9918c10613b502988"
   }

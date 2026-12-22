@@ -49,10 +49,10 @@
   ],
   "outputs": {
     "atlas_a.png": "a24fe91d19082fd38a38297ede5ce71567e59a1310d875d3bf335cf4edc546ad",
-    "atlas_b.png": "97f840cdb796e532964e2c4bb568cbd624e05f6ad536b6ca9ef9604a63e5c85c",
+    "atlas_b.png": "bfc6f24884f3fcd1ac48a47446765e1734eda0d799a5d620c9049ed08e65d396",
     "occluder_coverage.png": "2bc834e20870132394e020b9ce14cf93aefc900b82e7d260cb7273daf48a5073",
     "pack.json": "1e0fe6d90a9cda9868654b1b6346917ce18fc0300c4fad485ab057b036865fcb",
-    "verification-receipt.json": "4f38429d373dba63fe913cb5d4d750b5667529c32e0ad44bb749036ac5f5d5fa"
+    "verification-receipt.json": "e256296d22b43c584c92f8fa857bb0f4cf05536dfab5df414736f7ec629e48eb"
   },
   "verdict": "PASS"
 }

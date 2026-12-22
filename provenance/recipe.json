@@ -159,25 +159,25 @@
     {
       "id": "src.covenantThrall",
       "path": "sources/covenant-thrall.png",
-      "description": "Blood Thrall (fodder) — compact hunched Scarlet Covenant cultist acolyte",
+      "description": "Blood Thrall (fodder) \u2014 compact hunched Scarlet Covenant cultist acolyte",
       "sha256": "f86f3678f214d4eec8b4bdc6313f94c358f83561b95ca9fa57d51e68e9e604ee"
     },
     {
       "id": "src.covenantWarden",
       "path": "sources/covenant-warden.png",
-      "description": "Sanctum Warden (bruiser) — hulking broad-shouldered Scarlet Covenant cathedral knight",
+      "description": "Sanctum Warden (bruiser) \u2014 hulking broad-shouldered Scarlet Covenant cathedral knight",
       "sha256": "5db2e6260b37438d47a587e2ae0d0377bc4f30841c8f7af88a449ace12bb05c4"
     },
     {
       "id": "src.covenantHexer",
       "path": "sources/covenant-hexer.png",
-      "description": "Choir Hexer (ranged) — veiled levitating Scarlet Covenant blood-priestess",
+      "description": "Choir Hexer (ranged) \u2014 veiled levitating Scarlet Covenant blood-priestess",
       "sha256": "3f20324216b754bf839cf1a3127dba38efe3aec19367f29e1fbf02d25db769f3"
     },
     {
       "id": "src.covenantVowhunter",
       "path": "sources/covenant-vowhunter.png",
-      "description": "Vow-Hunter (dasher) — sleek hooded Scarlet Covenant inquisitor assassin",
+      "description": "Vow-Hunter (dasher) \u2014 sleek hooded Scarlet Covenant inquisitor assassin",
       "sha256": "690387991ee75310269f16c5c0a6b7c503b3115317b9e1bcc996c9d8de7a0cb9"
     },
     {
@@ -578,7 +578,7 @@
     {
       "id": "src.smartTileScarletAtlasB",
       "path": "sources/smart-tile-scarlet-atlas-b.png",
-      "sha256": "e53aa63b743e1665d04dfad491068d73c6c6cc55db5f2db2c0010e30d4f59f2d"
+      "sha256": "174c3879974078c0590a6d286216ba41c214e87e69b02fdb13b50babbc763745"
     },
     {
       "id": "src.smartTileScarletOccluder",
@@ -593,12 +593,12 @@
     {
       "id": "src.smartTileScarletReceipt",
       "path": "sources/smart-tile-scarlet-receipt.json",
-      "sha256": "2163c5c6032429253b43f3e69c70416ab9c7d538940869ed72ffdad4848c0fe0"
+      "sha256": "0c993ee59c7aec81cd514cb89b91bcba58cfeb39c309d820ce51f46e927c8140"
     },
     {
       "id": "src.smartTileScarletLock",
       "path": "sources/smart-tile-scarlet.lock",
-      "sha256": "ff6f20510ef06b4d211818775267fc5b8ea3bdda28ebb17ca12e00238e19f713"
+      "sha256": "ae650520c161a2bcaee67cf5d1e4f4adef73ff0bd062c9cf6863953579f7a6ac"
     },
     {
       "id": "src.sideJambGlacial",
@@ -620,7 +620,7 @@
     {
       "id": "src.smartTileGlacialAtlasB",
       "path": "sources/smart-tile-glacial-atlas-b.png",
-      "sha256": "b7547ec1e46d7d9aee8b84e6e01ac247e5f1737495ef48fd33218cc1dd260e56"
+      "sha256": "ca9d8943d170e642075013384db90a501e0edd545d47efc329120dd640c02da1"
     },
     {
       "id": "src.smartTileGlacialOccluder",
@@ -635,12 +635,12 @@
     {
       "id": "src.smartTileGlacialReceipt",
       "path": "sources/smart-tile-glacial-receipt.json",
-      "sha256": "7f3f4d652abdeab97a72895681fde9bd3a8bfd903f444b492b032c1368e2c594"
+      "sha256": "29e8346626ae1f67a5b7de733b0e3934adbf8fd9c2d253c3aa1842e40cd29b90"
     },
     {
       "id": "src.smartTileGlacialLock",
       "path": "sources/smart-tile-glacial.lock",
-      "sha256": "4381d5e90b804412b95a876d0566a114e2281e76d0bae5a3424333eb1f617d71"
+      "sha256": "ec892b82a3f3fd52f50c2a9b36571b0a9d75cbd6de920f9167e2ff7815ea9311"
     },
     {
       "id": "src.abyssChasmBase",
@@ -939,7 +939,7 @@
     {
       "id": "smartTileConservatoryAtlasBSrc",
       "path": "sources/smart-tile-conservatory-atlas-b.png",
-      "sha256": "97f840cdb796e532964e2c4bb568cbd624e05f6ad536b6ca9ef9604a63e5c85c",
+      "sha256": "bfc6f24884f3fcd1ac48a47446765e1734eda0d799a5d620c9049ed08e65d396",
       "description": "Conservatory Smart Tile v1.2.1 atlas_b (normal+height) compiled from Grok Imagine sources"
     },
     {
@@ -957,13 +957,13 @@
     {
       "id": "smartTileConservatoryReceiptSrc",
       "path": "sources/smart-tile-conservatory-receipt.json",
-      "sha256": "4f38429d373dba63fe913cb5d4d750b5667529c32e0ad44bb749036ac5f5d5fa",
+      "sha256": "e256296d22b43c584c92f8fa857bb0f4cf05536dfab5df414736f7ec629e48eb",
       "description": "Conservatory Smart Tile v1.2.1 verification-receipt.json"
     },
     {
       "id": "smartTileConservatoryLockSrc",
       "path": "sources/smart-tile-conservatory.lock",
-      "sha256": "a533d7287ac80e76f4c66c9685fee2e23deae62083641712155eebcdf4ced929",
+      "sha256": "e5ae6bb38c12205527494a6967e50a956e41d210b14024a6adf1a91c33286fee",
       "description": "Conservatory Smart Tile v1.2.1 SmartTilePack.lock"
     }
   ],
@@ -3761,7 +3761,7 @@
       "file": "assets/smart-tile/scarlet_nave/atlas_b.png",
       "from": "smartTileScarletAtlasB",
       "kind": "declared-source",
-      "sha256": "e53aa63b743e1665d04dfad491068d73c6c6cc55db5f2db2c0010e30d4f59f2d"
+      "sha256": "174c3879974078c0590a6d286216ba41c214e87e69b02fdb13b50babbc763745"
     },
     {
       "file": "assets/smart-tile/scarlet_nave/occluder_coverage.png",
@@ -3779,13 +3779,13 @@
       "file": "assets/smart-tile/scarlet_nave/verification-receipt.json",
       "from": "smartTileScarletReceipt",
       "kind": "declared-source",
-      "sha256": "2163c5c6032429253b43f3e69c70416ab9c7d538940869ed72ffdad4848c0fe0"
+      "sha256": "0c993ee59c7aec81cd514cb89b91bcba58cfeb39c309d820ce51f46e927c8140"
     },
     {
       "file": "assets/smart-tile/scarlet_nave/SmartTilePack.lock",
       "from": "smartTileScarletLock",
       "kind": "declared-source",
-      "sha256": "ff6f20510ef06b4d211818775267fc5b8ea3bdda28ebb17ca12e00238e19f713"
+      "sha256": "ae650520c161a2bcaee67cf5d1e4f4adef73ff0bd062c9cf6863953579f7a6ac"
     },
     {
       "file": "assets/side-jamb-glacial.png",
@@ -3807,7 +3807,7 @@
       "file": "assets/smart-tile/glacial_cloister/atlas_b.png",
       "from": "smartTileGlacialAtlasB",
       "kind": "declared-source",
-      "sha256": "b7547ec1e46d7d9aee8b84e6e01ac247e5f1737495ef48fd33218cc1dd260e56"
+      "sha256": "ca9d8943d170e642075013384db90a501e0edd545d47efc329120dd640c02da1"
     },
     {
       "file": "assets/smart-tile/glacial_cloister/occluder_coverage.png",
@@ -3825,13 +3825,13 @@
       "file": "assets/smart-tile/glacial_cloister/verification-receipt.json",
       "from": "smartTileGlacialReceipt",
       "kind": "declared-source",
-      "sha256": "7f3f4d652abdeab97a72895681fde9bd3a8bfd903f444b492b032c1368e2c594"
+      "sha256": "29e8346626ae1f67a5b7de733b0e3934adbf8fd9c2d253c3aa1842e40cd29b90"
     },
     {
       "file": "assets/smart-tile/glacial_cloister/SmartTilePack.lock",
       "from": "smartTileGlacialLock",
       "kind": "declared-source",
-      "sha256": "4381d5e90b804412b95a876d0566a114e2281e76d0bae5a3424333eb1f617d71"
+      "sha256": "ec892b82a3f3fd52f50c2a9b36571b0a9d75cbd6de920f9167e2ff7815ea9311"
     },
     {
       "file": "assets/abyss-chasm-base.png",
@@ -4077,7 +4077,7 @@
       "file": "assets/smart-tile/conservatory/atlas_b.png",
       "from": "smartTileConservatoryAtlasB",
       "kind": "declared-source",
-      "sha256": "97f840cdb796e532964e2c4bb568cbd624e05f6ad536b6ca9ef9604a63e5c85c"
+      "sha256": "bfc6f24884f3fcd1ac48a47446765e1734eda0d799a5d620c9049ed08e65d396"
     },
     {
       "file": "assets/smart-tile/conservatory/occluder_coverage.png",
@@ -4095,13 +4095,13 @@
       "file": "assets/smart-tile/conservatory/verification-receipt.json",
       "from": "smartTileConservatoryReceipt",
       "kind": "declared-source",
-      "sha256": "4f38429d373dba63fe913cb5d4d750b5667529c32e0ad44bb749036ac5f5d5fa"
+      "sha256": "e256296d22b43c584c92f8fa857bb0f4cf05536dfab5df414736f7ec629e48eb"
     },
     {
       "file": "assets/smart-tile/conservatory/SmartTilePack.lock",
       "from": "smartTileConservatoryLock",
       "kind": "declared-source",
-      "sha256": "a533d7287ac80e76f4c66c9685fee2e23deae62083641712155eebcdf4ced929"
+      "sha256": "e5ae6bb38c12205527494a6967e50a956e41d210b14024a6adf1a91c33286fee"
     }
   ],
   "listing": {

@@ -52,3 +52,9 @@
 ## Smart Tile v1.2.1 Native Painted Room Plate / Lighting-Only Overlay Mode
 **Requested:** 2026-12-21 (during Scarlet Nave Hades/Bastion 2x2 Painted Room Plate upgrade on Front Door v1.16).
 **Why:** vendor/smart-tile.js currently composites WebGL2 Smart Tile output through combineAB(A, B, W) over a solid floor mask, requiring games that use high-resolution non-repeating painted room plates to blend via translucent floor plates + borderless SmartTilePack sources. Adding a native `{ roomPlate, overlayMode: 'lightingAndWear' }` option on `createSmartTileBridge` would let the WebGL2 shader multiply/screen dynamic 10+6 lights, Slot 2 animated caustics, and combat wear directly over a high-res painted room texture in a single GPU pass.
+
+---
+
+## Smart Tile v1.2.1 Debug View 5 Lit-Luminance Readout
+**Requested:** 2026-12-22 (Visual Polish Pass 1; reverted to the book copy 2026-12-22 so the Root & Reach seal could pass engine coverage).
+**Why:** Visual Polish Pass 1 changed the Debug View 5 (uDebug == 5) branch in vendor/smart-tile.js from "float Ls = lstar(albRaw);" to "float Ls = lstar(col);", so the L* heatmap and red out-of-range flag measured the lit floor instead of the raw albedo. Because vendor/ must stay book-identical, that one-line edit was reverted (backup: /workspace/booba-visual-polish-seal/smart-tile.js.pass1-debug5, sha256 787234af...0038). Promote the lit lstar(col) Debug View 5 readout into the next sealed engine book update when /workspace/newmann-engine comes off standby.
