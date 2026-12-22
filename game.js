@@ -63,21 +63,26 @@ let renderLayer = (LAYER_RAW === null || LAYER_RAW === "") ? 5 : clamp(Number(LA
 const ZOOM_RAW = Number(params.get("zoom") || 1);
 const inspectZoom = (Number.isFinite(ZOOM_RAW) && ZOOM_RAW >= 0.15 && ZOOM_RAW <= 2) ? ZOOM_RAW : 1;
 function isGlacialCloisterDungeon() { return !!state && state.runWaifu === "vespera" && !!state.dungeonMap; }
-function isCrimsonDungeon() { return !!state && (state.runWaifu === "crimson" || state.runWaifu === "vespera") && !!state.dungeonMap; }
+function isConservatoryDungeon() { return !!state && state.runWaifu === "drya" && !!state.dungeonMap; }
+function isCrimsonDungeon() { return !!state && (state.runWaifu === "crimson" || state.runWaifu === "vespera" || state.runWaifu === "drya") && !!state.dungeonMap; }
+function isScarletStageOnly() { return isCrimsonDungeon() && !isGlacialCloisterDungeon() && !isConservatoryDungeon(); }
 function isSunkenReliquary() { return !!state && state.runWaifu === "crimson" && !!state.dungeonMap && state.crimsonStage === "reliquary"; }
-function isHandcraftedDungeon() { return isSunkenReliquary() || isGlacialCloisterDungeon(); }
+function isHandcraftedDungeon() { return isSunkenReliquary() || isGlacialCloisterDungeon() || isConservatoryDungeon(); }
 function crimsonStageLabel(id) { return (id || selectedCrimsonStage) === "reliquary" ? "THE SUNKEN RELIQUARY" : "THE SCARLET NAVE"; }
-function currentStageId() { return isGlacialCloisterDungeon() ? "glacial_cloister" : (isSunkenReliquary() ? "reliquary" : (isCrimsonDungeon() ? "scarlet_nave" : (isDrya() ? "conservatory" : "cloister"))); }
+function currentStageId() { return isGlacialCloisterDungeon() ? "glacial_cloister" : (isConservatoryDungeon() ? "conservatory" : (isSunkenReliquary() ? "reliquary" : (isCrimsonDungeon() ? "scarlet_nave" : (isDrya() ? "conservatory" : "cloister")))); }
 
-// ---- Engine Front Door v1.15/v1.16: Smart Tile System v1.2.1 (Scarlet Nave + Glacial Cloister packs) ----
+// ---- Engine Front Door v1.15/v1.16: Smart Tile System v1.2.1 (Scarlet Nave + Glacial Cloister + Overgrown Conservatory packs) ----
 const SMART_TILE_PACK_URL = "./assets/smart-tile/scarlet_nave";
 const GLACIAL_TILE_PACK_URL = "./assets/smart-tile/glacial_cloister";
+const CONSERVATORY_TILE_PACK_URL = "./assets/smart-tile/conservatory";
 let scarletSmartTilePack = null;
 let glacialSmartTilePack = null;
 let glacialSmartTileLoadError = null;
+let conservatorySmartTilePack = null;
+let conservatorySmartTileLoadError = null;
 let scarletSmartTileBridge = null;
-function activeSmartTilePack() { return isGlacialCloisterDungeon() ? glacialSmartTilePack : scarletSmartTilePack; }
-function activeDungeonTheme() { return isGlacialCloisterDungeon() ? GLACIAL_CLOISTER_THEME : SCARLET_NAVE_THEME; }
+function activeSmartTilePack() { return isGlacialCloisterDungeon() ? glacialSmartTilePack : (isConservatoryDungeon() ? conservatorySmartTilePack : scarletSmartTilePack); }
+function activeDungeonTheme() { return isGlacialCloisterDungeon() ? GLACIAL_CLOISTER_THEME : (isConservatoryDungeon() ? CONSERVATORY_THEME : SCARLET_NAVE_THEME); }
 
 // ---- Engine Front Door v1.16: Sprite Mesh Deformer v1 (hero 12x18, boss 8x12, enemies/props 4x6) ----
 const HERO_DEFORM_MESH = createMeshGrid(MESH_PRESETS.hero.cols, MESH_PRESETS.hero.rows);
@@ -217,6 +222,7 @@ const RELIQUARY_BASIN_SPECS = Object.freeze([
 
 // Layer 2 v2: smooth 1-2 cell stair-step jogs on Crimson stage grids (Scarlet Nave + Sunken Reliquary).
 // Mutates the SAME survivors-map grid + cellTypes that physics collision, SDF, Smart Tile and wall rendering all read.
+function smoothDungeonStageGrid(dmap) { return smoothCrimsonStageGrid(dmap); }
 function smoothCrimsonStageGrid(dmap) {
   if (!dmap || !dmap._internal || !dmap._internal.grid || !dmap._internal.cellTypes) return null;
   const cols = dmap.cols, rows = dmap.rows;
@@ -629,9 +635,10 @@ function applyGlacialCloisterLayout(dmap) {
     }
   };
 
-  // 1. South Entry Courtyard: chamfered octagonal safe spawn courtyard with recessed lateral alcoves
+  // 1. South Entry Courtyard: chamfered octagonal safe spawn courtyard with wide beveled funnel into Nave (clears gy=59 snags)
   carveChamferRect(36, 57, 63, 74, 5);
-  carveChamferRect(44, 54, 55, 58, 0);
+  carveChamferRect(41, 54, 58, 59, 0);
+  carveChamferRect(40, 56, 59, 59, 0);
 
   // 2. Central Cloister Nave: wide vaulted hall with 45-degree chamfered walls & colonnade piers
   carveChamferRect(31, 25, 68, 55, 5);
@@ -831,6 +838,244 @@ function applyGlacialCloisterLayout(dmap) {
   if (dIdx >= 0) dmap.barricades.splice(dIdx, 1);
   const fg = typeof dmap.getFogState === "function" ? dmap.getFogState() : null;
   if (fg && fg.fogGrid) fg.fogGrid.fill(0);
+  if (typeof dmap.clearRenderCache === "function") dmap.clearRenderCache();
+  return dmap;
+}
+
+// Handcrafted Chapter III Overgrown Conservatory Dungeon (4000x3200, 100x80 @ 40px)
+function applyConservatoryLayout(dmap) {
+  if (!dmap || !dmap._internal || !dmap._internal.grid || !dmap._internal.cellTypes) return dmap;
+  const cols = dmap.cols, rows = dmap.rows, cs = dmap.cellSize || 40;
+  const grid = dmap._internal.grid;
+  const cellTypes = dmap._internal.cellTypes;
+  const fz = typeof dmap.getFloorZones === "function" ? dmap.getFloorZones() : null;
+  const zones = fz ? fz.zones : null;
+
+  grid.fill(0);
+  cellTypes.fill(0);
+  if (zones) zones.fill(0);
+
+  const carveCell = (gx, gy) => {
+    if (gx < 2 || gy < 2 || gx >= cols - 2 || gy >= rows - 2) return;
+    const i = gy * cols + gx;
+    grid[i] = 1;
+    cellTypes[i] = 2;
+  };
+  const wallCell = (gx, gy) => {
+    if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return;
+    const i = gy * cols + gx;
+    grid[i] = 0;
+    cellTypes[i] = 0;
+  };
+  const carveChamferRect = (x0, y0, x1, y1, ch) => {
+    for (let gy = y0; gy <= y1; gy++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        const dL = gx - x0, dR = x1 - gx, dT = gy - y0, dB = y1 - gy;
+        if (dL + dT < ch || dR + dT < ch || dL + dB < ch || dR + dB < ch) continue;
+        carveCell(gx, gy);
+      }
+    }
+  };
+  const carveEllipse = (cx, cy, rx, ry) => {
+    const x0 = Math.floor(cx - rx - 1), x1 = Math.ceil(cx + rx + 1);
+    const y0 = Math.floor(cy - ry - 1), y1 = Math.ceil(cy + ry + 1);
+    for (let gy = y0; gy <= y1; gy++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        const dx = (gx - cx) / rx, dy = (gy - cy) / ry;
+        if (dx * dx + dy * dy <= 1.0) carveCell(gx, gy);
+      }
+    }
+  };
+
+  carveChamferRect(36, 57, 63, 74, 5);
+  carveChamferRect(41, 54, 58, 59, 0);
+  carveChamferRect(40, 56, 59, 59, 0);
+
+  carveChamferRect(31, 25, 68, 55, 5);
+  const addButtress = (x0, y0, x1, y1, side) => {
+    for (let gy = y0; gy <= y1; gy++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        const edgeX = side === "west" ? (gx === x1) : (gx === x0);
+        if (edgeX && (gy === y0 || gy === y1)) continue;
+        wallCell(gx, gy);
+      }
+    }
+  };
+  addButtress(31, 33, 33, 36, "west");
+  addButtress(31, 44, 33, 47, "west");
+  addButtress(66, 33, 68, 36, "east");
+  addButtress(66, 44, 68, 47, "east");
+
+  carveChamferRect(7, 25, 26, 55, 5);
+  carveChamferRect(5, 36, 9, 44, 2);
+  carveChamferRect(73, 25, 92, 55, 5);
+  carveChamferRect(90, 36, 94, 44, 2);
+
+  const ewDoorSpecs = [
+    { id: "cdoor_w_north", gx0: 26, gx1: 31, gy0: 28, gy1: 32, jx: 29, label: "West North Orchard Arch" },
+    { id: "cdoor_w_main",  gx0: 26, gx1: 31, gy0: 38, gy1: 42, jx: 29, label: "West Main Conservatory Arch" },
+    { id: "cdoor_w_south", gx0: 26, gx1: 31, gy0: 48, gy1: 52, jx: 29, label: "West South Orchard Arch" },
+    { id: "cdoor_e_north", gx0: 68, gx1: 73, gy0: 28, gy1: 32, jx: 71, label: "East North Orchard Arch" },
+    { id: "cdoor_e_main",  gx0: 68, gx1: 73, gy0: 38, gy1: 42, jx: 71, label: "East Main Conservatory Arch" },
+    { id: "cdoor_e_south", gx0: 68, gx1: 73, gy0: 48, gy1: 52, jx: 71, label: "East South Orchard Arch" },
+  ];
+  for (const d of ewDoorSpecs) carveChamferRect(d.gx0, d.gy0, d.gx1, d.gy1, 0);
+
+  carveEllipse(49.5, 14.5, 16.0, 9.5);
+  carveChamferRect(42, 21, 57, 26, 0);
+
+  if (zones) {
+    for (let gy = 1; gy < rows - 1; gy++) {
+      for (let gx = 1; gx < cols - 1; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] !== 1) continue;
+        const nearWall = grid[i - 1] === 0 || grid[i + 1] === 0 || grid[i - cols] === 0 || grid[i + cols] === 0;
+        zones[i] = nearWall ? 1 : 0;
+      }
+    }
+    for (let gy = 20; gy <= 61; gy++) {
+      for (let gx = 48; gx <= 51; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] === 1) zones[i] = 2;
+      }
+    }
+    for (let gy = 39; gy <= 41; gy++) {
+      for (let gx = 23; gx <= 76; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] === 1) zones[i] = 2;
+      }
+    }
+    for (let gy = 61; gy <= 70; gy++) {
+      for (let gx = 45; gx <= 54; gx++) {
+        const i = gy * cols + gx;
+        if (grid[i] === 1 && Math.hypot(gx - 49.5, gy - 65.5) <= 3.4) zones[i] = 3;
+      }
+    }
+    for (let gy = 9; gy <= 20; gy++) {
+      for (let gx = 44; gx <= 55; gx++) {
+        const i = gy * cols + gx;
+        const d = Math.hypot(gx - 49.5, gy - 14.5);
+        if (grid[i] === 1 && d <= 4.6) zones[i] = d <= 3.0 ? 2 : 3;
+      }
+    }
+  }
+
+  const conPillarSpecs = [
+    { id: "con_pil_sw1", gx: 42, gy: 50 },
+    { id: "con_pil_se1", gx: 56, gy: 50 },
+    { id: "con_pil_sw2", gx: 42, gy: 44 },
+    { id: "con_pil_se2", gx: 56, gy: 44 },
+    { id: "con_pil_nw1", gx: 42, gy: 35 },
+    { id: "con_pil_ne1", gx: 56, gy: 35 },
+    { id: "con_pil_nw2", gx: 42, gy: 29 },
+    { id: "con_pil_ne2", gx: 56, gy: 29 },
+    { id: "con_pil_rot_w", gx: 42, gy: 22 },
+    { id: "con_pil_rot_e", gx: 56, gy: 22 },
+  ];
+  const newBarricades = [];
+  for (const p of conPillarSpecs) {
+    const cells = [];
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = (p.gy + dy) * cols + (p.gx + dx);
+        grid[idx] = 0;
+        cellTypes[idx] = CELL_BARRICADE;
+        cells.push(idx);
+      }
+    }
+    newBarricades.push({
+      id: p.id,
+      x: (p.gx + 1) * cs,
+      y: (p.gy + 1) * cs,
+      width: 2 * cs,
+      height: 2 * cs,
+      cells,
+      broken: false,
+      hp: 45,
+      maxHp: 45,
+      floorType: 2,
+      label: "BRIAR PILLAR",
+    });
+  }
+  dmap.barricades.splice(0, dmap.barricades.length, ...newBarricades);
+
+  const newChambers = [
+    { id: "entry_atrium", role: "start", style: "stone", x: 50 * cs, y: 65.5 * cs, anchorX: 50 * cs, anchorY: 65.5 * cs, radius: 340, bounds: { minGx: 36, maxGx: 63, minGy: 57, maxGy: 74 } },
+    { id: "botanical_nave", role: "hub", style: "stone", x: 50 * cs, y: 40 * cs, anchorX: 50 * cs, anchorY: 40 * cs, radius: 540, bounds: { minGx: 31, maxGx: 68, minGy: 25, maxGy: 55 } },
+    { id: "west_orchard_wing", role: "side", style: "stone", x: 17 * cs, y: 40 * cs, anchorX: 17 * cs, anchorY: 40 * cs, radius: 390, bounds: { minGx: 5, maxGx: 26, minGy: 25, maxGy: 55 } },
+    { id: "east_orchard_wing", role: "side", style: "stone", x: 83 * cs, y: 40 * cs, anchorX: 83 * cs, anchorY: 40 * cs, radius: 390, bounds: { minGx: 73, maxGx: 94, minGy: 25, maxGy: 55 } },
+    { id: "north_root_rotunda", role: "boss", style: "stone", x: 50 * cs, y: 14.5 * cs, anchorX: 50 * cs, anchorY: 14.5 * cs, radius: 440, bounds: { minGx: 33, maxGx: 66, minGy: 5, maxGy: 24 } },
+  ];
+  dmap.chambers.splice(0, dmap.chambers.length, ...newChambers);
+  dmap.start.x = 50 * cs;
+  dmap.start.y = 65.5 * cs;
+  dmap.bossDen.x = 50 * cs;
+  dmap.bossDen.y = 14.5 * cs;
+  dmap.bossDen.chamberId = "north_root_rotunda";
+  dmap.bossDen.label = "WORLD-ROOT ROTUNDA";
+
+  const newPois = [
+    { id: "poi_boss_altar", kind: "boss_altar", label: "WORLD-ROOT SANCTUM", x: 50 * cs, y: 14.5 * cs, radius: 52, collected: false, lightColor: "#68ffaa" },
+    { id: "poi_shrine_west", kind: "shrine", label: "BRIAR SHRINE (HASTE)", x: 9.5 * cs, y: 40.5 * cs, radius: 44, collected: false, lightColor: "#5ce89a" },
+    { id: "poi_shrine_east", kind: "shrine", label: "BRIAR SHRINE (FURY)", x: 90.5 * cs, y: 40.5 * cs, radius: 44, collected: false, lightColor: "#5ce89a" },
+    { id: "poi_hatchery_chest", kind: "relic_chest", label: "WEST BOTANICAL RELIQUARY", x: 21.5 * cs, y: 28.5 * cs, radius: 44, collected: false, lightColor: "#b8ff8a" },
+    { id: "poi_evolution_chest", kind: "evolution_chest", label: "EAST BOTANICAL RELIQUARY", x: 78.5 * cs, y: 28.5 * cs, radius: 44, collected: false, lightColor: "#ffe47a" },
+  ];
+  dmap.pois.splice(0, dmap.pois.length, ...newPois);
+
+  dmap.landmarks.splice(0, dmap.landmarks.length,
+    { id: "lm_atrium", kind: "start_hearth", chamberId: "entry_atrium", x: 50 * cs, y: 65.5 * cs, label: "SOUTH GLASSHOUSE ATRIUM" },
+    { id: "lm_botanical_nave", kind: "nave_crossing", chamberId: "botanical_nave", x: 50 * cs, y: 40.5 * cs, label: "CENTRAL BOTANICAL NAVE" },
+    { id: "lm_root_rotunda", kind: "boss_sanctum", chamberId: "north_root_rotunda", x: 50 * cs, y: 14.5 * cs, label: "WORLD-ROOT ROTUNDA" }
+  );
+
+  dmap._reliquaryDoorways = [
+    ...ewDoorSpecs.map((d) => ({
+      id: d.id,
+      label: d.label,
+      orientation: "vertical",
+      x: d.jx * cs,
+      y: ((d.gy0 + d.gy1 + 1) * 0.5) * cs,
+      spanH: (d.gy1 - d.gy0 + 1) * cs,
+    })),
+    { id: "carch_atrium_north", label: "Botanical Nave South Arch", orientation: "horizontal", x: 50 * cs, y: 55.5 * cs, spanW: 12 * cs },
+    { id: "carch_rotunda_south", label: "World-Root Rotunda Arch", orientation: "horizontal", x: 50 * cs, y: 24.5 * cs, spanW: 12 * cs },
+  ];
+
+  const conSconces = [];
+  let scSeq = 0;
+  for (let gy = 4; gy < rows - 3; gy++) {
+    let lastX = -9999;
+    for (let gx = 6; gx < cols - 6; gx++) {
+      const i = gy * cols + gx;
+      if (grid[i] !== 0 || cellTypes[i] !== 0) continue;
+      if (grid[i + cols] !== 1) continue;
+      if (grid[i - 1] !== 0 || grid[i + 1] !== 0) continue;
+      const wx = (gx + 0.5) * cs;
+      if (wx - lastX < cs * 7) continue;
+      lastX = wx;
+      conSconces.push({
+        id: "con_sconce_" + (++scSeq),
+        kind: "wall_sconce",
+        x: wx,
+        y: (gy + 0.82) * cs,
+        flickerPhase: scSeq * 1.19,
+        lightRadius: 210,
+        color: "#68ffaa",
+      });
+    }
+  }
+  dmap._reliquarySconces = conSconces;
+  dmap._reliquary = true;
+  dmap._conservatory = true;
+
+  const dummyId = "__conservatory_sdf_sync";
+  dmap.barricades.push({ id: dummyId, x: dmap.start.x, y: dmap.start.y, cells: [], broken: false, hp: 1, maxHp: 1 });
+  dmap.breakBarricade(dummyId);
+  const di = dmap.barricades.findIndex((b) => b.id === dummyId);
+  if (di >= 0) dmap.barricades.splice(di, 1);
+  const cfg = typeof dmap.getFogState === "function" ? dmap.getFogState() : null;
+  if (cfg && cfg.fogGrid) cfg.fogGrid.fill(0);
   if (typeof dmap.clearRenderCache === "function") dmap.clearRenderCache();
   return dmap;
 }
@@ -1449,7 +1694,7 @@ function collectSmartTileLights(vx, vy) {
 if (typeof Image !== "undefined" && typeof fetch === "function") {
   loadSmartTilePack(SMART_TILE_PACK_URL, { loadLock: true }).then((pack) => {
     scarletSmartTilePack = pack;
-    if (isCrimsonDungeon() && !isGlacialCloisterDungeon() && !scarletSmartTileBridge) {
+    if (isScarletStageOnly() && !scarletSmartTileBridge) {
       initScarletSmartTileBridge(state.dungeonMap);
       if (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) {
         lighting.ambient("#1c0812", 0.22);
@@ -1469,7 +1714,28 @@ if (typeof Image !== "undefined" && typeof fetch === "function") {
   }).catch((err) => {
     glacialSmartTileLoadError = err ? String(err.message || err) : "load error";
   });
+  loadSmartTilePack(CONSERVATORY_TILE_PACK_URL, { loadLock: true }).then((pack) => {
+    conservatorySmartTilePack = pack;
+    if (isConservatoryDungeon() && !scarletSmartTileBridge) {
+      initScarletSmartTileBridge(state.dungeonMap);
+      if (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) {
+        lighting.ambient("#071810", 0.22);
+      }
+    }
+  }).catch((err) => {
+    conservatorySmartTileLoadError = err ? String(err.message || err) : "load error";
+  });
 }
+const CONSERVATORY_THEME = Object.freeze({
+  bg: "#07140d",
+  wallFill: "#0f2217",
+  wallRim: "#68d898",
+  floorPrimary: "#14261c",
+  floorSecondary: "#1a3124",
+  barricadeFill: "#4d8a58",
+  fogFill: "rgba(5, 16, 10, 0.88)",
+  landmarkGlow: "#68ffaa",
+});
 const GLACIAL_CLOISTER_THEME = Object.freeze({
   bg: "#070e18",
   wallFill: "#0c1828",
@@ -1866,7 +2132,7 @@ const scarletAbyssState = {
 };
 
 function isScarletChasmActive() {
-  return isCrimsonDungeon() && !isGlacialCloisterDungeon();
+  return isCrimsonDungeon();
 }
 
 function initScarletParallaxAbyss(dmap) {
@@ -2168,10 +2434,11 @@ function drawScarletParallaxAbyss(targetCtx, camX, camY, ovMode) {
   const relX = ovMode ? 0 : (camX - mapCx);
   const relY = ovMode ? 0 : (camY - mapCy);
 
-  // Layer 0 — Deep Chasm Atmosphere (Parallax 0.05x): midnight indigo-sapphire gradient (#0b1126 -> #161436)
+  // Layer 0 — Deep Chasm Atmosphere (Parallax 0.05x): midnight indigo-sapphire / glacial / twilight-emerald gradient (L* 8-16, zero #000000 crush)
   const l0x = ovMode ? 0 : Math.round(-relX * ABYSS_PARALLAX.base);
   const l0y = ovMode ? 0 : Math.round(-relY * ABYSS_PARALLAX.base);
-  drawRect(targetCtx, 0, 0, VIEW_W, VIEW_H, "#0b1126", 1);
+  const abyssBg = isGlacialCloisterDungeon() ? "#081428" : (isConservatoryDungeon() ? "#091818" : "#0b1126");
+  drawRect(targetCtx, 0, 0, VIEW_W, VIEW_H, abyssBg, 1);
   drawRect(targetCtx, 0, Math.round(VIEW_H * 0.35), VIEW_W, Math.round(VIEW_H * 0.65), "#161436", 0.55);
   if (IMG.abyssChasmBase) {
     const bw = VIEW_W + 260, bh = VIEW_H + 180;
@@ -2405,7 +2672,7 @@ function drawScarletWalkableFloor1to1(targetCtx, visX, visY, visW, visH) {
 }
 
 function drawScarletPaintedRoomPlates(targetCtx, visX, visY, visW, visH) {
-  if (!isScarletChasmActive() || smartTileDebugMode) return;
+  if (!isScarletStageOnly() || smartTileDebugMode) return;
   const walk = scarletAbyssState.walk;
   if (!walk || (!IMG.floorStoneA && !IMG.floorStoneB)) return;
   const cols = scarletAbyssState.cols || 100, rows = scarletAbyssState.rows || 80, cs = scarletAbyssState.cs || 40;
@@ -2464,6 +2731,7 @@ function drawScarletPaintedRoomPlates(targetCtx, visX, visY, visW, visH) {
 // and 4 framed walkable ritual water basins (carved dark-slate rim, sapphire-cyan water hard-clipped inside the inner rim).
 // Purely visual: no collision is added, every basin and rim cell stays walkable.
 function drawScarletLayer3FloorArchitecture(targetCtx, alpha = 1) {
+  if (!isScarletStageOnly() || smartTileDebugMode) return;
   const img = isSunkenReliquary() ? IMG.layer3FloorArchReliquary : IMG.layer3FloorArchScarlet;
   if (!img) return;
   const dmap = state.dungeonMap;
@@ -2619,27 +2887,40 @@ function monolithClearancesAt(x, y, dmap, braziers, basins, existing) {
 function buildScarletReliquaryMonoliths(dmap) {
   const out = [];
   if (!dmap || !isScarletChasmActive()) return out;
+  const cs = dmap.cellSize || 40;
   const relq = isSunkenReliquary();
-  const spineCx = carpetSpineCenterX();
+  const isGlOrCon = isGlacialCloisterDungeon() || isConservatoryDungeon();
+  const spineCx = isGlOrCon ? 50 * cs : carpetSpineCenterX();
   const braziers = (state && Array.isArray(state.landmarks) ? state.landmarks : []).filter((l) => l.kind === "brazier");
-  const basins = l3FloorArch().basins;
+  const basins = isScarletStageOnly()
+    ? l3FloorArch().basins
+    : (Array.isArray(smartTileBasins) && smartTileBasins.length
+        ? smartTileBasins.map((b) => [b.gx0, b.gy0, b.w, b.h])
+        : []);
   const meds = Array.isArray(scarletAbyssState.floorMedallions) ? scarletAbyssState.floorMedallions : [];
   const centerMed = meds.length ? meds.reduce((best, m) => (Math.abs(m.y - 1600) < Math.abs(best.y - 1600) ? m : best), meds[0]) : { x: spineCx, y: 1620 };
-  const medY = centerMed.y || 1620;
+  const medY = isGlOrCon ? 40 * cs : (centerMed.y || 1620);
 
-  const targets = relq
+  const targets = isGlOrCon
     ? [
-        { id: "mono_nw", x: spineCx - 240, y: medY - 220 },
-        { id: "mono_ne", x: spineCx + 240, y: medY - 220 },
-        { id: "mono_sw", x: spineCx - 240, y: medY + 220 },
-        { id: "mono_se", x: spineCx + 240, y: medY + 220 },
+        { id: "mono_nw", x: 17 * cs, y: 38 * cs },
+        { id: "mono_ne", x: 83 * cs, y: 38 * cs },
+        { id: "mono_sw", x: 50 * cs - 260, y: 65.5 * cs - 170 },
+        { id: "mono_se", x: 50 * cs + 260, y: 65.5 * cs - 170 },
       ]
-    : [
-        { id: "mono_nw", x: spineCx - 240, y: medY - 240 },
-        { id: "mono_ne", x: spineCx + 240, y: medY - 240 },
-        { id: "mono_sw", x: spineCx - 240, y: medY + 240 },
-        { id: "mono_se", x: spineCx + 240, y: medY + 240 },
-      ];
+    : (relq
+        ? [
+            { id: "mono_nw", x: spineCx - 240, y: medY - 220 },
+            { id: "mono_ne", x: spineCx + 240, y: medY - 220 },
+            { id: "mono_sw", x: spineCx - 240, y: medY + 220 },
+            { id: "mono_se", x: spineCx + 240, y: medY + 220 },
+          ]
+        : [
+            { id: "mono_nw", x: spineCx - 240, y: medY - 240 },
+            { id: "mono_ne", x: spineCx + 240, y: medY - 240 },
+            { id: "mono_sw", x: spineCx - 240, y: medY + 240 },
+            { id: "mono_se", x: spineCx + 240, y: medY + 240 },
+          ]);
 
   const minWallReq = RELIQUARY_MONOLITH_CLEARANCE + 4;
   const minBrazierReq = RELIQUARY_MONOLITH_CLEARANCE + 4;
@@ -3618,74 +3899,101 @@ function buildGlacialCloisterLandmarks() {
     { kind: "gothicPillar", x: 56.0 * cs, y: 20.5 * cs },
   ];
 }
+function buildConservatoryDungeonLandmarks() {
+  const cs = (state && state.dungeonMap && state.dungeonMap.cellSize) || 40;
+  return [
+    { kind: "brazier", x: 44.5 * cs, y: 63.5 * cs },
+    { kind: "brazier", x: 55.5 * cs, y: 63.5 * cs },
+    { kind: "brazier", x: 38.5 * cs, y: 52.0 * cs },
+    { kind: "brazier", x: 61.5 * cs, y: 52.0 * cs },
+    { kind: "brazier", x: 38.5 * cs, y: 28.5 * cs },
+    { kind: "brazier", x: 61.5 * cs, y: 28.5 * cs },
+    { kind: "brazier", x: 17.5 * cs, y: 40.5 * cs },
+    { kind: "brazier", x: 82.5 * cs, y: 40.5 * cs },
+    { kind: "brazier", x: 42.5 * cs, y: 17.5 * cs },
+    { kind: "brazier", x: 57.5 * cs, y: 17.5 * cs },
+    { kind: "gothicPillar", x: 41.0 * cs, y: 12.0 * cs },
+    { kind: "gothicPillar", x: 59.0 * cs, y: 12.0 * cs },
+    { kind: "gothicPillar", x: 38.0 * cs, y: 16.5 * cs },
+    { kind: "gothicPillar", x: 62.0 * cs, y: 16.5 * cs },
+  ];
+}
 function stageLandmarks() {
   if (isGlacialCloisterDungeon()) return buildGlacialCloisterLandmarks();
+  if (isConservatoryDungeon()) return buildConservatoryDungeonLandmarks();
   if (isCrimsonDungeon()) return buildDungeonLandmarks(state.dungeonMap);
   return isCloister() ? buildCloisterLandmarks() : (isConservatory() ? buildConservatoryLandmarks() : buildLandmarks());
 }
-// Stage lighting: cold sapphire ambient + glacial-cyan lantern witchfire for the Cloister; the Scarlet Nave stays warm.
+// Stage lighting: strict L* <= 32 Smart Tile readability budget across all 4 dungeons.
 function applyStageLights() {
   lighting.clear();
   state.landmarks = stageLandmarks();
   state.reliquaryMonoliths = isScarletChasmActive() ? buildScarletReliquaryMonoliths(state.dungeonMap) : [];
   state.monolithsShattered = 0;
+  state.monolithHintShown = false;
+  state.monolithHintTimer = 0;
+  state.monolithHintTarget = null;
   const clo = isCloister();
   const con = isConservatory();
   const dng = isCrimsonDungeon();
+  const isGlac = isGlacialCloisterDungeon();
+  const isConDng = isConservatoryDungeon();
   for (const l of state.landmarks) {
     l.light = null;
     if (l.kind === "brazier") {
       l.light = { x: l.x, y: l.y - 78, phase: (clo || con) ? 0 : E.rng() * 6.28 };
-      if (clo) lighting.add(l.light, { color: "#5fd8ff", radius: 240, intensity: 1.2, bloom: 0.32 });
+      if (isGlac) lighting.add(l.light, { color: "#5fd8ff", radius: 80, intensity: 0.35, bloom: 0.06 });
+      else if (isConDng) lighting.add(l.light, { color: "#68ffaa", radius: 80, intensity: 0.35, bloom: 0.06 });
+      else if (dng) lighting.add(l.light, { color: "#ff9b42", radius: 80, intensity: 0.35, bloom: 0.06 });
+      else if (clo) lighting.add(l.light, { color: "#5fd8ff", radius: 240, intensity: 1.2, bloom: 0.32 });
       else if (con) lighting.add(l.light, { color: "#68ffaa", radius: 320, intensity: 1.45, bloom: 0.38 });
-      else if (dng && !isGlacialCloisterDungeon()) lighting.add(l.light, { color: "#ff9b42", radius: 80, intensity: 0.35, bloom: 0.06 });
-      else lighting.add(l.light, { color: "#ff7a3a", radius: dng ? 255 : 230, intensity: dng ? 1.3 : 1.25, bloom: 0.3 });
+      else lighting.add(l.light, { color: "#ff7a3a", radius: 230, intensity: 1.25, bloom: 0.3 });
     }
   }
   if (dng) {
     state.dungeonSconces = [];
-    const isGlac = isGlacialCloisterDungeon();
     for (const poi of state.dungeonMap.pois) {
       if (poi.collected) continue;
       poi._light = { x: poi.x, y: poi.y - 16 };
-      lighting.add(poi._light, isGlac
-        ? { color: poi.lightColor || "#facc15", radius: 195, intensity: 1.05, bloom: 0.30 }
-        : { color: poi.lightColor || "#facc15", radius: 78, intensity: 0.32, bloom: 0.05 });
+      lighting.add(poi._light, { color: poi.lightColor || "#facc15", radius: 78, intensity: 0.32, bloom: 0.05 });
     }
     const anchors = state.dungeonMap._reliquary && Array.isArray(state.dungeonMap._reliquarySconces)
       ? state.dungeonMap._reliquarySconces
       : (typeof state.dungeonMap.getWallSconces === "function" ? state.dungeonMap.getWallSconces() : []);
     for (let i = 0; i < anchors.length; i++) {
       const a = anchors[i];
-      const isChamber = a.kind === "chamber_anchor";
       const sc = {
         x: a.x,
         y: a.y,
         phase: Number.isFinite(a.flickerPhase) ? a.flickerPhase : i * 1.37,
-        baseIntensity: isGlac ? (isChamber ? 1.05 : 0.88) : 0.32,
-        baseRadius: isGlac ? (a.lightRadius || (isChamber ? 240 : 185)) : 74,
+        baseIntensity: 0.32,
+        baseRadius: 74,
       };
       sc._handle = lighting.add(sc, {
-        color: a.color || (isChamber ? "#ff9848" : "#ff8642"),
+        color: a.color || (isGlac ? "#6ad8ff" : (isConDng ? "#68ffaa" : "#ff8642")),
         radius: sc.baseRadius,
         intensity: sc.baseIntensity,
-        bloom: isGlac ? (isChamber ? 0.30 : 0.26) : 0.05,
+        bloom: 0.05,
       });
       state.dungeonSconces.push(sc);
     }
-    if (isCrimsonDungeon() && !isGlacialCloisterDungeon()) {
+    if (isScarletStageOnly()) {
       state.dungeonSconces = cleanupLayer4Sconces(state.dungeonMap, state.dungeonSconces);
-      for (const sc of l4DeletedSconces) lighting.remove(sc); // no orphan engine glow left at a deleted sconce
+      for (const sc of l4DeletedSconces) lighting.remove(sc);
       l4DeletedSconces = [];
     }
   }
-  if (clo) lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
+  if (isGlac) lighting.add(state.hero, { color: "#5ab8ff", radius: 80, intensity: 0.34, bloom: 0.05, offset: [0, -42] });
+  else if (isConDng) lighting.add(state.hero, { color: "#7affb5", radius: 80, intensity: 0.34, bloom: 0.05, offset: [0, -42] });
+  else if (dng) lighting.add(state.hero, { color: "#ffc25c", radius: 80, intensity: 0.34, bloom: 0.05, offset: [0, -42] });
+  else if (clo) lighting.add(state.hero, { color: "#5ab8ff", radius: 185, intensity: 0.85, bloom: 0.26, offset: [0, -42] });
   else if (con) lighting.add(state.hero, { color: "#7affb5", radius: 245, intensity: 1.15, bloom: 0.30, offset: [0, -42] });
-  else if (dng && !isGlacialCloisterDungeon()) lighting.add(state.hero, { color: "#ffc25c", radius: 80, intensity: 0.34, bloom: 0.05, offset: [0, -42] });
-  else lighting.add(state.hero, { color: "#ffc25c", radius: dng ? 80 : 170, intensity: dng ? 0.84 : 0.75, bloom: dng ? 0.14 : 0.22, offset: [0, -42] });
-  if (clo) lighting.ambient("#06122e", 0.52);
-  else if (con) lighting.ambient("#124028", 0.30);
+  else lighting.add(state.hero, { color: "#ffc25c", radius: 170, intensity: 0.75, bloom: 0.22, offset: [0, -42] });
+  if (isGlac) lighting.ambient("#061224", (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) ? 0.24 : 0.38);
+  else if (isConDng) lighting.ambient("#071810", (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) ? 0.24 : 0.38);
   else if (dng) lighting.ambient("#12050c", (scarletSmartTileBridge && scarletSmartTileBridge.isReady()) ? 0.24 : 0.38);
+  else if (clo) lighting.ambient("#06122e", 0.52);
+  else if (con) lighting.ambient("#124028", 0.30);
   else lighting.ambient("#1a0610", 0.5);
 }
 
@@ -3730,8 +4038,8 @@ const PROG_CONFIG = {
       { id: "cleave", name: "CRIMSON CLEAVE", stat: "cleave", amount: 1, maxStacks: 4, weight: 1.4, diminishing: false, meta: { kind: "weapon", artKey: "cardCleave" } },
       { id: "sigil", name: "BLOOD SIGIL", stat: "sigil", amount: 1, maxStacks: 4, weight: 1.4, diminishing: false, meta: { kind: "weapon", artKey: "cardSigil" } },
       { id: "bolt", name: "SCARLET BOLT", stat: "bolt", amount: 1, maxStacks: 4, weight: 1.4, diminishing: false, meta: { kind: "weapon", artKey: "cardBolt" } },
-      { id: "haste", name: "HASTE BOOTS", stat: "moveSpeed", amount: 0.08, maxStacks: 4, weight: 0.8, diminishing: false, meta: { kind: "passive", artKey: "cardHaste" } },
-      { id: "heart", name: "SANGUINE HEART", stat: "maxHp", amount: 2, maxStacks: 4, weight: 0.8, diminishing: false, meta: { kind: "passive", artKey: "cardHeart" } },
+      { id: "haste", name: "FLEET HEELS", stat: "moveSpeed", amount: 0.08, maxStacks: 4, weight: 0.8, diminishing: false, meta: { kind: "passive", artKey: "cardHaste" } },
+      { id: "heart", name: "CRIMSON VITALITY", stat: "maxHp", amount: 2, maxStacks: 4, weight: 0.8, diminishing: false, meta: { kind: "passive", artKey: "cardHeart" } },
       { id: "magnet", name: "SOUL MAGNET", stat: "pickupRange", amount: 0.15, maxStacks: 3, weight: 0.6, diminishing: false, meta: { kind: "passive", artKey: "cardMagnet" } },
     ],
     statCaps: { cleave: 4, sigil: 4, bolt: 4, moveSpeed: 0.32, maxHp: 8, pickupRange: 0.45 },
@@ -4078,9 +4386,9 @@ const UPGRADES = [
     desc: (lv) => "+1 ORBIT SIGIL · +1 DMG · LV " + (lv + 1) },
   { id: "bolt", name: "SCARLET BOLT", max: 4, kind: "weapon", icon: "bolt",
     desc: (lv) => lv === 0 ? "NEW: FIRES CRIMSON LANCES (4 DMG)" : (lv === 1 || lv === 3 ? "+1 BOLT & +1 DMG · LV " + (lv + 1) : "+1 DMG & FASTER FIRE · LV " + (lv + 1)) },
-  { id: "haste", name: "HASTE BOOTS", max: 4, kind: "passive", icon: "aura",
+  { id: "haste", name: "FLEET HEELS", max: 4, kind: "passive", icon: "aura",
     desc: (lv) => "+8% MOVE SPEED · LV " + (lv + 1) },
-  { id: "heart", name: "SANGUINE HEART", max: 4, kind: "passive", icon: "heal",
+  { id: "heart", name: "CRIMSON VITALITY", max: 4, kind: "passive", icon: "heal",
     desc: (lv) => "+2 MAX HP & HEAL 2 · LV " + (lv + 1) },
   { id: "magnet", name: "SOUL MAGNET", max: 3, kind: "passive", icon: "gemGold",
     desc: (lv) => "+15% GEM PULL RANGE · LV " + (lv + 1) },
@@ -4982,15 +5290,57 @@ function syncScene(mode) {
 }
 function setMode(mode) { state.mode = mode; syncScene(mode); }
 
-// ---------- Save System v1: best run stats (never read back into the simulation) ----------
+// ---------- Save System v1: best run stats & per-chapter mastery goals (never read back into the simulation) ----------
+const CHAPTER_GOAL_TARGETS = Object.freeze({ monoliths: 4, pois: 3, barricades: 3 });
+function chapterKeyForWaifu(w) {
+  return w === "vespera" || w === 1 ? "vespera" : (w === "drya" || w === 2 ? "drya" : "crimson");
+}
+function emptyChapterGoal() {
+  return { monoliths: 0, pois: 0, barricades: 0, bestKills: 0, bestRound: 0, runs: 0 };
+}
+function readMetaProgress() {
+  const best = (SAVE && SAVE.read("best")) || { kills: 0, round: 0, level: 0, runs: 0 };
+  const rawProg = (SAVE && SAVE.read("progression")) || {};
+  const cg = (rawProg && typeof rawProg === "object" && rawProg.chapterGoals && typeof rawProg.chapterGoals === "object")
+    ? rawProg.chapterGoals
+    : {};
+  return {
+    best: {
+      kills: Number(best.kills) || 0,
+      round: Number(best.round) || 0,
+      level: Number(best.level) || 0,
+      runs: Number(best.runs) || 0,
+    },
+    chapterGoals: {
+      crimson: Object.assign(emptyChapterGoal(), cg.crimson || {}),
+      vespera: Object.assign(emptyChapterGoal(), cg.vespera || {}),
+      drya: Object.assign(emptyChapterGoal(), cg.drya || {}),
+    },
+  };
+}
 function recordBest() {
   if (!SAVE) return;
-  const prev = SAVE.read("best") || { kills: 0, round: 0, level: 0, runs: 0 };
-  if (prog) SAVE.write("progression", prog.serialize());
+  const meta = readMetaProgress();
+  const prev = meta.best;
+  const chKey = chapterKeyForWaifu(state.runWaifu);
+  const cg = meta.chapterGoals;
+  const cur = cg[chKey] || emptyChapterGoal();
+  const ringNow = prog ? prog.pacingNow().ringIndex : 0;
+  cg[chKey] = {
+    monoliths: (cur.monoliths || 0) + (state.monolithsShattered || 0),
+    pois: (cur.pois || 0) + (state.poisCollected || 0),
+    barricades: (cur.barricades || 0) + (state.barricadesBroken || 0),
+    bestKills: Math.max(cur.bestKills || 0, state.kills || 0),
+    bestRound: Math.max(cur.bestRound || 0, ringNow),
+    runs: (cur.runs || 0) + 1,
+  };
+  const ser = prog ? prog.serialize() : {};
+  const nextProg = (ser && typeof ser === "object") ? Object.assign({}, ser, { chapterGoals: cg }) : { chapterGoals: cg };
+  SAVE.write("progression", nextProg);
   SAVE.write("best", {
-    kills: Math.max(prev.kills || 0, state.kills),
-    round: Math.max(prev.round || 0, prog ? prog.pacingNow().ringIndex : 0),
-    level: Math.max(prev.level || 0, state.level),
+    kills: Math.max(prev.kills || 0, state.kills || 0),
+    round: Math.max(prev.round || 0, ringNow),
+    level: Math.max(prev.level || 0, state.level || 0),
     runs: (prev.runs || 0) + 1,
   });
 }
@@ -6139,10 +6489,17 @@ function stepCombat(dt) {
       }
     }
     for (const e of contactHits) hurtHero(e);
-    // Crimson melee slashes & orbiting sigils can smash Destructible Reliquary Monoliths & shortcut barricades
+    // Player slashes, orbiting sigils & projectiles can smash Destructible Reliquary Monoliths across all chapters (trash-mob immune)
     if (isCrimsonDungeon() && Array.isArray(state.reliquaryMonoliths)) {
+      if (state.monolithHintTimer > 0) state.monolithHintTimer = Math.max(0, state.monolithHintTimer - dt);
       for (const rm of state.reliquaryMonoliths) {
         if (rm.state === "shattered") continue;
+        if (!state.monolithHintShown && rm.state === "intact" && dist(h.x, h.y, rm.x, rm.y) <= 360) {
+          state.monolithHintShown = true;
+          state.monolithHintTimer = 5.0;
+          state.monolithHintTarget = rm;
+          toasts.push("RELIQUARY MONOLITH · STRIKE TO SHATTER FOR BLOOD-WAVE & KITING LANE!");
+        }
         for (const sl of state.slashes) {
           if (sl.hit.has(rm)) continue;
           if (dist(h.x, h.y - 24, rm.x, rm.y - 20) <= sl.reach + rm.r + 24) {
@@ -6155,6 +6512,17 @@ function stepCombat(dt) {
         for (const sg of state.sigils) {
           if (dist(sg.x, sg.y, rm.x, rm.y - 16) <= SG.r + rm.r + 16) {
             damageReliquaryMonolith(rm, Math.max(10, SG.dmg * 16) * dt * 5, "player", sg.x, sg.y);
+            if (rm.state === "shattered") break;
+          }
+        }
+        if (rm.state === "shattered") continue;
+        for (const b of state.bolts) {
+          if (b.dead || b.simpBolt || b.hit.has(rm)) continue;
+          if (dist(b.x, b.y, rm.x, rm.y - 16) <= b.r + rm.r + 8) {
+            b.hit.add(rm);
+            damageReliquaryMonolith(rm, Math.max(18, b.dmg * 14), "player", b.x, b.y);
+            b.pierceLeft--;
+            if (b.pierceLeft <= 0) { b.dead = true; lighting.remove(b); if (b._tid) fx.clearTrail(b._tid); }
             if (rm.state === "shattered") break;
           }
         }
@@ -6411,18 +6779,19 @@ function reset() {
   state.dungeonSconces = [];
   state.naveV113 = null;
   state.ambientCritters = [];
-  if (initialBootMode !== "title" && (state.runWaifu === "crimson" || state.runWaifu === "vespera")) {
+  if (initialBootMode !== "title" && (state.runWaifu === "crimson" || state.runWaifu === "vespera" || state.runWaifu === "drya")) {
     const isGl = state.runWaifu === "vespera";
+    const isCon = state.runWaifu === "drya";
     const dmap = createSurvivorsMap({
       preset: "classic-dungeon",
-      seed: SEED + (isGl ? 202 : 101),
+      seed: SEED + (isGl ? 202 : (isCon ? 303 : 101)),
       width: 4000,
       height: 3200,
       cellSize: 40,
       pillars: false,
       rockIslands: false,
       roomStyle: "architectural",
-      idlePingSec: 16,
+      idlePingSec: 0,
       sconceSpacingCells: 5,
       poiLabels: isGl ? {
         poi_hatchery_chest: "WEST GLACIAL RELIQUARY",
@@ -6430,18 +6799,25 @@ function reset() {
         poi_shrine_north: "FROZEN SHRINE (HASTE)",
         poi_shrine_south: "FROZEN SHRINE (FURY)",
         shrine: "FROZEN SHRINE",
+      } : (isCon ? {
+        poi_hatchery_chest: "WEST BOTANICAL RELIQUARY",
+        poi_evolution_chest: "EAST BOTANICAL RELIQUARY",
+        poi_shrine_north: "BRIAR SHRINE (HASTE)",
+        poi_shrine_south: "BRIAR SHRINE (FURY)",
+        shrine: "BRIAR SHRINE",
       } : {
         poi_hatchery_chest: "COVENANT RELIQUARY",
         poi_evolution_chest: "CRIMSON RELIQUARY",
         poi_shrine_north: "CAPTIVE SIMP (HASTE)",
         poi_shrine_south: "CAPTIVE SIMP (FURY)",
         shrine: "CAPTIVE SIMP",
-      },
-      bossDenLabel: isGl ? "NORTH SANCTUM DAIS" : "SANCTUM OF THE ABBOT",
+      }),
+      bossDenLabel: isGl ? "NORTH SANCTUM DAIS" : (isCon ? "WORLD-ROOT ROTUNDA" : "SANCTUM OF THE ABBOT"),
     });
     if (isGl) applyGlacialCloisterLayout(dmap);
+    else if (isCon) applyConservatoryLayout(dmap);
     else if (state.crimsonStage === "reliquary") applySunkenReliquaryLayout(dmap);
-    if (!isGl) smoothCrimsonStageGrid(dmap);
+    smoothDungeonStageGrid(dmap);
     state.dungeonMap = dmap;
     initScarletSmartTileBridge(dmap);
     dungeonAnalyzer = dmap.createRunAnalyzer({ snagWindowSec: 1.2, playerRadius: 18, ignoreStates: DEFAULT_IGNORE_STATES, stationaryRoles: DEFAULT_STATIONARY_ROLES });
@@ -7009,8 +7385,8 @@ function shortLoadoutLabel(id, name, isEvolved) {
     boreal_cataclysm: "CATACLYSM", empress_crown: "CROWN", eternal_winter: "WINTER",
     thorn_whip: "WHIP", seed_pods: "SEEDS", spore_ring: "SPORES",
     briar_cataclysm: "BRIAR", worldroot_barrage: "W-ROOT", queens_canopy: "CANOPY",
-    heart: isVespera() ? "FROST" : (isDrya() ? "SAP" : "HEART"),
-    haste: isVespera() ? "GALE" : (isDrya() ? "VINES" : "HASTE"),
+    heart: isVespera() ? "FROST" : (isDrya() ? "SAP" : "VITALITY"),
+    haste: isVespera() ? "GALE" : (isDrya() ? "VINES" : "FLEET"),
     magnet: isVespera() ? "PULL" : (isDrya() ? "GROWTH" : "MAGNET"),
   };
   if (isEvolved && MAP[id]) return MAP[id];
@@ -7215,34 +7591,113 @@ function drawHud() {
     }
   }
 
-  // Chapter I (Front Door v1.8): Fog-of-war Minimap & delayed Guidance Pings for Crimson's Scarlet Nave dungeon
+  // All Chapters: Always-on Fog-of-war Minimap (with POI, Barricade & Monolith icons) + Always-on Edge Indicators
   if (isCrimsonDungeon() && state.mode === "play") {
     const dm = state.dungeonMap;
     const mmW = 176, mmH = Math.round((mmW * dm.rows) / dm.cols);
     const mmX = VIEW_W - mmW - 12, mmY = crimsonHud ? 48 : 44;
+    const mmLabel = isConservatoryDungeon()
+      ? "OVERGROWN CONSERVATORY"
+      : (isGlacialCloisterDungeon() ? "GLACIAL CLOISTER" : (isSunkenReliquary() ? "SUNKEN RELIQUARY" : "SCARLET NAVE"));
     if (crimsonHud) {
       drawGothicBrassFrame(mmX - 6, mmY - 6, mmW + 12, mmH + 28, { bg: "rgba(9, 4, 9, 0.94)", innerBg: "rgba(18, 7, 14, 0.90)" });
       dm.drawMinimap(ctx, { x: mmX, y: mmY, w: mmW, h: mmH, playerPos: state.hero });
       drawStrokeRect(ctx, mmX - 0.5, mmY - 0.5, mmW + 1, mmH + 1, { color: "#6b4e1e", width: 1.1 });
       const pct = Math.round(dm.getExplorationRatio() * 100);
-      labelRight((isSunkenReliquary() ? "SUNKEN RELIQUARY" : "SCARLET NAVE") + " · " + pct + "%", mmX + mmW - 2, mmY + mmH + 15, 9.5, "#f5dc9f");
+      labelRight(mmLabel + " · " + pct + "%", mmX + mmW - 2, mmY + mmH + 15, 9.5, "#f5dc9f");
     } else {
       dm.drawMinimap(ctx, { x: mmX, y: mmY, w: mmW, h: mmH, playerPos: state.hero });
       drawStrokeRect(ctx, mmX - 4, mmY - 4, mmW + 8, mmH + 8, { color: GOLD_DIM, width: 1.5 });
       const pct = Math.round(dm.getExplorationRatio() * 100);
-      labelRight((isSunkenReliquary() ? "SUNKEN RELIQUARY" : (isGlacialCloisterDungeon() ? "GLACIAL CLOISTER" : "SCARLET NAVE")) + " · " + pct + "%", mmX + mmW + 2, mmY + mmH + 15, 10, "#f2d49b");
+      labelRight(mmLabel + " · " + pct + "%", mmX + mmW + 2, mmY + mmH + 15, 10, "#f2d49b");
     }
-    const pings = dm.getGuidancePings(state.hero, state.t);
+    const mmSx = mmW / (dm.width || 4000);
+    const mmSy = mmH / (dm.height || 3200);
+    if (Array.isArray(dm.barricades)) {
+      for (const bar of dm.barricades) {
+        if (bar.broken) continue;
+        const bx = Math.round(mmX + bar.x * mmSx);
+        const by = Math.round(mmY + bar.y * mmSy);
+        drawRect(ctx, bx - 2, by - 2, 4, 4, "#e09040", 0.92);
+      }
+    }
+    if (Array.isArray(dm.pois)) {
+      for (const poi of dm.pois) {
+        if (poi.collected) continue;
+        const px = Math.round(mmX + poi.x * mmSx);
+        const py = Math.round(mmY + poi.y * mmSy);
+        const isEvo = poi.kind === "evolution_chest";
+        const isShrine = poi.kind === "shrine";
+        const col = isEvo ? "#ffd859" : (isShrine ? (isConservatoryDungeon() ? "#68ffaa" : "#5ce1ff") : "#f59e0b");
+        const sz = isEvo ? 6 : 5;
+        drawRect(ctx, px - (sz >> 1), py - (sz >> 1), sz, sz, col, 0.98);
+        drawStrokeRect(ctx, px - (sz >> 1) - 0.5, py - (sz >> 1) - 0.5, sz + 1, sz + 1, { color: "#120810", width: 1 });
+      }
+    }
+    if (Array.isArray(state.reliquaryMonoliths)) {
+      const mPulse = 0.5 + 0.5 * Math.sin(state.t * 8.0);
+      for (const rm of state.reliquaryMonoliths) {
+        if (rm.state === "shattered") continue;
+        const mx = Math.round(mmX + rm.x * mmSx);
+        const my = Math.round(mmY + rm.y * mmSy);
+        if (rm.state === "cracked") {
+          drawEllipseStroke(ctx, mx, my, 4.5 + mPulse * 2.5, 4.5 + mPulse * 2.5, { color: "#ffffff", width: 1.2, alpha: 0.9 });
+          drawRect(ctx, mx - 3, my - 3, 6, 6, "#ff2855", 1.0);
+        } else {
+          drawRect(ctx, mx - 2.5, my - 2.5, 5, 5, "#ff5a7a", 0.98);
+          drawStrokeRect(ctx, mx - 3, my - 3, 6, 6, { color: "#ffe694", width: 1 });
+        }
+      }
+    }
+
+    const pings = dm.getGuidancePings(state.hero, state.t, { force: true, maxPings: 3 });
+    if (Array.isArray(dm.barricades)) {
+      let bestBar = null, bestD = Infinity;
+      for (const bar of dm.barricades) {
+        if (bar.broken) continue;
+        const d = Math.hypot(bar.x - state.hero.x, bar.y - state.hero.y);
+        if (d < bestD) { bestD = d; bestBar = bar; }
+      }
+      if (bestBar && bestD > 260) {
+        pings.push({
+          id: bestBar.id,
+          kind: "barricade",
+          x: bestBar.x,
+          y: bestBar.y,
+          angle: Math.atan2(bestBar.y - state.hero.y, bestBar.x - state.hero.x),
+          dist: Math.round(bestD),
+          urgency: 0.72,
+          label: bestBar.label || "BARRICADE",
+          color: "#e09040",
+        });
+      }
+    }
+    const placedPings = [];
     for (const pg of pings) {
+      if (Math.abs(pg.x - state.hero.x) < VIEW_W * 0.44 && Math.abs(pg.y - state.hero.y) < VIEW_H * 0.44) continue;
       const cx = VIEW_W / 2, cy = VIEW_H / 2;
       const cos = Math.cos(pg.angle), sin = Math.sin(pg.angle);
-      const edgeR = Math.min((VIEW_W / 2 - 58) / Math.max(0.05, Math.abs(cos)), (VIEW_H / 2 - 64) / Math.max(0.05, Math.abs(sin)));
-      const px = clamp(cx + cos * edgeR, 58, VIEW_W - 58);
-      const py = clamp(cy + sin * edgeR, 58, VIEW_H - 58);
+      const edgeR = Math.min((VIEW_W / 2 - 62) / Math.max(0.05, Math.abs(cos)), (VIEW_H / 2 - 68) / Math.max(0.05, Math.abs(sin)));
+      let px = clamp(cx + cos * edgeR, 62, VIEW_W - 62);
+      let py = clamp(cy + sin * edgeR, 64, VIEW_H - 68);
+      // Avoid minimap top-right corner & de-overlap adjacent edge pills
+      if (px > mmX - 48 && py < mmY + mmH + 44) py = mmY + mmH + 54;
+      for (const prev of placedPings) {
+        if (Math.abs(px - prev.x) < 130 && Math.abs(py - prev.y) < 34) {
+          if (Math.abs(py - (VIEW_H - 68)) < 24 || Math.abs(py - 64) < 24) px = clamp(px + (px < VIEW_W / 2 ? -140 : 140), 76, VIEW_W - 76);
+          else py = clamp(py + 38, 64, VIEW_H - 68);
+        }
+      }
+      placedPings.push({ x: px, y: py });
       const pPulse = 0.65 + 0.35 * Math.sin(state.t * 5.2);
-      drawEllipseStroke(ctx, px, py, 14 + pPulse * 4, 14 + pPulse * 4, { color: pg.color || "#facc15", width: 2.5, alpha: 0.9 * pg.urgency });
-      drawRect(ctx, px - 4, py - 4, 8, 8, pg.color || "#facc15", 0.95);
-      label(pg.label.toUpperCase() + " · " + Math.round(pg.dist / 10) + "m", px, py + 24, 10, pg.color || "#ffe599");
+      drawEllipseStroke(ctx, px, py, 11 + pPulse * 3, 11 + pPulse * 3, { color: pg.color || "#facc15", width: 2.0, alpha: 0.78 * pg.urgency });
+      drawRect(ctx, px - 3.5, py - 3.5, 7, 7, pg.color || "#facc15", 0.92);
+      label(pg.label.toUpperCase() + " · " + Math.round(pg.dist / 40) + "M", px, py + 20, 8.8, pg.color || "#ffe08a");
+    }
+    if (state.monolithHintTimer > 0) {
+      const bw = 468, bh = 28, bx = Math.round((VIEW_W - bw) / 2), by = VIEW_H - 106;
+      drawGothicBrassFrame(bx, by, bw, bh, { bg: "rgba(18, 6, 14, 0.92)", innerBg: "rgba(38, 10, 24, 0.88)", rim: "#ff6b8b", hi: "#ffe694" });
+      label("RELIQUARY MONOLITH · STRIKE TO SHATTER FOR BLOOD-WAVE & KITING LANE", VIEW_W / 2, by + 18, 10, "#ffe8b8");
     }
   }
 
@@ -7454,9 +7909,9 @@ function drawTitleOverlay() {
     labelLeft("\"They sealed her in eternal ice to silence her.", lx + 28, ly + 112, 13, "#e2f0fa");
     labelLeft("Now winter kneels only to her.\"", lx + 28, ly + 130, 13, "#e2f0fa");
     drawRect(ctx, lx + 28, ly + 144, lw - 56, 1, "rgba(150,200,255,0.28)");
-    labelLeft("WEAPON:  GLACIAL LANCE (Ice Arsenal)", lx + 28, ly + 166, 12, "#dceefa");
-    labelLeft("STAGE:     The Glacial Cloister  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#dceefa");
-    labelLeft("RIVAL:     The Mirror Queen (Frostspire Conclave)", lx + 28, ly + 204, 12, "#a8dcff");
+    labelLeft("WEAPON:  GLACIAL LANCE (Ice Arsenal)", lx + 28, ly + 150, 11.5, "#dceefa");
+    labelLeft("STAGE:     The Glacial Cloister  ·  6 Rings · 20 HP", lx + 28, ly + 165, 11.5, "#dceefa");
+    labelLeft("RIVAL:     The Mirror Queen (Frostspire Conclave)", lx + 28, ly + 180, 11.5, "#a8dcff");
   } else if (dSel) {
     drawRect(ctx, lx, ly, lw, lh, "#06190e", 0.94);
     drawStrokeRect(ctx, lx + 1.5, ly + 1.5, lw - 3, lh - 3, { color: "#3aa85c", width: 2 });
@@ -7469,9 +7924,9 @@ function drawTitleOverlay() {
     labelLeft('"They sealed her in glass to drain her immortal sap.', lx + 28, ly + 112, 13, "#e0f7e6");
     labelLeft('Now the wild briar answers only to her."', lx + 28, ly + 130, 13, "#e0f7e6");
     drawRect(ctx, lx + 28, ly + 144, lw - 56, 1, "rgba(100,235,140,0.28)");
-    labelLeft("WEAPON:  THORN WHIP (Nature Arsenal)", lx + 28, ly + 166, 12, "#d8f5df");
-    labelLeft("STAGE:     The Overgrown Conservatory  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#d8f5df");
-    labelLeft("RIVAL:     The Rot-Mother (Blighted Order)", lx + 28, ly + 204, 12, "#8cffaa");
+    labelLeft("WEAPON:  THORN WHIP (Nature Arsenal)", lx + 28, ly + 150, 11.5, "#d8f5df");
+    labelLeft("STAGE:     The Overgrown Conservatory  ·  6 Rings · 20 HP", lx + 28, ly + 165, 11.5, "#d8f5df");
+    labelLeft("RIVAL:     The Rot-Mother (Blighted Order)", lx + 28, ly + 180, 11.5, "#8cffaa");
   } else {
     drawRect(ctx, lx, ly, lw, lh, "#16060d", 0.94);
     drawStrokeRect(ctx, lx + 1.5, ly + 1.5, lw - 3, lh - 3, { color: GOLD_DIM, width: 2 });
@@ -7484,9 +7939,22 @@ function drawTitleOverlay() {
     labelLeft("\"She broke her vows in blood.", lx + 28, ly + 112, 13, "#f4e6d2");
     labelLeft("Now the whole Sanctum wants her heart back.\"", lx + 28, ly + 130, 13, "#f4e6d2");
     drawRect(ctx, lx + 28, ly + 144, lw - 56, 1, "rgba(201,162,74,0.28)");
-    labelLeft("WEAPON:  Heartblade (Crimson Cleave)", lx + 28, ly + 166, 12, "#f0dfc8");
-    labelLeft("STAGE I:   " + (selectedCrimsonStage === "reliquary" ? "The Sunken Reliquary" : "The Scarlet Nave") + "  ·  6 Rings · 20 HP", lx + 28, ly + 185, 12, "#f0dfc8");
-    labelLeft("RIVAL:     The Crimson Matriarch (Scarlet Covenant)", lx + 28, ly + 204, 12, "#ff9aa8");  }
+    labelLeft("WEAPON:  Heartblade (Crimson Cleave)", lx + 28, ly + 150, 11.5, "#f0dfc8");
+    labelLeft("STAGE I:   " + (selectedCrimsonStage === "reliquary" ? "The Sunken Reliquary" : "The Scarlet Nave") + "  ·  6 Rings · 20 HP", lx + 28, ly + 165, 11.5, "#f0dfc8");
+    labelLeft("RIVAL:     The Crimson Matriarch (Scarlet Covenant)", lx + 28, ly + 180, 11.5, "#ff9aa8");
+  }
+  {
+    const meta = readMetaProgress();
+    const chKey = chapterKeyForWaifu(state.selectedWaifu);
+    const cg = meta.chapterGoals[chKey] || emptyChapterGoal();
+    const bx = lx + 28, by = ly + 187, bw = lw - 56, bh = 28;
+    const rim = vSel ? "#69a6e8" : (dSel ? "#44c270" : GOLD_DIM);
+    drawGothicBrassFrame(bx, by, bw, bh, { bg: "rgba(9, 5, 11, 0.94)", innerBg: "rgba(18, 10, 16, 0.90)", rim });
+    const bestTxt = "BEST: " + meta.best.kills + " KILLS · RING " + meta.best.round + " · LV " + meta.best.level + " · " + meta.best.runs + " RUNS";
+    const goalTxt = "MASTERY: MONO " + cg.monoliths + "/" + CHAPTER_GOAL_TARGETS.monoliths + " · POI " + cg.pois + "/" + CHAPTER_GOAL_TARGETS.pois + " · BAR " + cg.barricades + "/" + CHAPTER_GOAL_TARGETS.barricades;
+    labelLeft(bestTxt, bx + 8, by + 12, 8.8, "#ffe4a0");
+    labelLeft(goalTxt, bx + 8, by + 23, 8.6, vSel ? "#9fd8ff" : (dSel ? "#8cffaa" : "#f2c6a0"));
+  }
 
   // Primary CTA button: ENTER THE NAVE (focus index 0)
   const foc = ui.focus();
@@ -7623,8 +8091,19 @@ function drawEndOverlay() {
   drawStrokeRect(ctx, fx0, fy0, fw, fh, { color: accent, width: 2 });
   const wName = vRun ? "VESPERA" : (dRun ? "DRYA" : "CRIMSON");
   const wTitle = vRun ? "THE FROZEN EMPRESS" : (dRun ? "THE BRIAR QUEEN" : "THE HERETIC BLADE");
-  label(wName, fx0 + fw / 2, fy0 + fh + 26, 17, "#fff2cf");
-  label(wTitle, fx0 + fw / 2, fy0 + fh + 44, 10, accent);
+  label(wName, fx0 + fw / 2, fy0 + fh + 22, 16, "#fff2cf");
+  label(wTitle, fx0 + fw / 2, fy0 + fh + 36, 9.5, accent);
+  {
+    const meta = readMetaProgress();
+    const chKey = chapterKeyForWaifu(state.runWaifu);
+    const cg = meta.chapterGoals[chKey] || emptyChapterGoal();
+    const mbx = fx0, mby = fy0 + fh + 44, mbw = fw, mbh = 56;
+    drawGothicBrassFrame(mbx, mby, mbw, mbh, { bg: "rgba(9, 5, 11, 0.95)", innerBg: "rgba(18, 10, 16, 0.92)", rim: rimCol });
+    label("ALL-TIME BEST · " + meta.best.runs + " RUNS", mbx + mbw / 2, mby + 13, 8.3, "#ffe4a0");
+    label(meta.best.kills + " KILLS · RING " + meta.best.round + " · LV " + meta.best.level, mbx + mbw / 2, mby + 25, 8.5, "#f2e6d2");
+    label("MASTERY  M:" + cg.monoliths + "/" + CHAPTER_GOAL_TARGETS.monoliths + "  P:" + cg.pois + "/" + CHAPTER_GOAL_TARGETS.pois + "  B:" + cg.barricades + "/" + CHAPTER_GOAL_TARGETS.barricades, mbx + mbw / 2, mby + 39, 8.2, accent);
+    label("RUN  +" + (state.monolithsShattered || 0) + "M  +" + (state.poisCollected || 0) + "P  +" + (state.barricadesBroken || 0) + "B", mbx + mbw / 2, mby + 50, 7.8, "#cbb8a0");
+  }
 
   // Right: Victory/Defeat header, run stats, final loadout, and interactive buttons
   const rx = px + 238, rw = pw - 258;
@@ -8254,6 +8733,7 @@ if (typeof window !== "undefined") {
       return {
         packLoaded: !!activeSmartTilePack(),
         glacialPackLoaded: !!glacialSmartTilePack,
+      conservatoryPackLoaded: !!conservatorySmartTilePack,
         loadError: isGlacialCloisterDungeon() ? glacialSmartTileLoadError : scarletSmartTileLoadError,
         ready: !!(scarletSmartTileBridge && scarletSmartTileBridge.isReady()),
         debugMode: smartTileDebugMode,
@@ -8371,6 +8851,8 @@ if (typeof window !== "undefined") {
           paused: sight.paused, compact: sight.compact,
           scene: scenes.state(),
           best: SAVE ? SAVE.read("best") : null,
+      meta: readMetaProgress(),
+      monolithHintShown: !!state.monolithHintShown,
         };
       },
     },

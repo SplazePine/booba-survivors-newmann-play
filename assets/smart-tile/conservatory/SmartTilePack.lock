@@ -1,0 +1,58 @@
+{
+  "schema": "newmann.smart-tile-lock.v1.2",
+  "biome": "conservatory",
+  "gutter_px": 4,
+  "readability_budget": {
+    "floor_L_min": 18,
+    "floor_L_max": 32,
+    "floor_chroma_max": 20
+  },
+  "compiler": {
+    "name": "tile_compiler.py",
+    "sha256": "48d2c2162992ac3516babc8705245d2b1194867a4c0f88e58dbf9a2d82fa1967",
+    "ai": false
+  },
+  "inputs": {
+    "biome.json": "286605a4c52b8d73f621a2f821890fdfa52518f7013621c192358e5956c46d44"
+  },
+  "tiles": [
+    {
+      "id": "conservatory_flagstone",
+      "source": "sources/conservatory_flagstone.png",
+      "sha256": "c64b0671f57f0bb0d4a5c67e4821efa4691817767012e4546add8d1e512187ea",
+      "role": "floor",
+      "material": "stone"
+    },
+    {
+      "id": "conservatory_carpet",
+      "source": "sources/conservatory_carpet.png",
+      "sha256": "1b1306c4d7b60385dc6c5dccad0d6e2e4fa13c7eda0086fc1140843dfdf8aff9",
+      "role": "floor",
+      "material": "carpet"
+    },
+    {
+      "id": "conservatory_water",
+      "source": "sources/conservatory_water.png",
+      "sha256": "00fe046bab1677fc4da49f6688bf447ed2dbd0ae5dcb24b5e55e4794b93f52da",
+      "role": "floor",
+      "material": "ice"
+    },
+    {
+      "id": "conservatory_pillar",
+      "source": "sources/conservatory_pillar.png",
+      "sha256": "094f3c59984464688fae175a302d1c510c2a5ba7811264a489b4c06d3b7b4297",
+      "role": "occluder",
+      "material": "stone",
+      "destructible": true,
+      "base_floor_id": "conservatory_flagstone"
+    }
+  ],
+  "outputs": {
+    "atlas_a.png": "a24fe91d19082fd38a38297ede5ce71567e59a1310d875d3bf335cf4edc546ad",
+    "atlas_b.png": "97f840cdb796e532964e2c4bb568cbd624e05f6ad536b6ca9ef9604a63e5c85c",
+    "occluder_coverage.png": "2bc834e20870132394e020b9ce14cf93aefc900b82e7d260cb7273daf48a5073",
+    "pack.json": "1e0fe6d90a9cda9868654b1b6346917ce18fc0300c4fad485ab057b036865fcb",
+    "verification-receipt.json": "4f38429d373dba63fe913cb5d4d750b5667529c32e0ad44bb749036ac5f5d5fa"
+  },
+  "verdict": "PASS"
+}

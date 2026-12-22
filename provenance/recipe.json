@@ -159,25 +159,25 @@
     {
       "id": "src.covenantThrall",
       "path": "sources/covenant-thrall.png",
-      "description": "Blood Thrall (fodder) \u2014 compact hunched Scarlet Covenant cultist acolyte",
+      "description": "Blood Thrall (fodder) — compact hunched Scarlet Covenant cultist acolyte",
       "sha256": "f86f3678f214d4eec8b4bdc6313f94c358f83561b95ca9fa57d51e68e9e604ee"
     },
     {
       "id": "src.covenantWarden",
       "path": "sources/covenant-warden.png",
-      "description": "Sanctum Warden (bruiser) \u2014 hulking broad-shouldered Scarlet Covenant cathedral knight",
+      "description": "Sanctum Warden (bruiser) — hulking broad-shouldered Scarlet Covenant cathedral knight",
       "sha256": "5db2e6260b37438d47a587e2ae0d0377bc4f30841c8f7af88a449ace12bb05c4"
     },
     {
       "id": "src.covenantHexer",
       "path": "sources/covenant-hexer.png",
-      "description": "Choir Hexer (ranged) \u2014 veiled levitating Scarlet Covenant blood-priestess",
+      "description": "Choir Hexer (ranged) — veiled levitating Scarlet Covenant blood-priestess",
       "sha256": "3f20324216b754bf839cf1a3127dba38efe3aec19367f29e1fbf02d25db769f3"
     },
     {
       "id": "src.covenantVowhunter",
       "path": "sources/covenant-vowhunter.png",
-      "description": "Vow-Hunter (dasher) \u2014 sleek hooded Scarlet Covenant inquisitor assassin",
+      "description": "Vow-Hunter (dasher) — sleek hooded Scarlet Covenant inquisitor assassin",
       "sha256": "690387991ee75310269f16c5c0a6b7c503b3115317b9e1bcc996c9d8de7a0cb9"
     },
     {
@@ -929,6 +929,42 @@
       "path": "sources/light-pool-ruby.png",
       "sha256": "af9bbbbd36bb061b653e5c1441b0fdd79c6b45b6a0d1d1f70f965f95605da056",
       "description": "Localized steep-falloff ruby/crimson-violet light pool for cracked Reliquary Monolith Slot 0-9 glow and wave-responsive crimson-violet braziers (L* clamped <= 32). Adopted via Sprite Maker v1.2."
+    },
+    {
+      "id": "smartTileConservatoryAtlasASrc",
+      "path": "sources/smart-tile-conservatory-atlas-a.png",
+      "sha256": "a24fe91d19082fd38a38297ede5ce71567e59a1310d875d3bf335cf4edc546ad",
+      "description": "Conservatory Smart Tile v1.2.1 atlas_a (albedo+roughness) compiled from Grok Imagine sources"
+    },
+    {
+      "id": "smartTileConservatoryAtlasBSrc",
+      "path": "sources/smart-tile-conservatory-atlas-b.png",
+      "sha256": "97f840cdb796e532964e2c4bb568cbd624e05f6ad536b6ca9ef9604a63e5c85c",
+      "description": "Conservatory Smart Tile v1.2.1 atlas_b (normal+height) compiled from Grok Imagine sources"
+    },
+    {
+      "id": "smartTileConservatoryOccluderSrc",
+      "path": "sources/smart-tile-conservatory-occluder.png",
+      "sha256": "2bc834e20870132394e020b9ce14cf93aefc900b82e7d260cb7273daf48a5073",
+      "description": "Conservatory Smart Tile v1.2.1 occluder_coverage compiled from Grok Imagine sources"
+    },
+    {
+      "id": "smartTileConservatoryPackSrc",
+      "path": "sources/smart-tile-conservatory-pack.json",
+      "sha256": "1e0fe6d90a9cda9868654b1b6346917ce18fc0300c4fad485ab057b036865fcb",
+      "description": "Conservatory Smart Tile v1.2.1 pack.json manifest"
+    },
+    {
+      "id": "smartTileConservatoryReceiptSrc",
+      "path": "sources/smart-tile-conservatory-receipt.json",
+      "sha256": "4f38429d373dba63fe913cb5d4d750b5667529c32e0ad44bb749036ac5f5d5fa",
+      "description": "Conservatory Smart Tile v1.2.1 verification-receipt.json"
+    },
+    {
+      "id": "smartTileConservatoryLockSrc",
+      "path": "sources/smart-tile-conservatory.lock",
+      "sha256": "a533d7287ac80e76f4c66c9685fee2e23deae62083641712155eebcdf4ced929",
+      "description": "Conservatory Smart Tile v1.2.1 SmartTilePack.lock"
     }
   ],
   "steps": [
@@ -3146,6 +3182,54 @@
         "src.layer4LightPoolRuby"
       ],
       "out": "layer4LightPoolRuby"
+    },
+    {
+      "id": "adopt_smartTileConservatoryAtlasA",
+      "op": "adopt",
+      "in": [
+        "smartTileConservatoryAtlasASrc"
+      ],
+      "out": "smartTileConservatoryAtlasA"
+    },
+    {
+      "id": "adopt_smartTileConservatoryAtlasB",
+      "op": "adopt",
+      "in": [
+        "smartTileConservatoryAtlasBSrc"
+      ],
+      "out": "smartTileConservatoryAtlasB"
+    },
+    {
+      "id": "adopt_smartTileConservatoryOccluder",
+      "op": "adopt",
+      "in": [
+        "smartTileConservatoryOccluderSrc"
+      ],
+      "out": "smartTileConservatoryOccluder"
+    },
+    {
+      "id": "adopt_smartTileConservatoryPack",
+      "op": "adopt",
+      "in": [
+        "smartTileConservatoryPackSrc"
+      ],
+      "out": "smartTileConservatoryPack"
+    },
+    {
+      "id": "adopt_smartTileConservatoryReceipt",
+      "op": "adopt",
+      "in": [
+        "smartTileConservatoryReceiptSrc"
+      ],
+      "out": "smartTileConservatoryReceipt"
+    },
+    {
+      "id": "adopt_smartTileConservatoryLock",
+      "op": "adopt",
+      "in": [
+        "smartTileConservatoryLockSrc"
+      ],
+      "out": "smartTileConservatoryLock"
     }
   ],
   "outputs": [
@@ -3982,6 +4066,42 @@
       "from": "layer4LightPoolRuby",
       "kind": "declared-source",
       "sha256": "af9bbbbd36bb061b653e5c1441b0fdd79c6b45b6a0d1d1f70f965f95605da056"
+    },
+    {
+      "file": "assets/smart-tile/conservatory/atlas_a.png",
+      "from": "smartTileConservatoryAtlasA",
+      "kind": "declared-source",
+      "sha256": "a24fe91d19082fd38a38297ede5ce71567e59a1310d875d3bf335cf4edc546ad"
+    },
+    {
+      "file": "assets/smart-tile/conservatory/atlas_b.png",
+      "from": "smartTileConservatoryAtlasB",
+      "kind": "declared-source",
+      "sha256": "97f840cdb796e532964e2c4bb568cbd624e05f6ad536b6ca9ef9604a63e5c85c"
+    },
+    {
+      "file": "assets/smart-tile/conservatory/occluder_coverage.png",
+      "from": "smartTileConservatoryOccluder",
+      "kind": "declared-source",
+      "sha256": "2bc834e20870132394e020b9ce14cf93aefc900b82e7d260cb7273daf48a5073"
+    },
+    {
+      "file": "assets/smart-tile/conservatory/pack.json",
+      "from": "smartTileConservatoryPack",
+      "kind": "declared-source",
+      "sha256": "1e0fe6d90a9cda9868654b1b6346917ce18fc0300c4fad485ab057b036865fcb"
+    },
+    {
+      "file": "assets/smart-tile/conservatory/verification-receipt.json",
+      "from": "smartTileConservatoryReceipt",
+      "kind": "declared-source",
+      "sha256": "4f38429d373dba63fe913cb5d4d750b5667529c32e0ad44bb749036ac5f5d5fa"
+    },
+    {
+      "file": "assets/smart-tile/conservatory/SmartTilePack.lock",
+      "from": "smartTileConservatoryLock",
+      "kind": "declared-source",
+      "sha256": "a533d7287ac80e76f4c66c9685fee2e23deae62083641712155eebcdf4ced929"
     }
   ],
   "listing": {

@@ -891,6 +891,24 @@
       "kind": "declared-source",
       "tool": "sprite-maker",
       "version": "1.2"
+    },
+    "smart-tile-conservatory-atlas-a": {
+      "file": "assets/smart-tile/conservatory/atlas_a.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "smart-tile-conservatory-atlas-b": {
+      "file": "assets/smart-tile/conservatory/atlas_b.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
+    },
+    "smart-tile-conservatory-occluder": {
+      "file": "assets/smart-tile/conservatory/occluder_coverage.png",
+      "kind": "declared-source",
+      "tool": "sprite-maker",
+      "version": "1.2"
     }
   }
 }
