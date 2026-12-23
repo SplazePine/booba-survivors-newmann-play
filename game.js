@@ -16,8 +16,11 @@ import {
   createSwarmDirector, createSpatialHashGrid, createPool,
   createWeaponProgression, resolveWeaponStats, resolveVisualProfile,
   stepBehaviors, hopBob, swingCurve,
+  createAudio,
 } from "./vendor/newmann.js";
 import * as SPRITE_HELPERS from "./vendor/newmann.js";
+// Scarlet Nave stage theme (2026-12-23): deterministic SNES-style track played through the engine Audio System music bus.
+import { createScarletNaveMusic } from "./audio/scarlet-nave-theme.js";
 
 const VIEW_W = 960, VIEW_H = 540;
 const VOID = "#0c0608";
@@ -1174,6 +1177,8 @@ function stepCombat(dt) {
 // Level-up card click: the engine Input System v1.1 reports the pointer in canvas pixels (already scaled to the 960x540 view).
 // A click counts when the press started and ended on the level-up screen. Tracked only for UI, never read by the simulation.
 const luPointer = { downMode: null, clicked: null };
+const music = createScarletNaveMusic(createAudio);
+const musicPointer = { downOnButton: false };
 // The engine pointer comes back in CSS pixels of the displayed canvas, so rescale it to the logical 960x540 view
 // (the canvas is scaled uniformly to fit the window / fullscreen).
 function levelUpPointer() {
@@ -1190,7 +1195,17 @@ function trackLevelUpPointer() {
     luPointer.downMode = null;
   }
 }
+// Music HUD button: a click (press + release on the button) toggles the music mute, in any mode.
+function trackMusicPointer() {
+  const p = levelUpPointer();
+  if (p.justDown) musicPointer.downOnButton = music.hitButton(p.x, p.y);
+  if (p.justUp) {
+    if (musicPointer.downOnButton && music.hitButton(p.x, p.y)) { music.unlock(); music.toggleMute(); luPointer.clicked = null; }
+    musicPointer.downOnButton = false;
+  }
+}
 function stepCombatInput() {
+  trackMusicPointer();
   trackLevelUpPointer();
   if (mode === "levelup") {
     if (luPointer.clicked) {
@@ -1377,6 +1392,25 @@ function drawCombatHud() {
     if (combat.bannerSub) nameTag(ctx, VIEW_W / 2, 82, combat.bannerSub, "#f2d49b", { font: "bold 11px Georgia, serif" });
   }
   if (DEBUG_TIERS) nameTag(ctx, 20, VIEW_H - 14, "DEBUG: 1-6 SET ATTACK TIER", "#9a8a70", { font: "10px Georgia, serif", align: "left" });
+}
+// Small music mute button, bottom-left of the canvas (bottom-right is taken by the fullscreen button), same gold-on-dark frame style as the HUD panels. M toggles too.
+function drawMusicButton() {
+  const b = music.button, muted = music.muted;
+  drawRect(ctx, b.x, b.y, b.w, b.h, "rgba(12, 4, 8, 0.78)");
+  drawStrokeRect(ctx, b.x, b.y, b.w, b.h, { color: muted ? "#6a5230" : "#8a6a2e", width: 1.2 });
+  const ix = b.x + 15, iy = b.y + b.h / 2, col = muted ? "#8a7a66" : "#e8c36a";
+  // speaker icon built from Sprite System rectangles: body + cone
+  drawRect(ctx, ix - 6, iy - 3, 4, 6, col);
+  drawRect(ctx, ix - 2, iy - 5, 2, 10, col);
+  drawRect(ctx, ix, iy - 7, 2, 14, col);
+  if (muted) {
+    // muted: a stepped crimson slash across the speaker
+    for (let k = 0; k < 7; k++) drawRect(ctx, ix - 8 + k * 2.4, iy + 6 - k * 2, 2.4, 2, "#ff5a6e");
+  } else {
+    drawRect(ctx, ix + 4, iy - 3, 1.6, 6, col);
+    drawRect(ctx, ix + 7.5, iy - 6, 1.6, 12, col);
+  }
+  nameTag(ctx, b.x + 30, iy, muted ? "MUTED (M)" : "MUSIC (M)", col, { font: "bold 11px Georgia, serif", align: "left" });
 }
 function drawOverlayPanel(title, lines, color) {
   drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(6, 2, 5, 0.62)");
@@ -1667,6 +1701,7 @@ function drawPits() {
 // ======================= Simulation (fixed step) =======================
 function step(dt) {
   tick++;
+  music.update(mode, dt);
   stepCombatInput();
   if (mode === "pause" || mode === "levelup" || mode === "over") return;
   hero.px = hero.x; hero.py = hero.y;
@@ -1908,6 +1943,7 @@ function render(alpha) {
   drawPitDots();
   drawEnemyDots();
   drawCombatHud();
+  drawMusicButton();
   if (mode === "levelup") drawLevelUpCards();
   else if (mode === "pause") drawOverlayPanel("PAUSED", ["PRESS P OR ESC TO RESUME"], "#ffd166");
   else if (mode === "over") drawOverlayPanel(combat.deathCause === "abyss" ? "FELL INTO THE ABYSS" : "CRIMSON HAS FALLEN", ["KILLS " + combat.kills + "   LEVEL " + xpSys.snapshot().level, "PRESS R OR ENTER TO RETRY"], "#ff5a6e");
@@ -1963,6 +1999,7 @@ if (typeof window !== "undefined" && canvas) {
 // ======================= Tiny diagnostic hook for bend tests =======================
 if (typeof window !== "undefined") {
   window.__booba = {
+    music() { return music.debug(); },
     snapshot() {
       const st = loop.stats || {};
       const room = roomAt(hero.x, hero.y);
