@@ -1,4 +1,4 @@
-// Booba Survivors - STRIPPED CORE + STAGE LAYOUT + MINIMAP + COMBAT (2026-12-23).
+// Booba Survivors - STRIPPED CORE + STAGE LAYOUT + MINIMAP + COMBAT + ENFORCERS (2026-12-23).
 // Splaze: "ok lets add the enemies and their attack patterns and crimsons attacks. remember her attacks should start as smaller basic visual animations that progress not only in strength but in apperence as well.."
 // Splaze: "ok lets add minimap and stage layout" on top of the stripped core (floor tiles, velvet ropes, Crimson).
 // ONE import line brings in the whole engine through the front door ./vendor/newmann.js. The Scarlet Nave multi-room layout,
@@ -266,12 +266,16 @@ const ART = {
   cardEvoBarrage: "./assets/card-evo-barrage-strip.png",
   // Crimson's animated bouncy showcase portrait, 12 frames of 240x320, shown on the level-up screen.
   waifuCrimson: "./assets/waifu-crimson-select.png",
+  // Enforcers (2026-12-23): Iron Golem + the shattered abyss pit he pounds into the floor (Grok Imagine, Sprite Maker v1.2 cutProp).
+  ironGolem: "./assets/enforcer-iron-golem.png",
+  abyssPit: "./assets/abyss-pit-crater.png",
 };
 let IMG = {};
 // Combat sprites are 500-1100 px sources drawn at 15-200 px. Downscaling them every frame is costly on a software renderer,
 // so each one is baked ONCE at startup into a small offscreen canvas near its largest on-screen size (Sprite System drawSprite).
 const BAKE_H = { thrall: 128, warden: 208, hexer: 184, vowhunter: 164, overlord: 288, matriarch: 360, slashArc: 420, bolt: 64, sigil: 96,
-  rune: 420, aura: 420, gemGreen: 48, gemPurple: 48, gemGold: 56, heal: 56, shadow: 128 };
+  rune: 420, aura: 420, gemGreen: 48, gemPurple: 48, gemGold: 56, heal: 56, shadow: 128,
+  ironGolem: 280, abyssPit: 320 };
 // The 1024 px floor tile is drawn at 320 world px, so every frame paid a 1024 -> 320 downscale per tile. Bake it once at 320 px.
 function bakeFloorTile() {
   const img = IMG.floorStoneA;
@@ -466,6 +470,7 @@ const ENEMY_INFO = Object.freeze({
   dasher:   { name: "VOW-HUNTER",      sprite: "vowhunter", w: 76, h: 79,  r: 19, hop: { rate: 9,  height: 4 }, xp: 3 },
   miniboss: { name: "ARCH-INQUISITOR", sprite: "overlord", w: 104, h: 140, r: 34, hop: { rate: 5,  height: 3 }, xp: 8 },
   final:    { name: "THE CRIMSON MATRIARCH", sprite: "matriarch", w: 92, h: 176, r: 38, hop: { rate: 4, height: 3 }, xp: 0 },
+  enforcer_iron_golem: { name: "IRON GOLEM", sprite: "ironGolem", w: 120, h: 130, r: 36, hop: { rate: 4, height: 2.5 }, xp: 12 },
 });
 // Role attack patterns straight from the pre-strip build's Enemy Roles v1 defaults, with the Covenant's own HP / speed.
 const roleRegistry = createRoleRegistry({
@@ -483,6 +488,15 @@ const roleRegistry = createRoleRegistry({
         { id: "heavy-slam", kind: "circle", anchor: "target", windupSec: 1.0, commitSec: 0.2, recoverySec: 1.2, damage: 4, range: 260, radius: 120, iframeSec: 1.0 },
         { id: "charge", kind: "lane", windupSec: 0.85, commitSec: 0.6, recoverySec: 1.0, damage: 4, range: 380, length: 340, width: 60, dashSpeed: 460, iframeSec: 1.0 },
         { id: "sweep", kind: "arc", windupSec: 0.8, commitSec: 0.25, recoverySec: 1.0, damage: 3, range: 150, radius: 160, arcSpan: 2.2, iframeSec: 1.0 },
+      ] },
+    // Enforcer class (2026-12-23): Enforcers borrow the miniboss archetype so the engine keeps its >= 0.65 s minimum windup
+    // fairness and the full APPROACH -> WINDUP -> COMMIT -> RECOVERY -> STAGGER -> DEAD state machine.
+    enforcer_iron_golem: { id: "enforcer_iron_golem", name: "Iron Golem", baseRole: "miniboss", hp: 170, contactDamage: 3, speed: 52, threatWeight: 12, knockbackResist: 0.92, poise: 24, poiseRecoverSec: 4, staggerSec: 0.9, radius: 36, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
+      attacks: [
+        // Movement check: locks onto Crimson at windup start and pounds a persistent lethal abyss pit there.
+        { id: "pit-pound", kind: "circle", anchor: "target", windupSec: 1.15, commitSec: 0.25, recoverySec: 1.2, damage: 5, range: 340, radius: 62, iframeSec: 1.0 },
+        // Anti-melee check: a devastating close-range ground stomp around himself.
+        { id: "seismic-stomp", kind: "circle", anchor: "self", windupSec: 0.95, commitSec: 0.25, recoverySec: 1.3, damage: 12, range: 170, radius: 135, iframeSec: 1.0 },
       ] },
     final: { id: "final", name: "The Crimson Matriarch", baseRole: "miniboss", hp: 420, contactDamage: 4, speed: 68, threatWeight: 10, knockbackResist: 0.95, poise: 40, poiseRecoverSec: 4, staggerSec: 0.8, radius: 38, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
       attacks: [
@@ -669,7 +683,8 @@ const combat = {
   cleaveT: 0.35, boltT: 1.2, swingSide: 1, aim: 0,
   heroHurtT: 0, heroIframe: 0,
   levelQueue: 0, cards: null, banner: null, bannerT: 0,
-  attackEvents: { slam: 0, shot: 0, lunge: 0, elite: 0, telegraphs: 0, heroHits: 0 },
+  attackEvents: { slam: 0, shot: 0, lunge: 0, elite: 0, telegraphs: 0, heroHits: 0, pitPound: 0, stomp: 0 },
+  bannerSub: null, deathCause: null,
   forcedTier: 0, paused: false,
 };
 hero.hp = 20; hero.maxHp = 20;
@@ -739,7 +754,8 @@ function spawnEnemy(roleId, x, y, infoKey) {
   e.x = x; e.y = y; e.px = x; e.py = y; e.r = info.r;
   e.hp = actor.hp; e.maxHp = actor.maxHp; e.facing = 1; e.hurtT = 0; e.dead = false; e.dying = 0;
   e.phase = E.rng() * 6.28; e.bob = 0; e.behaviors = [hopBob({ rate: info.hop.rate, height: info.hop.height, phase: E.rng() * 6 })];
-  e.isBoss = roleId === "miniboss" || roleId === "final"; e.contactCd = 0; e.sigilCd = 0; e.laneHit = false;
+  e.isBoss = roleId === "miniboss" || roleId === "final" || !!ENFORCER_BY_ROLE[roleId]; e.contactCd = 0;
+  e.enforcer = ENFORCER_BY_ROLE[roleId] || null; e.sigilCd = 0; e.laneHit = false;
   e.xp = info.xp; e.speed = actor.definition ? info.r : 0; e.vx = 0; e.vy = 0;
   enemies.push(e);
   combat.spawned++;
@@ -799,7 +815,7 @@ function popup(x, y, text, color) {
   if (popups.length >= 40) popups.shift();
   popups.push({ x, y, text, color, t: 0 });
 }
-function banner(text, sec) { combat.banner = text; combat.bannerT = sec || 2.2; }
+function banner(text, sec, sub) { combat.banner = text; combat.bannerT = sec || 2.2; combat.bannerSub = sub || null; }
 
 // ---------- Damage to enemies (pure hit feedback: knockback + recoil squash + crimson spark + damage number; never a white flash) ----------
 function hurtEnemy(e, dmg, kx, ky, src) {
@@ -821,6 +837,7 @@ function killEnemy(e) {
   if (e.isBoss) { for (let i = 0; i < 4; i++) dropGem(e.x + (E.rng() - 0.5) * 60, e.y + (E.rng() - 0.5) * 40, 5); dropHeal(e.x, e.y); }
   else if (E.rng() < 0.035) dropHeal(e.x, e.y);
   if (e.role === "final") { combat.victory = true; banner("THE CRIMSON MATRIARCH FALLS", 5); }
+  if (e.enforcer) { enforcerState[e.enforcer.id].defeated = true; if (e.enforcer.onDefeated) e.enforcer.onDefeated(e); }
 }
 function dropGem(x, y, xp) {
   if (gems.length >= 220) { gems[0].xp += xp; gems[0].tier = gems[0].xp >= 5 ? "gemGold" : gems[0].xp >= 3 ? "gemPurple" : "gemGreen"; return; }
@@ -838,7 +855,7 @@ function hurtHero(dmg, fromX, fromY) {
   combat.attackEvents.heroHits++;
   popup(hero.x, hero.y - HERO_H - 6, "-" + Math.max(1, Math.round(dmg)), "#ff5a6e");
   sparkBurst(hero.x, hero.y - HERO_H * 0.5, 7, ["#ff5a6e", "#a30f2c", "#6e0b1e"]);
-  if (hs.hp <= 0) { mode = "over"; }
+  if (hs.hp <= 0) { mode = "over"; combat.deathCause = null; }
 }
 
 // ---------- Crimson's attacks ----------
@@ -1018,6 +1035,11 @@ function stepEnemies(dt) {
       const e = enemies.find((q) => q.id === ev.enemyId);
       if (!e || e.dead) continue;
       if (ev.attackId === "shot") continue; // damage travels with the projectile
+      if (e.enforcer) {
+        const hook = e.enforcer.attacks[ev.attackId];
+        if (hook && hook.onCommit) hook.onCommit(e, ev);
+        continue;
+      }
       if (e.role === "bruiser") combat.attackEvents.slam++;
       else if (e.role === "dasher") combat.attackEvents.lunge++;
       else combat.attackEvents.elite++;
@@ -1142,6 +1164,8 @@ function stepCombat(dt) {
   }
   stepBolts(dt);
   stepPickups(dt);
+  stepEnforcers(dt);
+  stepPits();
   stepFxLite(dt);
   for (let i = popups.length - 1; i >= 0; i--) { popups[i].t += dt; if (popups[i].t > 0.8) popups.splice(i, 1); }
 }
@@ -1194,6 +1218,7 @@ function resetRun() {
   enemies.length = 0; eShots.length = 0; slashes.length = 0; cBolts.length = 0; gems.length = 0; heals.length = 0; popups.length = 0; wavesFx.length = 0;
   health.heal(999); hero.hp = health.snapshot().hp;
   combat.time = 0; combat.kills = 0; combat.levelQueue = 0; combat.cards = null; combat.heroIframe = 1;
+  resetEnforcers();
   stageMap.start && (hero.x = stageMap.start.x, hero.y = stageMap.start.y);
   hero.px = hero.x; hero.py = hero.y;
   mode = "play";
@@ -1201,11 +1226,18 @@ function resetRun() {
 
 // ---------- Combat drawing ----------
 function drawTelegraphLayer() {
-  const list = roles.getActiveTelegraphs();
+  const all = roles.getActiveTelegraphs();
+  const list = all.filter((t) => t.attackId !== "pit-pound" && t.attackId !== "seismic-stomp");
   if (list.length) drawTelegraphs(ctx, list, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
+  // Enforcer telegraphs read by colour: pit-pound stays amber (leave the marked spot), seismic stomp is crimson (leave melee range).
+  const pitT = all.filter((t) => t.attackId === "pit-pound");
+  if (pitT.length) drawTelegraphs(ctx, pitT, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
+  const stompT = all.filter((t) => t.attackId === "seismic-stomp");
+  if (stompT.length) drawTelegraphs(ctx, stompT, SPRITE_HELPERS, { color: "#ff2a4a", width: 4 });
   // Dash lanes stay faintly visible through the commit so the charge reads.
 }
 function drawGroundFx() {
+  drawPits();
   // Gems and heal drops on the floor.
   for (const g of gems) {
     const img = IMG[g.tier];
@@ -1226,7 +1258,13 @@ function drawEnemy(e, ex, ey) {
   const fade = e.dead ? clamp(e.dying / 0.22, 0, 1) : 1;
   const h = e.info.h * sy * (e.dead ? 0.8 + 0.2 * fade : 1), w = e.info.w * sx * (e.dead ? 0.8 + 0.2 * fade : 1);
   drawSprite(ctx, img, ex, ey - bob, { w, h, anchorY: 1, flipX: e.facing > 0, alpha: fade });
-  if (e.isBoss && !e.dead) drawBar(ctx, ex - 36, ey - e.info.h - 14, 72, 7, e.hp / e.maxHp, { bg: "rgba(10,4,8,0.8)", fill: "#c8102e" });
+  if (e.isBoss && !e.dead) drawBar(ctx, ex - 36, ey - e.info.h - 14, 72, 7, e.hp / e.maxHp, { bg: "rgba(10,4,8,0.8)", fill: e.enforcer ? "#8f8f9c" : "#c8102e" });
+  if (e.enforcer && !e.dead) {
+    const a = e.actor;
+    const atk = (a.state === "WINDUP" || a.state === "COMMIT") ? a.currentAttack() : null;
+    const cue = atk && e.enforcer.attacks[atk.id] ? e.enforcer.attacks[atk.id].cue : null;
+    nameTag(ctx, ex + (ex >= hero.x ? -1 : 1) * (e.info.w * 0.5 + 44), ey - e.info.h * 0.72, cue ? cue.text : "ENFORCER", cue ? cue.color : "#d8d8e0", { font: "bold 13px Georgia, serif" });
+  }
 }
 function drawSlashFx(s, alpha) {
   if (s.t < 0) return;
@@ -1334,8 +1372,9 @@ function drawCombatHud() {
   drawRect(ctx, VIEW_W / 2 - 110, 12, 220, 26, "rgba(9, 4, 9, 0.78)");
   drawStrokeRect(ctx, VIEW_W / 2 - 110, 12, 220, 26, { color: "#8a6a2e", width: 1.2 });
   nameTag(ctx, VIEW_W / 2, 25, "WAVE " + combat.wave + "   KILLS " + combat.kills + "   " + mm + ":" + String(ss).padStart(2, "0"), "#f2d49b", { font: "bold 11px Georgia, serif" });
-  if (combat.bannerT > 0 && combat.banner) {
+  if (combat.bannerT > 0 && combat.banner && mode !== "levelup") {
     nameTag(ctx, VIEW_W / 2, 64, combat.banner, "#ffd166", { font: "bold 18px Georgia, serif" });
+    if (combat.bannerSub) nameTag(ctx, VIEW_W / 2, 82, combat.bannerSub, "#f2d49b", { font: "bold 11px Georgia, serif" });
   }
   if (DEBUG_TIERS) nameTag(ctx, 20, VIEW_H - 14, "DEBUG: 1-6 SET ATTACK TIER", "#9a8a70", { font: "10px Georgia, serif", align: "left" });
 }
@@ -1427,6 +1466,202 @@ function drawLevelUpCards() {
     nameTag(ctx, x + cw / 2, y + 246, cardText(c), "#e8c36a", { font: "11px Georgia, serif" });
     nameTag(ctx, x + cw / 2, y + 288, "PRESS " + (i + 1), "#ff8aa0", { font: "bold 12px Georgia, serif" });
   });
+}
+
+// ======================= ENFORCERS (2026-12-23) =======================
+// Splaze: "Lets create a class of monsters called Enforcer, the role of the enforcer is to really enforce the systems of the game."
+// An Enforcer is not just a bigger HP bar: each one checks that the player's build and movement are balanced, through attacks with a
+// purpose. Every Enforcer is a registry entry (spawn rule, what it enforces, its Enemy Roles role, and per-attack commit hooks), so
+// future Enforcers (e.g. a Healing Enforcer that checks attack speed) plug in by adding one ENFORCER_DEFS entry + one role.
+const ENFORCER_PARAM = params.get("enforcer");
+const MAX_ENFORCER_PITS = 6;          // persistent open pits are capped so the nave never fills with clutter; each stays open for the run
+const PIT_DRAW_W = 150, PIT_DRAW_H = 142;
+const PIT_OUTER_R = 72;               // outer cracked-stone lip of the drawn pit
+const PIT_KILL_R = 34;                // inner pitch-black shaft: only stepping in here kills (grazing the cracked lip is safe)
+const PIT_WALL_CLEAR = 58;            // pit centre must be this far from walls, so Crimson always has room to walk around it
+const pits = [];                      // { x, y, killR, open, born }
+const DOORWAY_ARCHES = stageMap.getDoorwayArches();
+const DOORWAY_KEEP_CLEAR = 170;
+let pitCollapsed = 0;
+const enforcerState = {};             // id -> { spawned, defeated, spawnCount, enemyId }
+
+// Pit placement: open room floor only (never in a doorway / narrow chokepoint): the centre and a ring of samples around the pit
+// must be walkable, and the Survivors Map SDF must leave wall clearance all round.
+function pitSpotOk(x, y) {
+  if (!isWalkableAt(x, y) || stageMap.getSDF(x, y) < PIT_WALL_CLEAR) return false;
+  // Never stamp a pit in a doorway mouth: keep every arch clear so rooms stay connected.
+  for (const d of DOORWAY_ARCHES) if (Math.hypot(x - d.x, y - d.y) < DOORWAY_KEEP_CLEAR) return false;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    for (const rr of [PIT_OUTER_R * 0.6, PIT_WALL_CLEAR + HERO_RADIUS]) {
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      if (!isWalkableAt(px, py)) return false;
+    }
+  }
+  // Narrow passage test: count walkable directions across the pit; a doorway corridor has walls on two opposite sides.
+  let blocked = 0;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    if (!isWalkableAt(x + Math.cos(a) * (PIT_OUTER_R + 40), y + Math.sin(a) * (PIT_OUTER_R + 40))) blocked++;
+  }
+  return blocked <= 2;
+}
+function choosePitSpot(x, y) {
+  if (pitSpotOk(x, y)) return { x, y, moved: 0 };
+  for (let ring = 20; ring <= 140; ring += 20) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + ring * 0.05;
+      const px = x + Math.cos(a) * ring, py = y + Math.sin(a) * ring;
+      if (pitSpotOk(px, py)) return { x: px, y: py, moved: ring };
+    }
+  }
+  return null;
+}
+function placePit(x, y) {
+  const spot = choosePitSpot(x, y);
+  if (!spot) return null;
+  // Do not stack pits on top of each other.
+  for (const p of pits) if (p.open && Math.hypot(p.x - spot.x, p.y - spot.y) < PIT_KILL_R * 1.6) return p;
+  const open = pits.filter((p) => p.open);
+  if (open.length >= MAX_ENFORCER_PITS) { open[0].open = false; pitCollapsed++; }
+  const pit = { x: spot.x, y: spot.y, killR: PIT_KILL_R, open: true, born: combat.time, moved: spot.moved };
+  pits.push(pit);
+  sparkBurst(pit.x, pit.y, 14, ["#6e6258", "#3a3330", "#a30f2c"], { speed: 150, life: 0.5 });
+  ringFx(pit.x, pit.y, 12, PIT_OUTER_R, 0.35, "#7a1428", 3);
+  return pit;
+}
+function fallIntoAbyss() {
+  if (mode !== "play") return;
+  hero.hp = 0;
+  combat.deathCause = "abyss";
+  mode = "over";
+  sparkBurst(hero.x, hero.y - 10, 16, ["#3a0208", "#6e0b1e", "#1a0509"], { speed: 60, life: 0.6 });
+}
+function stepPits() {
+  if (mode !== "play" || GOD || pits.length === 0) return;
+  for (const p of pits) {
+    if (!p.open) continue;
+    // Crimson's feet point. A bottomless hole kills regardless of HP or i-frames.
+    if (Math.hypot(hero.x - p.x, hero.y - p.y) < p.killR) { fallIntoAbyss(); return; }
+  }
+}
+
+const ENFORCER_DEFS = Object.freeze({
+  iron_golem: {
+    id: "iron_golem",
+    name: "IRON GOLEM",
+    roleId: "enforcer_iron_golem",
+    param: "1",
+    spawnRule: { kind: "level", level: 10 },
+    enforces: ["movement", "anti-melee"],
+    spawnDist: [320, 420],
+    banner: "ENFORCER: IRON GOLEM",
+    bannerSub: "LEVEL 10 - WATCH THE FLOOR & KEEP YOUR DISTANCE",
+    defeatBanner: "IRON GOLEM DEFEATED",
+    attacks: {
+      "pit-pound": {
+        enforces: "movement",
+        cue: { text: "PIT POUND!", color: "#ffcf6a" },
+        onCommit(e, ev) {
+          combat.attackEvents.pitPound++;
+          const sh = ev.shape;
+          // Target lock is Crimson's body centre (hero.y - 24); put the pit under her feet.
+          placePit(sh.x, sh.y + 24);
+          const hx = hero.x, hy = hero.y - 20;
+          if (Math.hypot(hx - sh.x, hy - sh.y) <= sh.radius + HERO_RADIUS * 0.5) hurtHero(ev.damage, e.x, e.y);
+        },
+      },
+      "seismic-stomp": {
+        enforces: "anti-melee",
+        cue: { text: "STOMP!", color: "#ff4d6d" },
+        onCommit(e, ev) {
+          combat.attackEvents.stomp++;
+          const sh = ev.shape;
+          ringFx(sh.x, sh.y, 16, sh.radius, 0.4, "#c8102e", 5);
+          ringFx(sh.x, sh.y, 8, sh.radius * 0.6, 0.3, "#ff7a8c", 3);
+          sparkBurst(sh.x, sh.y, 16, ["#6e6258", "#3a3330", "#c8102e"], { speed: 200, life: 0.45 });
+          const hx = hero.x, hy = hero.y - 20;
+          const d = Math.hypot(hx - sh.x, hy - sh.y);
+          if (d <= sh.radius + HERO_RADIUS * 0.5) {
+            hurtHero(ev.damage, e.x, e.y);
+            // Heavy knockback throws Crimson out of melee range.
+            const nx = d > 0 ? (hx - sh.x) / d : 1, ny = d > 0 ? (hy - sh.y) / d : 0;
+            const kb = stageMap.resolveCircleCollision(hero.x + nx * 90, hero.y + ny * 90, HERO_RADIUS);
+            hero.x = kb.x; hero.y = kb.y; hero.vx = nx * 260; hero.vy = ny * 260;
+          }
+        },
+      },
+    },
+    onDefeated(e) {
+      banner(this.defeatBanner, 3.2, "THE PITS HE POUNDED STAY OPEN");
+      for (let i = 0; i < 3; i++) dropGem(e.x + (E.rng() - 0.5) * 70, e.y + (E.rng() - 0.5) * 40, 6);
+    },
+  },
+});
+const ENFORCER_BY_ROLE = Object.freeze(Object.fromEntries(Object.values(ENFORCER_DEFS).map((d) => [d.roleId, d])));
+for (const d of Object.values(ENFORCER_DEFS)) enforcerState[d.id] = { spawned: false, defeated: false, spawnCount: 0, enemyId: null };
+function enforcerByParam(v) {
+  const k = String(v);
+  return Object.values(ENFORCER_DEFS).find((d) => d.id === k || d.param === k) || null;
+}
+function findEnforcerSpawn(def) {
+  for (let tries = 0; tries < 24; tries++) {
+    const a = E.rng() * Math.PI * 2;
+    const dist = def.spawnDist[0] + E.rng() * (def.spawnDist[1] - def.spawnDist[0]);
+    const x = hero.x + Math.cos(a) * dist, y = hero.y + Math.sin(a) * dist;
+    if (!isWalkableAt(x, y) || stageMap.getSDF(x, y) < 44) continue;
+    const rs = stageMap.resolveCircleCollision(x, y, 36);
+    if (rs.collided || Math.hypot(rs.x - hero.x, rs.y - hero.y) < 300) continue;
+    if (!isWalkableAt(rs.x, rs.y)) continue;
+    return rs;
+  }
+  // Fallback: Survivors Map wall-aware spawn bridge.
+  for (let tries = 0; tries < 12; tries++) {
+    const a = E.rng() * Math.PI * 2;
+    const rs = stageMap.resolveSpawnPoint(hero.x + Math.cos(a) * 380, hero.y + Math.sin(a) * 380, { playerX: hero.x, playerY: hero.y, minClearance: 44, minPlayerDist: 300 });
+    if (rs && rs.ok && isWalkableAt(rs.x, rs.y) && Math.hypot(rs.x - hero.x, rs.y - hero.y) >= 300) return rs;
+  }
+  return null;
+}
+function spawnEnforcer(id, opt) {
+  const def = ENFORCER_DEFS[id];
+  if (!def) return null;
+  const st = enforcerState[id];
+  if (st.spawned && !(opt && opt.again)) return null;
+  const rs = findEnforcerSpawn(def);
+  if (!rs) return null;
+  const e = spawnEnemy(def.roleId, rs.x, rs.y, def.roleId);
+  st.spawned = true; st.spawnCount++; st.enemyId = e.id;
+  banner(def.banner, 3.6, def.bannerSub);
+  return e;
+}
+function stepEnforcers(dt) {
+  const lvl = xpSys.snapshot().level;
+  for (const def of Object.values(ENFORCER_DEFS)) {
+    const st = enforcerState[def.id];
+    if (st.spawned) continue;
+    if (def.spawnRule.kind === "level" && lvl >= def.spawnRule.level) spawnEnforcer(def.id);
+  }
+}
+function resetEnforcers() {
+  pits.length = 0; pitCollapsed = 0;
+  for (const id of Object.keys(enforcerState)) enforcerState[id] = { spawned: false, defeated: false, spawnCount: 0, enemyId: null };
+  combat.deathCause = null;
+}
+
+function drawPits() {
+  const img = IMG.abyssPit;
+  for (const p of pits) {
+    if (!p.open) {
+      drawEllipseStroke(ctx, p.x, p.y, PIT_OUTER_R * 0.8, PIT_OUTER_R * 0.5, { color: "#2a2224", width: 2, alpha: 0.6 });
+      continue;
+    }
+    // Pure raw pit sprite, centred on the pound point, drawn on the floor under every actor.
+    if (img) drawDecal(ctx, img, p.x, p.y, PIT_DRAW_W, PIT_DRAW_H, 1);
+    // Faint dark-crimson rim pulse for instant readability (a thin stroke, no neon ring).
+    const pulse = 0.28 + 0.14 * Math.sin(tick / 14);
+    drawEllipseStroke(ctx, p.x, p.y, PIT_OUTER_R - 2, (PIT_OUTER_R - 2) * 0.92, { color: "#6e0b1e", width: 1.5, alpha: pulse });
+  }
 }
 
 // ======================= Simulation (fixed step) =======================
@@ -1603,6 +1838,14 @@ function drawMinimapHud(hx, hy) {
 }
 
 const popupScreen = [];
+function drawPitDots() {
+  for (const p of pits) {
+    if (!p.open) continue;
+    const dx = MM_X + (p.x / MAP_W) * MM_W, dy = MM_Y + (p.y / MAP_H) * MM_H;
+    drawRect(ctx, dx - 2.5, dy - 2.5, 5, 5, "#3a0208");
+    drawStrokeRect(ctx, dx - 2.5, dy - 2.5, 5, 5, { color: "#a30f2c", width: 1 });
+  }
+}
 function drawEnemyDots() {
   // Cheap minimap enemy dots drawn over the cached minimap bitmap (never a per-frame drawMinimap call).
   for (const e of enemies) {
@@ -1662,11 +1905,12 @@ function render(alpha) {
   popupScreen.length = 0;
   for (const p of popups) popupScreen.push({ x: p.x - Math.round(vx), y: p.y - Math.round(vy), text: p.text, color: p.color, t: p.t });
   drawMinimapHud(hx, hy);
+  drawPitDots();
   drawEnemyDots();
   drawCombatHud();
   if (mode === "levelup") drawLevelUpCards();
   else if (mode === "pause") drawOverlayPanel("PAUSED", ["PRESS P OR ESC TO RESUME"], "#ffd166");
-  else if (mode === "over") drawOverlayPanel("CRIMSON HAS FALLEN", ["KILLS " + combat.kills + "   LEVEL " + xpSys.snapshot().level, "PRESS R OR ENTER TO RETRY"], "#ff5a6e");
+  else if (mode === "over") drawOverlayPanel(combat.deathCause === "abyss" ? "FELL INTO THE ABYSS" : "CRIMSON HAS FALLEN", ["KILLS " + combat.kills + "   LEVEL " + xpSys.snapshot().level, "PRESS R OR ENTER TO RETRY"], "#ff5a6e");
   stats.frames++;
   stats.drawCount = draws;
 }
@@ -1682,6 +1926,7 @@ loadAssets(ART).then((imgs) => {
   cam.jumpTo(hero.x, hero.y - HERO_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
+  if (ENFORCER_PARAM) { const d = enforcerByParam(ENFORCER_PARAM); if (d) spawnEnforcer(d.id, { force: true }); }
   loop.on("input", () => { input.step(); });
   loop.on("logic", (e) => { step(e.dt); });
   loop.on("render", (e) => { render(e ? e.alpha : 1); });
@@ -1777,6 +2022,22 @@ if (typeof window !== "undefined") {
     giveXp(n) { const r = xpSys.gain(Math.max(0, Math.round(n))); for (let i = 0; i < r.levelUps.length; i++) combat.levelQueue++; if (combat.levelQueue > 0 && !combat.cards && mode === "play") openLevelUp(); return xpSys.snapshot(); },
     setTier(n) { applyForcedTier(Number(n)); return tierOf("cleave"); },
     hurtAll(dmg) { for (const e of enemies.slice()) if (!e.dead) hurtEnemy(e, Number(dmg) || 1, 0, 0, "cleave"); return combat.kills; },
+    enforcers() {
+      return {
+        defs: Object.values(ENFORCER_DEFS).map((d) => ({ id: d.id, name: d.name, roleId: d.roleId, spawnRule: d.spawnRule, enforces: d.enforces, attacks: Object.fromEntries(Object.entries(d.attacks).map(([k, v]) => [k, { enforces: v.enforces, cue: v.cue.text }])) })),
+        state: JSON.parse(JSON.stringify(enforcerState)),
+        roles: Object.values(ENFORCER_DEFS).map((d) => { const r = roleRegistry.get(d.roleId); return { id: r.id, baseRole: r.baseRole, hp: r.hp, speed: r.speed, attackChoice: r.attackChoice, attacks: r.attacks.map((a) => ({ id: a.id, kind: a.kind, anchor: a.anchor, windupSec: a.windupSec, radius: a.radius, damage: a.damage, range: a.range })) }; }),
+        level: xpSys.snapshot().level,
+        live: enemies.filter((e) => e.enforcer && !e.dead).map((e) => ({ id: e.id, role: e.role, x: +e.x.toFixed(1), y: +e.y.toFixed(1), hp: e.hp, maxHp: e.maxHp, state: e.actor.state, attack: (e.actor.currentAttack() || {}).id || null, dist: +Math.hypot(e.x - hero.x, e.y - hero.y).toFixed(1), walkable: isWalkableAt(e.x, e.y), w: e.info.w, h: e.info.h })),
+        pits: pits.map((p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), killR: p.killR, open: p.open, moved: p.moved, spotOk: pitSpotOk(p.x, p.y), sdf: +stageMap.getSDF(p.x, p.y).toFixed(1) })),
+        openPits: pits.filter((p) => p.open).length, pitCollapsed, maxPits: MAX_ENFORCER_PITS,
+        deathCause: combat.deathCause, banner: combat.bannerT > 0 ? combat.banner : null, bannerSub: combat.bannerT > 0 ? combat.bannerSub : null,
+        god: GOD,
+      };
+    },
+    spawnEnforcer(id) { const d = ENFORCER_DEFS[String(id)] || enforcerByParam(id) || ENFORCER_DEFS.iron_golem; const e = spawnEnforcer(d.id, { again: true }); return e ? e.id : null; },
+    pitSpotOk(x, y) { return pitSpotOk(Number(x), Number(y)); },
+    placePitAt(x, y) { const p = placePit(Number(x), Number(y)); return p ? { x: p.x, y: p.y, open: p.open } : null; },
     moveHeroTo(x, y) {
       const r = stageMap.resolveCircleCollision(Number(x), Number(y), HERO_RADIUS);
       hero.x = r.x; hero.y = r.y;

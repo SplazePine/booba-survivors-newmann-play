@@ -1,7 +1,7 @@
 {
  "format": "sprite-maker-recipe/1",
  "name": "booba-survivors-assets",
- "note": "Booba Survivors assets: hero adopted from Splaze's crimson-blade-v4-nobg.png; enemies and bosses cut via Critter Maker v1.2; static props, pickups and VFX cut from their raw sources via Sprite Maker v1.2 cutProp; all processed via Sprite Maker v1.2. Section 4 art pass: 7 level-up card portraits generated with Grok Imagine (grok-imagine-image), cropped and box-resized to 432x324 via Sprite Maker v1.2. v2 (Splaze: bigger booba) regenerated all 7 portraits. Section 4 animated cards: the 7 still card portraits were replaced by 7 animated strips extracted from Grok Imagine Video (grok-imagine-video) loops, adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame. Chapter II Vespera art pack: hero sprite, animated profile strip and 6 animated ice weapon/evolution card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Stage 2 Glacial Cloister: ice floor, crystal obelisk, frost lantern, frost-rune seal and 3 animated Vespera ice passive card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Chapter II Frostspire Conclave roster: 6 enemy/boss sprites (Rime-Husk Thrall, Glacial Golem, Mirror-Seer, Shardslayer, High Cryo-Warden, The Mirror Queen) generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp + trim and adopted via Sprite Maker v1.2. Stage 3 Overgrown Conservatory: moss-veined glasshouse floor, briar pillar, spore lantern and World-Root seal generated with Grok Imagine image generation (built-in generator after the xAI API returned a 403 credit limit), cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. Chapter III Blighted Order roster: 6 enemy/boss sprites (Blight-Spore Husk, Ironbark Hulk, Venom-Bloom Acolyte, Razor-Mantis Stalker, High Rot-Alchemist, The Rot-Mother) generated with built-in image generator, cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. v1.9 polish: Crimson Scarlet Nave dedicated gothic wall, breakable barricade and pillar tiles generated with the built-in image generator and processed via Sprite Maker v1.2. Velvet stanchions (Splaze picked Option 3: antique gold gothic museum stanchions + sagging crimson velvet ropes): 3 Grok Imagine sprites on pure black (built-in generator) cut via Sprite Maker v1.2 cutProp (black background, tolerance 6, feather 6, interior holes kept) + trim; rope-only spans cropped from the horizontal and vertical segment sources via Sprite Maker crop + cutProp so each post is placed once with no double-post seams. Conservatory pack/receipt/lock adopt steps marked text:true so the recipe replays.",
+ "note": "Booba Survivors assets: hero adopted from Splaze's crimson-blade-v4-nobg.png; enemies and bosses cut via Critter Maker v1.2; static props, pickups and VFX cut from their raw sources via Sprite Maker v1.2 cutProp; all processed via Sprite Maker v1.2. Section 4 art pass: 7 level-up card portraits generated with Grok Imagine (grok-imagine-image), cropped and box-resized to 432x324 via Sprite Maker v1.2. v2 (Splaze: bigger booba) regenerated all 7 portraits. Section 4 animated cards: the 7 still card portraits were replaced by 7 animated strips extracted from Grok Imagine Video (grok-imagine-video) loops, adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame. Chapter II Vespera art pack: hero sprite, animated profile strip and 6 animated ice weapon/evolution card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Stage 2 Glacial Cloister: ice floor, crystal obelisk, frost lantern, frost-rune seal and 3 animated Vespera ice passive card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Chapter II Frostspire Conclave roster: 6 enemy/boss sprites (Rime-Husk Thrall, Glacial Golem, Mirror-Seer, Shardslayer, High Cryo-Warden, The Mirror Queen) generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp + trim and adopted via Sprite Maker v1.2. Stage 3 Overgrown Conservatory: moss-veined glasshouse floor, briar pillar, spore lantern and World-Root seal generated with Grok Imagine image generation (built-in generator after the xAI API returned a 403 credit limit), cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. Chapter III Blighted Order roster: 6 enemy/boss sprites (Blight-Spore Husk, Ironbark Hulk, Venom-Bloom Acolyte, Razor-Mantis Stalker, High Rot-Alchemist, The Rot-Mother) generated with built-in image generator, cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. v1.9 polish: Crimson Scarlet Nave dedicated gothic wall, breakable barricade and pillar tiles generated with the built-in image generator and processed via Sprite Maker v1.2. Velvet stanchions (Splaze picked Option 3: antique gold gothic museum stanchions + sagging crimson velvet ropes): 3 Grok Imagine sprites on pure black (built-in generator) cut via Sprite Maker v1.2 cutProp (black background, tolerance 6, feather 6, interior holes kept) + trim; rope-only spans cropped from the horizontal and vertical segment sources via Sprite Maker crop + cutProp so each post is placed once with no double-post seams. Conservatory pack/receipt/lock adopt steps marked text:true so the recipe replays. Enforcer pass: Iron Golem Enforcer and shattered abyss pit crater generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp on pure black (exterior-only flood, cleanHoles false so the pit's black shaft stays opaque) + trim and adopted via Sprite Maker v1.2.",
  "sources": [
   {
    "id": "src.hero",
@@ -983,6 +983,18 @@
    "path": "sources/stanchion-velvet-post-raw.jpg",
    "sha256": "8062faa86b7f0da475d98fa27d693a590330ad5d23362647761356d3b49bd50f",
    "description": "Grok Imagine antique gold gothic museum stanchion, pure black background"
+  },
+  {
+   "id": "src.enforcerIronGolem",
+   "path": "sources/enforcer-iron-golem-raw.jpg",
+   "sha256": "b72dc7e4ec36678ca1683d2a5a290675cc6398e53ed7d3cc62b0b8dbb86e4238",
+   "description": "Grok Imagine Iron Golem Enforcer, dark iron armor with red glowing visor, pure black background"
+  },
+  {
+   "id": "src.abyssPitCrater",
+   "path": "sources/abyss-pit-crater-raw.jpg",
+   "sha256": "a1913e7c9871a5171cca949356d513639f26acac275be559dc92d83bd992c838",
+   "description": "Grok Imagine shattered abyss pit crater in cracked slate stone, pitch-black shaft, pure black background"
   }
  ],
  "steps": [
@@ -3439,6 +3451,74 @@
     "padding": 2,
     "alphaMin": 8
    }
+  },
+  {
+   "id": "decode.ig",
+   "op": "decode",
+   "in": [
+    "src.enforcerIronGolem"
+   ],
+   "out": "ig.dec"
+  },
+  {
+   "id": "cutProp.ig",
+   "op": "cutProp",
+   "in": [
+    "ig.dec"
+   ],
+   "out": "ig.cut",
+   "params": {
+    "tolerance": 6,
+    "feather": 6,
+    "background": "black",
+    "cleanHoles": false
+   }
+  },
+  {
+   "id": "trim.ig",
+   "op": "trim",
+   "in": [
+    "ig.cut"
+   ],
+   "out": "irongolem",
+   "params": {
+    "padding": 2,
+    "alphaMin": 8
+   }
+  },
+  {
+   "id": "decode.pit",
+   "op": "decode",
+   "in": [
+    "src.abyssPitCrater"
+   ],
+   "out": "pit.dec"
+  },
+  {
+   "id": "cutProp.pit",
+   "op": "cutProp",
+   "in": [
+    "pit.dec"
+   ],
+   "out": "pit.cut",
+   "params": {
+    "tolerance": 6,
+    "feather": 6,
+    "background": "black",
+    "cleanHoles": false
+   }
+  },
+  {
+   "id": "trim.pit",
+   "op": "trim",
+   "in": [
+    "pit.cut"
+   ],
+   "out": "abysspit",
+   "params": {
+    "padding": 2,
+    "alphaMin": 8
+   }
   }
  ],
  "outputs": [
@@ -4335,6 +4415,16 @@
   {
    "file": "assets/stanchion-velvet-rope-v.png",
    "from": "ropev",
+   "kind": "generated"
+  },
+  {
+   "file": "assets/enforcer-iron-golem.png",
+   "from": "irongolem",
+   "kind": "generated"
+  },
+  {
+   "file": "assets/abyss-pit-crater.png",
+   "from": "abysspit",
    "kind": "generated"
   }
  ],
