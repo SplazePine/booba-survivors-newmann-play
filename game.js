@@ -2423,6 +2423,7 @@ function initScarletParallaxAbyss(dmap) {
     }
   }
 
+  buildVelvetStanchionPerimeter(walk, cols, rows, cs);
   abyssFx.step(0.5);
   scarletAbyssState.lastOffsets.skirtSegments =
     scarletAbyssState.southRuns.length + scarletAbyssState.westFlanks.length + scarletAbyssState.eastFlanks.length;
@@ -3592,6 +3593,8 @@ function drawScarletLayer4Medallions(targetCtx, visX, visY, visW, visH) {
 // Wall sconces (both Crimson stages) mounted on the south-facing blind-arch facades.
 function drawScarletLayer4Sconces(targetCtx, visX, visY, visW, visH) {
   if (!IMG.wallSconceScarlet || !Array.isArray(state.dungeonSconces)) return;
+  // Velvet stanchion perimeter: the wall sconces were mounted on the removed stone wall facades, so their sprites are not drawn.
+  if (isScarletChasmActive() && Array.isArray(scarletAbyssState.velvetRuns)) return;
   for (const sc of state.dungeonSconces) {
     if (sc.x + 60 < visX || sc.x - 60 > visX + visW || sc.y + 80 < visY || sc.y - 80 > visY + visH) continue;
     drawSprite(targetCtx, IMG.wallSconceScarlet, sc.x, sc.y + 20, { w: 28, h: 42, anchorY: 1 });
@@ -4122,124 +4125,150 @@ function drawScarletLayer4Lighting(targetCtx) {
   }
 }
 
+// ======================= Velvet Stanchion Perimeter (Option 3: antique gold gothic museum stanchions + sagging crimson velvet ropes) =======================
+// Replaces the heavy 64px stone perimeter wall caps, south blind-arch facades, corner caps, trims and the 48px masonry drop-off skirt.
+// Collision is unchanged: the dungeon map's own wall cells still stop the hero and enemies at the perimeter.
+const VELVET_POST_H = 76;          // drawn post height (world px)
+const VELVET_SPACING = 136;        // target post-to-post spacing along each straight perimeter run
+const VELVET_ROPE_ATTACH = 0.36;   // rope hook height as a fraction of post height above the post base
+const velvetStanchionStats = { runs: 0, posts: 0, ropesH: 0, ropesV: 0, drawnPosts: 0, drawnRopes: 0 };
+
+function buildVelvetStanchionPerimeter(walk, cols, rows, cs) {
+  const floorAt = (gx, gy) => gx >= 0 && gy >= 0 && gx < cols && gy < rows && walk[gy * cols + gx] === 1;
+  const runs = [];
+  // Horizontal boundary lines y = gy * cs between row gy-1 and row gy
+  for (let gy = 0; gy <= rows; gy++) {
+    for (const side of ["north", "south"]) {
+      let start = -1;
+      for (let gx = 0; gx <= cols; gx++) {
+        const on = gx < cols && (side === "north"
+          ? (floorAt(gx, gy) && !floorAt(gx, gy - 1))
+          : (floorAt(gx, gy - 1) && !floorAt(gx, gy)));
+        if (on && start < 0) start = gx;
+        if (!on && start >= 0) { runs.push({ axis: "h", side, x0: start * cs, x1: gx * cs, y0: gy * cs, y1: gy * cs }); start = -1; }
+      }
+    }
+  }
+  // Vertical boundary lines x = gx * cs between column gx-1 and column gx
+  for (let gx = 0; gx <= cols; gx++) {
+    for (const side of ["west", "east"]) {
+      let start = -1;
+      for (let gy = 0; gy <= rows; gy++) {
+        const on = gy < rows && (side === "west"
+          ? (floorAt(gx, gy) && !floorAt(gx - 1, gy))
+          : (floorAt(gx - 1, gy) && !floorAt(gx, gy)));
+        if (on && start < 0) start = gy;
+        if (!on && start >= 0) { runs.push({ axis: "v", side, x0: gx * cs, x1: gx * cs, y0: start * cs, y1: gy * cs }); start = -1; }
+      }
+    }
+  }
+  const postMap = new Map();
+  const posts = [];
+  const ropes = [];
+  const addPost = (x, y) => {
+    const k = Math.round(x) + "," + Math.round(y);
+    if (postMap.has(k)) return;
+    const p = { x, y };
+    postMap.set(k, p);
+    posts.push(p);
+  };
+  for (const run of runs) {
+    const len = run.axis === "h" ? run.x1 - run.x0 : run.y1 - run.y0;
+    const n = Math.max(1, Math.round(len / VELVET_SPACING));
+    let prev = null;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const pt = { x: run.x0 + (run.x1 - run.x0) * t, y: run.y0 + (run.y1 - run.y0) * t };
+      addPost(pt.x, pt.y);
+      if (prev) ropes.push({ axis: run.axis, side: run.side, ax: prev.x, ay: prev.y, bx: pt.x, by: pt.y });
+      prev = pt;
+    }
+  }
+  posts.sort((a, b) => a.y - b.y || a.x - b.x);
+  scarletAbyssState.velvetRuns = runs;
+  scarletAbyssState.velvetPosts = posts;
+  scarletAbyssState.velvetRopes = ropes;
+  velvetStanchionStats.runs = runs.length;
+  velvetStanchionStats.posts = posts.length;
+  velvetStanchionStats.ropesH = ropes.filter((r) => r.axis === "h").length;
+  velvetStanchionStats.ropesV = ropes.filter((r) => r.axis === "v").length;
+}
+
 function drawScarletDropOffSkirt(targetCtx, visX, visY, visW, visH) {
-  const skirtImg = IMG.wallSkirtAbyss || IMG.dropOffSkirtScarlet;
-  if (!skirtImg) return;
-  const pad = 120;
-  const tileW = 160;
-  // 1. 48px vertical masonry drop-off skirt along outer chasm drop-offs + subtle L* 18 top rim lip (#2c3342)
-  for (const run of scarletAbyssState.southRuns) {
-    if (run.x + run.w < visX - pad || run.x > visX + visW + pad || run.y + run.h < visY - pad || run.y > visY + visH + pad) continue;
-    let x = run.x;
-    const endX = run.x + run.w;
-    while (x < endX) {
-      const segW = Math.min(tileW, endX - x);
-      drawSprite(targetCtx, skirtImg, Math.round(x + segW * 0.5), Math.round(run.y + run.h * 0.5), {
-        w: segW + 2,
-        h: run.h,
-        alpha: 0.99,
-      });
-      x += segW;
+  const runs = scarletAbyssState.velvetRuns;
+  if (!Array.isArray(runs)) return;
+  const pad = 140;
+  const pal = pass3BiomeStonePalette();
+  const inView = (x0, y0, x1, y1) => !(x1 < visX - pad || x0 > visX + visW + pad || y1 < visY - pad || y0 > visY + visH + pad);
+  // 1. Clean subtle stone curb along the floor edge (thin lip + hairline groove), abyss visible right past it
+  const CURB = 5;
+  for (const run of runs) {
+    let x, y, w, h, lx, ly, lw, lh;
+    if (run.axis === "h") {
+      x = run.x0; w = run.x1 - run.x0;
+      y = run.side === "north" ? run.y0 : run.y0 - CURB;
+      h = CURB;
+      lx = x; lw = w; lh = 1.5; ly = run.side === "north" ? y : y + CURB - 1.5;
+    } else {
+      y = run.y0; h = run.y1 - run.y0;
+      x = run.side === "west" ? run.x0 : run.x0 - CURB;
+      w = CURB;
+      ly = y; lh = h; lw = 1.5; lx = run.side === "west" ? x : x + CURB - 1.5;
     }
-    // Crisp 2px L* 36-42 top-lip bevel separating playable stone from the chasm below
-    drawRect(targetCtx, run.x, run.y, run.w, 2, wallTopLipColor(), 0.96);
+    if (!inView(x, y, x + w, y + h)) continue;
+    drawRect(targetCtx, x, y, w, h, pal.riserFront, 0.92);
+    drawRect(targetCtx, lx, ly, lw, lh, wallTopLipColor(), 0.9);
   }
-  for (const nr of scarletAbyssState.northRims) {
-    if (nr.x + nr.w < visX - pad || nr.x > visX + visW + pad || nr.y + nr.h < visY - pad || nr.y > visY + visH + pad) continue;
-    drawRect(targetCtx, nr.x, nr.y, nr.w, 2, wallTopLipColor(), 0.94);
-  }
-
-  // 2. Thick 64px carved stone wall caps + 12px E/W beveled inner trim + 22px cast floor AO
-  const wPal = pass3BiomeStonePalette();
-  for (const wc of scarletAbyssState.westWallCaps) {
-    if (wc.x + wc.w + 36 < visX - pad || wc.x > visX + visW + pad || wc.y + wc.h < visY - pad || wc.y > visY + visH + pad) continue;
-    // 12px beveled east-facing inner trim + 22px cast floor AO
-    drawSoftAOShadow(targetCtx, wc.x + wc.w + 12, wc.y, wc.h, 22, 0.70, "east");
-    drawRect(targetCtx, wc.x + wc.w, wc.y, 4, wc.h, wPal.top, 0.96);
-    drawRect(targetCtx, wc.x + wc.w + 4, wc.y, 5, wc.h, wPal.riserWest, 0.96);
-    drawRect(targetCtx, wc.x + wc.w + 9, wc.y, 3, wc.h, wPal.groove, 0.90);
-    drawTiledObsidianCap(targetCtx, wc.x, wc.y, wc.w, wc.h);
-    drawScarletInnerStoneRim(targetCtx, wc.x + wc.w - 2, wc.y, 2, wc.h);
-    pass3GroundingStats.wallTrims++;
-  }
-  for (const ec of scarletAbyssState.eastWallCaps) {
-    if (ec.x + ec.w < visX - pad || ec.x - 36 > visX + visW + pad || ec.y + ec.h < visY - pad || ec.y > visY + visH + pad) continue;
-    // 12px beveled west-facing inner trim + 22px cast floor AO
-    drawSoftAOShadow(targetCtx, ec.x - 12, ec.y, ec.h, 22, 0.70, "west");
-    drawRect(targetCtx, ec.x - 4, ec.y, 4, ec.h, wPal.riserFront, 0.96);
-    drawRect(targetCtx, ec.x - 9, ec.y, 5, ec.h, wPal.riserEast, 0.96);
-    drawRect(targetCtx, ec.x - 12, ec.y, 3, ec.h, wPal.groove, 0.90);
-    drawTiledObsidianCap(targetCtx, ec.x, ec.y, ec.w, ec.h);
-    drawScarletInnerStoneRim(targetCtx, ec.x, ec.y, 2, ec.h);
-    pass3GroundingStats.wallTrims++;
-  }
-
-  // 3. Thick 64px carved stone wall caps on BOTTOM (north-facing) walls + 10px beveled north inner trim + 22px cast AO
-  for (const nc of scarletAbyssState.northWallCaps) {
-    if (nc.x + nc.w < visX - pad || nc.x > visX + visW + pad || nc.y + nc.h < visY - pad || nc.y - 34 > visY + visH + pad) continue;
-    drawSoftAOShadow(targetCtx, nc.x, nc.y - 10, nc.w, 22, 0.68, "north");
-    drawRect(targetCtx, nc.x, nc.y - 4, nc.w, 4, wPal.top, 0.96);
-    drawRect(targetCtx, nc.x, nc.y - 8, nc.w, 4, wPal.riserFront, 0.94);
-    drawRect(targetCtx, nc.x, nc.y - 10, nc.w, 2, wPal.groove, 0.88);
-    drawTiledObsidianCap(targetCtx, nc.x, nc.y, nc.w, nc.h);
-    drawScarletInnerStoneRim(targetCtx, nc.x, nc.y, nc.w, 2);
-    pass3GroundingStats.wallTrims++;
-  }
-
-  // 4. Thick 64px top cap + continuous 64px south-facing gothic wall facade + 32px recessed north inner drop-wall dado + 24px cast AO
-  const southImg = IMG.gothicWallSouth || IMG.wallFacadeGothic;
-  if (southImg) {
-    for (const sr of scarletAbyssState.southWallRuns) {
-      if (sr.x + sr.w < visX - pad || sr.x > visX + visW + pad || sr.y + sr.h + 56 < visY - pad || sr.y - sr.capThick > visY + visH + pad) continue;
-      drawTiledObsidianCap(targetCtx, sr.x, sr.y - sr.capThick, sr.w, sr.capThick);
-      // 32px recessed north inner drop-wall dado below facade + 24px downward-cast floor AO
-      const dadoY = sr.y + sr.h - 2;
-      const dadoH = 32;
-      drawSoftAOShadow(targetCtx, sr.x, dadoY + dadoH - 2, sr.w, 24, 0.72, "south");
-      drawRect(targetCtx, sr.x, dadoY, sr.w, 5, "#06040a", 0.76);
-      drawRect(targetCtx, sr.x, dadoY + 5, sr.w, 12, wPal.dropFaceA, 0.96);
-      drawRect(targetCtx, sr.x, dadoY + 17, sr.w, 12, wPal.dropFaceB, 0.96);
-      drawRect(targetCtx, sr.x, dadoY + 17, sr.w, 2, wPal.mortar, 0.82);
-      for (let mx = sr.x + 28; mx < sr.x + sr.w - 16; mx += 40) {
-        drawRect(targetCtx, mx, dadoY + 5, 2, 12, wPal.mortar, 0.68);
-        drawRect(targetCtx, mx - 18, dadoY + 18, 2, 11, wPal.mortar, 0.68);
-      }
-      drawRect(targetCtx, sr.x, dadoY + dadoH - 3, sr.w, 3, wPal.groove, 0.86);
-      pass3GroundingStats.wallTrims++;
-      const sw = southImg.naturalWidth || southImg.width || 320;
-      const sh = southImg.naturalHeight || southImg.height || 128;
-      const archCols = 5;
-      const archSrcW = sw / archCols;
-      const archWorldW = 64;
-      let x = sr.x;
-      const endX = sr.x + sr.w;
-      let archIdx = 0;
-      while (x < endX) {
-        const segW = Math.min(archWorldW, endX - x);
-        drawSpriteFrame(targetCtx, lagFiltered(southImg, isGlacialCloisterDungeon() ? "sepia(0.55) hue-rotate(162deg) saturate(1.25) brightness(0.84)" : "brightness(0.66) saturate(0.55)"), archIdx % archCols, archSrcW, sh, Math.round(x + segW * 0.5), Math.round(sr.y + sr.h * 0.5), {
-          w: segW + 1,
-          h: sr.h,
-          alpha: 1.0,
-        });
-        x += segW;
-        archIdx++;
-      }
-      drawScarletInnerStoneRim(targetCtx, sr.x, sr.y, sr.w, 2);
+  const postImg = IMG.stanchionVelvetPost;
+  const ropeH = IMG.stanchionVelvetRopeH;
+  const ropeV = IMG.stanchionVelvetRopeV;
+  const postAspect = postImg ? (postImg.naturalWidth || postImg.width) / (postImg.naturalHeight || postImg.height) : 0.43;
+  const postW = VELVET_POST_H * postAspect;
+  // 2. Soft contact shadows under every stanchion base
+  if (IMG.shadow) {
+    for (const p of scarletAbyssState.velvetPosts) {
+      if (!inView(p.x - 40, p.y - 40, p.x + 40, p.y + 40)) continue;
+      drawDecal(targetCtx, IMG.shadow, Math.round(p.x) + 2, Math.round(p.y) + 3, postW * 1.35, postW * 0.55, 0.55);
     }
   }
-
-  // 5. Layer 2 v2: orthogonal 64x64 top-down square corner/jamb caps flush with the 64px wall caps
-  const capImg = IMG.gothicCornerCapSquare || null;
-  if (capImg) {
-    for (const p of scarletAbyssState.gothicButtressPiers) {
-      if (p.x + p.w < visX - pad || p.x > visX + visW + pad || p.y + p.h < visY - pad || p.y > visY + visH + pad) continue;
-      drawSprite(targetCtx, lagFiltered(capImg, isGlacialCloisterDungeon() ? GLACIAL_FROST_STONE_FILTER : "brightness(0.65) saturate(0.55)"), Math.round(p.x + p.w * 0.5), Math.round(p.y + p.h * 0.5), {
-        w: p.w,
-        h: p.h,
-        alpha: 1.0,
-      });
+  // 3. Sagging crimson velvet ropes between neighbouring posts (drawn under the posts so the ends tuck behind them)
+  let drawnRopes = 0;
+  for (const r of scarletAbyssState.velvetRopes) {
+    if (r.axis === "h") {
+      if (!ropeH) continue;
+      const x0 = Math.min(r.ax, r.bx), x1 = Math.max(r.ax, r.bx);
+      if (!inView(x0, r.ay - VELVET_POST_H, x1, r.ay + 20)) continue;
+      const iw = ropeH.naturalWidth || ropeH.width, ih = ropeH.naturalHeight || ropeH.height;
+      const w = (x1 - x0) + postW * 0.5;
+      const h = w * ih / iw;
+      const attachY = r.ay - VELVET_POST_H * VELVET_ROPE_ATTACH;
+      drawSprite(targetCtx, ropeH, Math.round((x0 + x1) * 0.5), Math.round(attachY - h * 0.06), { w, h, anchorY: 0 });
+    } else {
+      if (!ropeV) continue;
+      const y0 = Math.min(r.ay, r.by), y1 = Math.max(r.ay, r.by);
+      if (!inView(r.ax - 40, y0 - VELVET_POST_H, r.ax + 40, y1 + 20)) continue;
+      const iw = ropeV.naturalWidth || ropeV.width, ih = ropeV.naturalHeight || ropeV.height;
+      // Vertical drape runs from the lower body of the upper post down behind the top of the lower post
+      const top = y0 - VELVET_POST_H * 0.30;
+      const bot = y1 - VELVET_POST_H * 0.62;
+      const h = Math.max(8, bot - top);
+      const w = h * iw / ih * 1.15;
+      drawSprite(targetCtx, ropeV, Math.round(r.ax), Math.round(top), { w, h, anchorY: 0 });
+    }
+    drawnRopes++;
+  }
+  // 4. Gold stanchion posts, Y-sorted so nearer posts overlap farther ropes
+  let drawnPosts = 0;
+  if (postImg) {
+    for (const p of scarletAbyssState.velvetPosts) {
+      if (!inView(p.x - 60, p.y - VELVET_POST_H - 20, p.x + 60, p.y + 20)) continue;
+      drawSprite(targetCtx, postImg, Math.round(p.x), Math.round(p.y) + 2, { w: postW, h: VELVET_POST_H, anchorY: 1 });
+      drawnPosts++;
     }
   }
+  velvetStanchionStats.drawnPosts = drawnPosts;
+  velvetStanchionStats.drawnRopes = drawnRopes;
+  if (typeof window !== "undefined") window.__velvetStanchions = { ...velvetStanchionStats, postH: VELVET_POST_H, spacing: VELVET_SPACING, stoneWallsRemoved: true };
 }
 
 function drawScarletFloorInlaysAndShafts(targetCtx, visX, visY, visW, visH) {
@@ -4331,6 +4360,12 @@ const ART = {
   gothicWallSouth: "./assets/gothic-wall-south.png",
   gothicButtressPier: "./assets/gothic-buttress-pier.png",
   gothicCornerCapSquare: "./assets/gothic-corner-cap-square.png",
+  // Option 3 museum perimeter: antique gold gothic stanchions + sagging crimson velvet ropes (Grok Imagine, Sprite Maker v1.2 cutProp)
+  stanchionVelvetH: "./assets/stanchion-velvet-h.png",
+  stanchionVelvetV: "./assets/stanchion-velvet-v.png",
+  stanchionVelvetPost: "./assets/stanchion-velvet-post.png",
+  stanchionVelvetRopeH: "./assets/stanchion-velvet-rope-h.png",
+  stanchionVelvetRopeV: "./assets/stanchion-velvet-rope-v.png",
   scarletPlateNW: "./assets/scarlet-plate-nw.png",
   scarletPlateNE: "./assets/scarlet-plate-ne.png",
   scarletPlateSW: "./assets/scarlet-plate-sw.png",
@@ -9210,7 +9245,8 @@ function render() {
       const stSprites = dungeonSprites();
       const stMaskSprites = stSprites ? {
         ...stSprites,
-        ...((relq || useScarletChasm) ? { wallSprite: null, wallCapSprite: (!isGlacialCloisterDungeon() && (IMG.gothicWallCap || IMG.wallCapObsidian)) ? (IMG.gothicWallCap || IMG.wallCapObsidian) : (IMG.wallScarlet || null) } : {}),
+        ...((relq || useScarletChasm) ? { wallSprite: null, wallCapSprite: null } : {}),
+        ...(useScarletChasm ? { wallNorthSprite: null, wallSideSprite: null, wallCornerSprite: null, wallFacadeSprite: null } : {}),
         floorSprite: null,
         stoneFloorSprite: null,
         cavernFloorSprite: null,
@@ -9232,7 +9268,7 @@ function render() {
           withTransform(targetCtx, tx, ty, 0, ts, ts, () => {
             const useSmartMask = typeof floorColor === "string";
             const mapCam = ovMode ? { x: 0, y: 0, w: state.dungeonMap.width, h: state.dungeonMap.height } : { x: camX, y: camY, w: VIEW_W, h: VIEW_H };
-            const baseTheme = useScarletChasm ? { ...dTheme, wallFill: "rgba(0,0,0,0)", wallTrim: "rgba(0,0,0,0)", wallBorder: "rgba(0,0,0,0)", wallHighlight: "rgba(0,0,0,0)", wallShadow: "rgba(0,0,0,0)" } : dTheme;
+            const baseTheme = useScarletChasm ? { ...dTheme, wallFill: "rgba(0,0,0,0)", wallRim: "rgba(0,0,0,0)", wallTrim: "rgba(0,0,0,0)", wallBorder: "rgba(0,0,0,0)", wallHighlight: "rgba(0,0,0,0)", wallShadow: "rgba(0,0,0,0)" } : dTheme;
             state.dungeonMap.drawMap(targetCtx, mapCam, {
               theme: useSmartMask ? { ...baseTheme, floorPrimary: floorColor, floorSecondary: floorColor } : baseTheme,
               elapsedSec: state.t,
@@ -9313,7 +9349,7 @@ function render() {
         if (useScarletChasm) {
           withTransform(ctx, -worldTx, -worldTy, 0, 1, 1, () => drawScarletParallaxAbyss(ctx, camX, camY, false));
         }
-        const fbSprites = useScarletChasm ? { ...dungeonSprites(), wallSprite: null, wallCapSprite: IMG.gothicWallCap || IMG.wallCapObsidian || IMG.wallScarlet || null } : dungeonSprites();
+        const fbSprites = useScarletChasm ? { ...dungeonSprites(), wallSprite: null, wallCapSprite: null, wallNorthSprite: null, wallSideSprite: null, wallCornerSprite: null, wallFacadeSprite: null } : dungeonSprites();
         state.dungeonMap.drawMap(ctx, { x: vx, y: vy, w: VIEW_W, h: VIEW_H }, {
           theme: useScarletChasm ? { ...activeDungeonTheme(), wallFill: "rgba(0,0,0,0)" } : activeDungeonTheme(),
           elapsedSec: state.t,
