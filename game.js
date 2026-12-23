@@ -7,7 +7,7 @@
 // with Sprite System draw helpers: draw=0, no ctx filter, no getImageData, no WebGL.
 import {
   createEngine, clamp, lerp, norm,
-  clearFrame, drawTiledFloor, drawSprite, drawDecal, drawRect, drawStrokeRect, nameTag,
+  clearFrame, drawTiledFloor, drawSprite, drawSpriteFrame, drawDecal, drawRect, drawStrokeRect, nameTag,
   withTransform, sortByY, bobOffset, loadAssets, getCanvas2D, drawBar, drawArcStroke, drawPopups, drawEllipseStroke,
   createSurvivorsMap,
   // Combat (2026-12-23): every combat system below is an engine helper from the same front door.
@@ -253,6 +253,19 @@ const ART = {
   heal: "./assets/heal-chalice.png",
   iconCleave: "./assets/icon-cleave-2x.png",
   iconSigil: "./assets/icon-sigil-2x.png",
+  // Bouncy animated card strips restored (2026-12-23): Grok Imagine Video strips, 12 unique 288x216 frames each, drawn only on the level-up cards.
+  cardCleave: "./assets/card-cleave-strip.png",
+  cardSigil: "./assets/card-sigil-strip.png",
+  cardBolt: "./assets/card-bolt-strip.png",
+  cardHaste: "./assets/card-haste-strip.png",
+  cardHeart: "./assets/card-heart-strip.png",
+  cardMagnet: "./assets/card-magnet-strip.png",
+  cardElixir: "./assets/card-elixir-strip.png",
+  cardEvoNova: "./assets/card-evo-nova-strip.png",
+  cardEvoHalo: "./assets/card-evo-halo-strip.png",
+  cardEvoBarrage: "./assets/card-evo-barrage-strip.png",
+  // Crimson's animated bouncy showcase portrait, 12 frames of 240x320, shown on the level-up screen.
+  waifuCrimson: "./assets/waifu-crimson-select.png",
 };
 let IMG = {};
 // Combat sprites are 500-1100 px sources drawn at 15-200 px. Downscaling them every frame is costly on a software renderer,
@@ -1134,8 +1147,36 @@ function stepCombat(dt) {
 }
 
 // ---------- Level-up cards, pause, game over input ----------
+// Level-up card click: the engine Input System v1.1 reports the pointer in canvas pixels (already scaled to the 960x540 view).
+// A click counts when the press started and ended on the level-up screen. Tracked only for UI, never read by the simulation.
+const luPointer = { downMode: null, clicked: null };
+// The engine pointer comes back in CSS pixels of the displayed canvas, so rescale it to the logical 960x540 view
+// (the canvas is scaled uniformly to fit the window / fullscreen).
+function levelUpPointer() {
+  const p = input.pointer();
+  const rc = canvas && canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+  if (!rc || !(rc.width > 0) || !(rc.height > 0)) return { x: p.x, y: p.y, active: p.active, justDown: p.justDown, justUp: p.justUp };
+  return { x: p.x * VIEW_W / rc.width, y: p.y * VIEW_H / rc.height, active: p.active, justDown: p.justDown, justUp: p.justUp };
+}
+function trackLevelUpPointer() {
+  const p = levelUpPointer();
+  if (p.justDown) luPointer.downMode = mode;
+  if (p.justUp) {
+    if (luPointer.downMode === "levelup" && mode === "levelup") luPointer.clicked = { x: p.x, y: p.y };
+    luPointer.downMode = null;
+  }
+}
 function stepCombatInput() {
+  trackLevelUpPointer();
   if (mode === "levelup") {
+    if (luPointer.clicked) {
+      const c = luPointer.clicked; luPointer.clicked = null;
+      const n = (combat.cards || []).length;
+      for (let i = 0; i < n; i++) {
+        const r = levelCardRect(i);
+        if (c.x >= r.x && c.x <= r.x + r.w && c.y >= r.y && c.y <= r.y + r.h) { pickCard(i); return; }
+      }
+    }
     if (input.pressed("pick1")) pickCard(0);
     else if (input.pressed("pick2")) pickCard(1);
     else if (input.pressed("pick3")) pickCard(2);
@@ -1307,27 +1348,84 @@ function drawOverlayPanel(title, lines, color) {
   nameTag(ctx, VIEW_W / 2, y + 34, title, color || "#ffd166", { font: "bold 24px Georgia, serif" });
   lines.forEach((l, i) => nameTag(ctx, VIEW_W / 2, y + 72 + i * 24, l, "#f2d49b", { font: "14px Georgia, serif" }));
 }
+// ---------- Bouncy animated level-up art (restored 2026-12-23) ----------
+// Animated card strips: 12 unique frames of 288x216. Ping-pong 0..11,10..1 (22 steps) at 12 FPS.
+// Visual only: a render-only counter advanced once per drawn frame (never read by the simulation), so determinism is unchanged.
+// render() runs every displayed frame even while mode === "levelup", so the cards and portrait keep bouncing while the game waits.
+const CARD_STRIP_FW = 288, CARD_STRIP_FH = 216, CARD_STRIP_N = 12;
+const CARD_RENDERS_PER_STEP = 5; // ~60 rendered frames per second / 12 animation steps per second
+const CARD_PINGPONG_LEN = CARD_STRIP_N * 2 - 2;
+let cardRenderCount = 0;
+function cardAnimFrame() {
+  const step = Math.floor(cardRenderCount / CARD_RENDERS_PER_STEP) % CARD_PINGPONG_LEN;
+  return step < CARD_STRIP_N ? step : CARD_PINGPONG_LEN - step;
+}
+const WAIFU_STRIP_FW = 240, WAIFU_STRIP_FH = 320;
+const CARD_ART = Object.freeze({ cleave: "cardCleave", sigil: "cardSigil", bolt: "cardBolt", haste: "cardHaste", heart: "cardHeart", magnet: "cardMagnet",
+  elixir: "cardElixir", sanguine_nova: "cardEvoNova", covenant_halo: "cardEvoHalo", crimson_barrage: "cardEvoBarrage" });
+// Level-up layout on the 960x540 view: Crimson's animated portrait in a gold frame on the left, the 3 animated cards beside it.
+const LU_PORT = Object.freeze({ x: 16, y: 112, w: 176, h: 318 });
+const LU_CARD = Object.freeze({ x0: 206, y: 112, w: 240, h: 318, gap: 12 });
+function levelCardRect(i) { return { x: LU_CARD.x0 + i * (LU_CARD.w + LU_CARD.gap), y: LU_CARD.y, w: LU_CARD.w, h: LU_CARD.h }; }
+function drawLevelUpPortrait() {
+  const p = LU_PORT;
+  drawRect(ctx, p.x, p.y, p.w, p.h, "rgba(16, 6, 11, 0.96)");
+  drawStrokeRect(ctx, p.x, p.y, p.w, p.h, { color: "#8a6a2e", width: 2 });
+  drawStrokeRect(ctx, p.x + 4, p.y + 4, p.w - 8, p.h - 8, { color: "rgba(201, 162, 74, 0.45)", width: 1 });
+  const art = IMG.waifuCrimson;
+  const aw = 162, ah = Math.round(aw * WAIFU_STRIP_FH / WAIFU_STRIP_FW); // 162x216, same 3:4 frame aspect
+  const ax = p.x + (p.w - aw) / 2, ay = p.y + 8;
+  drawRect(ctx, ax, ay, aw, ah, "#0c0307");
+  if (art) drawSpriteFrame(ctx, art, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, ax + aw / 2, ay + ah / 2, { w: aw, h: ah });
+  drawStrokeRect(ctx, ax - 1, ay - 1, aw + 2, ah + 2, { color: "#c9a24a", width: 2 });
+  nameTag(ctx, p.x + p.w / 2, p.y + 252, "CRIMSON", "#f2d49b", { font: "bold 15px Georgia, serif" });
+  nameTag(ctx, p.x + p.w / 2, p.y + 276, "LEVEL " + xpSys.snapshot().level, "#e8c36a", { font: "11px Georgia, serif" });
+}
 function drawLevelUpCards() {
   drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(6, 2, 5, 0.55)");
-  nameTag(ctx, VIEW_W / 2, 84, "LEVEL " + xpSys.snapshot().level, "#ffd166", { font: "bold 26px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 72, "LEVEL " + xpSys.snapshot().level + "  -  CHOOSE AN UPGRADE", "#ffd166", { font: "bold 24px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 96, "PRESS 1 / 2 / 3 OR CLICK A CARD", "#d8bfa0", { font: "12px Georgia, serif" });
+  drawLevelUpPortrait();
   const cards = combat.cards || [];
-  const cw = 230, ch = 250, gap = 24;
-  const total = cards.length * cw + (cards.length - 1) * gap;
+  const ptr = levelUpPointer();
+  const frame = cardAnimFrame();
   cards.forEach((c, i) => {
-    const x = (VIEW_W - total) / 2 + i * (cw + gap), y = 130;
-    drawRect(ctx, x, y, cw, ch, "rgba(16, 6, 11, 0.96)");
-    drawStrokeRect(ctx, x, y, cw, ch, { color: c.kind === "evolution" ? "#ffd166" : "#8a6a2e", width: 2 });
+    const r = levelCardRect(i), x = r.x, y = r.y, cw = r.w, ch = r.h;
+    const isEvo = c.kind === "evolution";
+    const hover = ptr.active && ptr.x >= x && ptr.x <= x + cw && ptr.y >= y && ptr.y <= y + ch;
+    drawRect(ctx, x, y, cw, ch, isEvo ? "rgba(40, 9, 21, 0.97)" : "rgba(16, 6, 11, 0.96)");
+    drawStrokeRect(ctx, x, y, cw, ch, { color: isEvo ? "#ffe27a" : (hover ? "#fff0b8" : "#8a6a2e"), width: isEvo ? 3 : 2 });
+    if (isEvo) drawStrokeRect(ctx, x + 4, y + 4, cw - 8, ch - 8, { color: "#ff3a6a", width: 1.5 });
     const id = c.targetId || c.id;
     const info = CARD_INFO[id] || { name: String(c.name || id).toUpperCase(), icon: "gemGreen" };
-    const icon = IMG[info.icon];
-    if (icon) {
-      const iw = icon.naturalWidth || icon.width, ih = icon.naturalHeight || icon.height;
-      const s = Math.min(120 / iw, 120 / ih);
-      drawSprite(ctx, icon, x + cw / 2, y + 90, { w: iw * s, h: ih * s });
+    // Animated strip for this card (every Crimson weapon / passive / evolution / elixir card has one); static icon only if a strip failed to load.
+    const art = IMG[CARD_ART[id]] || (c.kind === "fallback" ? IMG.cardElixir : null);
+    const aw = cw - 16, ah = Math.round(aw * CARD_STRIP_FH / CARD_STRIP_FW); // 224x168, same 4:3 frame aspect
+    const ax = x + 8, ay = y + 8;
+    drawRect(ctx, ax, ay, aw, ah, "#0c0307");
+    if (art) drawSpriteFrame(ctx, art, frame, CARD_STRIP_FW, CARD_STRIP_FH, ax + aw / 2, ay + ah / 2, { w: aw, h: ah });
+    else {
+      const icon = IMG[info.icon];
+      if (icon) {
+        const iw = icon.naturalWidth || icon.width, ih = icon.naturalHeight || icon.height;
+        const sc = Math.min(120 / iw, 120 / ih);
+        drawSprite(ctx, icon, ax + aw / 2, ay + ah / 2, { w: iw * sc, h: ih * sc });
+      }
     }
-    nameTag(ctx, x + cw / 2, y + 176, info.name, "#f2d49b", { font: "bold 15px Georgia, serif" });
-    nameTag(ctx, x + cw / 2, y + 202, cardText(c), "#e8c36a", { font: "11px Georgia, serif" });
-    nameTag(ctx, x + cw / 2, y + 232, "PRESS " + (i + 1), "#ff8aa0", { font: "bold 12px Georgia, serif" });
+    drawStrokeRect(ctx, ax - 1, ay - 1, aw + 2, ah + 2, { color: isEvo ? "#ffe27a" : (hover ? "#fff0b8" : "#c9a24a"), width: 2 });
+    // key badge
+    drawRect(ctx, x + 12, y + 12, 26, 22, isEvo ? "#6e1026" : "#360d1c");
+    drawStrokeRect(ctx, x + 12, y + 12, 26, 22, { color: isEvo ? "#ffe27a" : "#c9a24a", width: 1.5 });
+    nameTag(ctx, x + 25, y + 23, String(i + 1), "#ffe8b0", { font: "bold 13px Georgia, serif" });
+    if (isEvo) {
+      drawRect(ctx, x + cw - 132, y + 12, 120, 22, "#7a1228");
+      drawStrokeRect(ctx, x + cw - 132, y + 12, 120, 22, { color: "#ffe27a", width: 1.5 });
+      nameTag(ctx, x + cw - 72, y + 23, "EVOLUTION READY!", "#fff2b0", { font: "bold 10px Georgia, serif" });
+    }
+    nameTag(ctx, x + cw / 2, y + 206, info.name, isEvo ? "#fff0a8" : "#f2d49b", { font: "bold 15px Georgia, serif" });
+    drawRect(ctx, x + 16, y + 222, cw - 32, 1, isEvo ? "rgba(255,220,110,0.65)" : "rgba(201,162,74,0.45)");
+    nameTag(ctx, x + cw / 2, y + 246, cardText(c), "#e8c36a", { font: "11px Georgia, serif" });
+    nameTag(ctx, x + cw / 2, y + 288, "PRESS " + (i + 1), "#ff8aa0", { font: "bold 12px Georgia, serif" });
   });
 }
 
@@ -1516,6 +1614,7 @@ function drawEnemyDots() {
 }
 
 function render(alpha) {
+  cardRenderCount++; // render-only animation clock for the bouncy level-up art
   const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
   const hx = lerp(hero.px, hero.x, a), hy = lerp(hero.py, hero.y, a);
   const cx = lerp(prevCamX, cam.x, a), cy = lerp(prevCamY, cam.y, a);
@@ -1638,6 +1737,9 @@ if (typeof window !== "undefined") {
         floorCells: stats.floorCells,
         minimap: { x: MM_X, y: MM_Y, w: MM_W, h: MM_H, revealAll: true, cached: !!minimapCache, label: "SCARLET NAVE" },
         layers: ["floor-stone-a", "velvet-stanchions-ropes", "crimson", "stage-layout", "minimap"],
+        cardAnim: { renderCount: cardRenderCount, frame: cardAnimFrame(), portrait: LU_PORT, cards: [0, 1, 2].map(levelCardRect),
+          strips: Object.fromEntries(Object.entries(CARD_ART).map(([id, k]) => [id, IMG[k] ? { w: IMG[k].naturalWidth || IMG[k].width, h: IMG[k].naturalHeight || IMG[k].height } : null])),
+          waifu: IMG.waifuCrimson ? { w: IMG.waifuCrimson.naturalWidth || IMG.waifuCrimson.width, h: IMG.waifuCrimson.naturalHeight || IMG.waifuCrimson.height } : null },
       };
     },
     layout() {
