@@ -995,6 +995,12 @@
    "path": "sources/abyss-pit-crater-raw.jpg",
    "sha256": "a1913e7c9871a5171cca949356d513639f26acac275be559dc92d83bd992c838",
    "description": "Grok Imagine shattered abyss pit crater in cracked slate stone, pitch-black shaft, pure black background"
+  },
+  {
+   "id": "src.enforcerBloodCantor",
+   "path": "sources/enforcer-blood-cantor-raw.jpg",
+   "sha256": "5cf53c64d948142e982f2936f0b05ce00762c9f5e7174b630de4a630df9b7a5b",
+   "description": "Grok Imagine Blood Cantor Enforcer (Healing Enforcer), dark iron armor with crimson robes, emerald-glowing eyes and chalice with swirling emerald and crimson wisps, pure black background"
   }
  ],
  "steps": [
@@ -3519,6 +3525,40 @@
     "padding": 2,
     "alphaMin": 8
    }
+  },
+  {
+   "id": "decode.bc",
+   "op": "decode",
+   "in": [
+    "src.enforcerBloodCantor"
+   ],
+   "out": "bc.dec"
+  },
+  {
+   "id": "cutProp.bc",
+   "op": "cutProp",
+   "in": [
+    "bc.dec"
+   ],
+   "out": "bc.cut",
+   "params": {
+    "tolerance": 6,
+    "feather": 6,
+    "background": "black",
+    "cleanHoles": false
+   }
+  },
+  {
+   "id": "trim.bc",
+   "op": "trim",
+   "in": [
+    "bc.cut"
+   ],
+   "out": "bloodcantor",
+   "params": {
+    "padding": 2,
+    "alphaMin": 8
+   }
   }
  ],
  "outputs": [
@@ -4425,6 +4465,11 @@
   {
    "file": "assets/abyss-pit-crater.png",
    "from": "abysspit",
+   "kind": "generated"
+  },
+  {
+   "file": "assets/enforcer-blood-cantor.png",
+   "from": "bloodcantor",
    "kind": "generated"
   }
  ],

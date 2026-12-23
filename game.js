@@ -271,6 +271,7 @@ const ART = {
   waifuCrimson: "./assets/waifu-crimson-select.png",
   // Enforcers (2026-12-23): Iron Golem + the shattered abyss pit he pounds into the floor (Grok Imagine, Sprite Maker v1.2 cutProp).
   ironGolem: "./assets/enforcer-iron-golem.png",
+  bloodCantor: "./assets/enforcer-blood-cantor.png",
   abyssPit: "./assets/abyss-pit-crater.png",
 };
 let IMG = {};
@@ -278,7 +279,7 @@ let IMG = {};
 // so each one is baked ONCE at startup into a small offscreen canvas near its largest on-screen size (Sprite System drawSprite).
 const BAKE_H = { thrall: 128, warden: 208, hexer: 184, vowhunter: 164, overlord: 288, matriarch: 360, slashArc: 420, bolt: 64, sigil: 96,
   rune: 420, aura: 420, gemGreen: 48, gemPurple: 48, gemGold: 56, heal: 56, shadow: 128,
-  ironGolem: 280, abyssPit: 320 };
+  ironGolem: 280, abyssPit: 320, bloodCantor: 280 };
 // The 1024 px floor tile is drawn at 320 world px, so every frame paid a 1024 -> 320 downscale per tile. Bake it once at 320 px.
 function bakeFloorTile() {
   const img = IMG.floorStoneA;
@@ -474,6 +475,7 @@ const ENEMY_INFO = Object.freeze({
   miniboss: { name: "ARCH-INQUISITOR", sprite: "overlord", w: 104, h: 140, r: 34, hop: { rate: 5,  height: 3 }, xp: 8 },
   final:    { name: "THE CRIMSON MATRIARCH", sprite: "matriarch", w: 92, h: 176, r: 38, hop: { rate: 4, height: 3 }, xp: 0 },
   enforcer_iron_golem: { name: "IRON GOLEM", sprite: "ironGolem", w: 120, h: 130, r: 36, hop: { rate: 4, height: 2.5 }, xp: 12 },
+  enforcer_blood_cantor: { name: "BLOOD CANTOR", sprite: "bloodCantor", w: 112, h: 142, r: 34, hop: { rate: 3.5, height: 3 }, xp: 16 },
 });
 // Role attack patterns straight from the pre-strip build's Enemy Roles v1 defaults, with the Covenant's own HP / speed.
 const roleRegistry = createRoleRegistry({
@@ -494,12 +496,21 @@ const roleRegistry = createRoleRegistry({
       ] },
     // Enforcer class (2026-12-23): Enforcers borrow the miniboss archetype so the engine keeps its >= 0.65 s minimum windup
     // fairness and the full APPROACH -> WINDUP -> COMMIT -> RECOVERY -> STAGGER -> DEAD state machine.
-    enforcer_iron_golem: { id: "enforcer_iron_golem", name: "Iron Golem", baseRole: "miniboss", hp: 170, contactDamage: 3, speed: 52, threatWeight: 12, knockbackResist: 0.92, poise: 24, poiseRecoverSec: 4, staggerSec: 0.9, radius: 36, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
+    enforcer_iron_golem: { id: "enforcer_iron_golem", name: "Iron Golem", baseRole: "miniboss", hp: 170, contactDamage: 3, speed: 82, threatWeight: 12, knockbackResist: 0.92, poise: 32, armor: 0.45, poiseRecoverSec: 4, staggerSec: 0.9, radius: 36, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
       attacks: [
         // Movement check: locks onto Crimson at windup start and pounds a persistent lethal abyss pit there.
-        { id: "pit-pound", kind: "circle", anchor: "target", windupSec: 1.15, commitSec: 0.25, recoverySec: 1.2, damage: 5, range: 340, radius: 62, iframeSec: 1.0 },
+        { id: "pit-pound", kind: "circle", anchor: "target", windupSec: 1.15, commitSec: 0.25, recoverySec: 0.7, damage: 5, range: 280, radius: 62, iframeSec: 1.0 },
         // Anti-melee check: a devastating close-range ground stomp around himself.
-        { id: "seismic-stomp", kind: "circle", anchor: "self", windupSec: 0.95, commitSec: 0.25, recoverySec: 1.3, damage: 12, range: 170, radius: 135, iframeSec: 1.0 },
+        { id: "seismic-stomp", kind: "circle", anchor: "self", windupSec: 0.95, commitSec: 0.25, recoverySec: 0.75, damage: 12, range: 170, radius: 135, iframeSec: 1.0 },
+      ] },
+    // Second Enforcer (2026-12-23): the Blood Cantor checks attack speed / DPS uptime by mending himself and nearby thralls
+    // unless Crimson keeps hitting him (rapid hits suppress his healing).
+    enforcer_blood_cantor: { id: "enforcer_blood_cantor", name: "Blood Cantor", baseRole: "miniboss", hp: 210, contactDamage: 3, speed: 62, threatWeight: 12, knockbackResist: 0.9, poise: 26, poiseRecoverSec: 4, staggerSec: 0.9, radius: 34, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
+      attacks: [
+        // DPS-uptime check: a long-reach hymn that heals the Cantor and nearby enemies.
+        { id: "mending-hymn", kind: "circle", anchor: "self", windupSec: 1.0, commitSec: 0.35, recoverySec: 1.1, damage: 1, range: 520, radius: 175, iframeSec: 1.0 },
+        // Drain: a marked circle under Crimson that hurts her and siphons blood back to the Cantor.
+        { id: "chalice-siphon", kind: "circle", anchor: "target", windupSec: 0.95, commitSec: 0.25, recoverySec: 1.0, damage: 6, range: 340, radius: 82, iframeSec: 1.0 },
       ] },
     final: { id: "final", name: "The Crimson Matriarch", baseRole: "miniboss", hp: 420, contactDamage: 4, speed: 68, threatWeight: 10, knockbackResist: 0.95, poise: 40, poiseRecoverSec: 4, staggerSec: 0.8, radius: 38, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
       attacks: [
@@ -686,7 +697,7 @@ const combat = {
   cleaveT: 0.35, boltT: 1.2, swingSide: 1, aim: 0,
   heroHurtT: 0, heroIframe: 0,
   levelQueue: 0, cards: null, banner: null, bannerT: 0,
-  attackEvents: { slam: 0, shot: 0, lunge: 0, elite: 0, telegraphs: 0, heroHits: 0, pitPound: 0, stomp: 0 },
+  attackEvents: { slam: 0, shot: 0, lunge: 0, elite: 0, telegraphs: 0, heroHits: 0, pitPound: 0, stomp: 0, hymn: 0, siphon: 0, siphonHits: 0 }, cantorHeals: [], lastSiphonDrain: 0,
   bannerSub: null, deathCause: null,
   forcedTier: 0, paused: false,
 };
@@ -759,6 +770,7 @@ function spawnEnemy(roleId, x, y, infoKey) {
   e.phase = E.rng() * 6.28; e.bob = 0; e.behaviors = [hopBob({ rate: info.hop.rate, height: info.hop.height, phase: E.rng() * 6 })];
   e.isBoss = roleId === "miniboss" || roleId === "final" || !!ENFORCER_BY_ROLE[roleId]; e.contactCd = 0;
   e.enforcer = ENFORCER_BY_ROLE[roleId] || null; e.sigilCd = 0; e.laneHit = false;
+  e.exposedT = 0; e.suppressTimer = 0; e.lastHitAt = -99; e.hitCount = 0;
   e.xp = info.xp; e.speed = actor.definition ? info.r : 0; e.vx = 0; e.vy = 0;
   enemies.push(e);
   combat.spawned++;
@@ -821,12 +833,26 @@ function popup(x, y, text, color) {
 function banner(text, sec, sub) { combat.banner = text; combat.bannerT = sec || 2.2; combat.bannerSub = sub || null; }
 
 // ---------- Damage to enemies (pure hit feedback: knockback + recoil squash + crimson spark + damage number; never a white flash) ----------
+// Iron Golem armor: 45% damage reduction (always at least 1 damage) unless he is staggered or inside the 2 s exposed
+// window right after his seismic-stomp commit.
+function golemExposed(e) { return e.actor.state === "STAGGER" || e.exposedT > 0; }
+function armorOf(e) {
+  if (!e.enforcer || e.enforcer.id !== "iron_golem") return 0;
+  return golemExposed(e) ? 0 : 0.45;
+}
 function hurtEnemy(e, dmg, kx, ky, src) {
   if (e.dead) return false;
-  const res = roles.takeDamage(e.id, Math.max(1, Math.round(dmg)), { knockbackX: kx, knockbackY: ky });
+  const raw = Math.max(1, Math.round(dmg));
+  const armor = armorOf(e);
+  const dealt = armor > 0 ? Math.max(1, Math.round(raw * (1 - armor))) : raw;
+  const res = roles.takeDamage(e.id, dealt, { knockbackX: kx, knockbackY: ky });
   e.hp = res.hp;
   e.hurtT = 0.14;
-  popup(e.x + (E.rng() - 0.5) * 12, e.y - e.info.h * 0.85, String(Math.max(1, Math.round(dmg))), src === "sigil" ? "#ffb3c8" : "#ffd9a0");
+  if (e.enforcer && e.enforcer.id === "blood_cantor") { e.suppressTimer = CANTOR_SUPPRESS_SEC; e.lastHitAt = combat.time; e.hitCount++; }
+  if (armor > 0) {
+    popup(e.x + (E.rng() - 0.5) * 12, e.y - e.info.h * 0.85, String(dealt), "#c9d0dc");
+    sparkBurst(e.x, e.y - e.info.h * 0.45, 3, ["#d8d8e0", "#9a9aa6", "#6e6e78"]);
+  } else popup(e.x + (E.rng() - 0.5) * 12, e.y - e.info.h * 0.85, String(dealt), src === "sigil" ? "#ffb3c8" : "#ffd9a0");
   sparkBurst(e.x, e.y - e.info.h * 0.45, 4, ["#ff3a5a", "#d4143a", "#8e0b24"]);
   if (res.died) killEnemy(e);
   return res.died;
@@ -840,7 +866,7 @@ function killEnemy(e) {
   if (e.isBoss) { for (let i = 0; i < 4; i++) dropGem(e.x + (E.rng() - 0.5) * 60, e.y + (E.rng() - 0.5) * 40, 5); dropHeal(e.x, e.y); }
   else if (E.rng() < 0.035) dropHeal(e.x, e.y);
   if (e.role === "final") { combat.victory = true; banner("THE CRIMSON MATRIARCH FALLS", 5); }
-  if (e.enforcer) { enforcerState[e.enforcer.id].defeated = true; if (e.enforcer.onDefeated) e.enforcer.onDefeated(e); }
+  if (e.enforcer) { const st = enforcerState[e.enforcer.id]; st.defeated = true; st.defeatedCount++; if (e.enforcer.onDefeated) e.enforcer.onDefeated(e); }
 }
 function dropGem(x, y, xp) {
   if (gems.length >= 220) { gems[0].xp += xp; gems[0].tier = gems[0].xp >= 5 ? "gemGold" : gems[0].xp >= 3 ? "gemPurple" : "gemGreen"; return; }
@@ -1048,6 +1074,10 @@ function stepEnemies(dt) {
     if (e.x < hero.x - 4) e.facing = -1; else if (e.x > hero.x + 4) e.facing = 1;
     if (e.hurtT > 0) e.hurtT -= dt;
     if (e.contactCd > 0) e.contactCd -= dt;
+    if (e.enforcer) {
+      if (e.exposedT > 0) e.exposedT = Math.max(0, e.exposedT - dt);
+      if (e.suppressTimer > 0) e.suppressTimer = Math.max(0, e.suppressTimer - dt);
+    }
     // Contact damage
     const d = Math.hypot(e.x - hero.x, (e.y - 10) - hero.y);
     if (d < e.r + HERO_RADIUS + 4 && e.contactCd <= 0) { hurtHero(a.contactDamage, e.x, e.y); e.contactCd = 0.6; }
@@ -1265,13 +1295,21 @@ function resetRun() {
 // ---------- Combat drawing ----------
 function drawTelegraphLayer() {
   const all = roles.getActiveTelegraphs();
-  const list = all.filter((t) => t.attackId !== "pit-pound" && t.attackId !== "seismic-stomp");
+  const list = all.filter((t) => t.attackId !== "pit-pound" && t.attackId !== "seismic-stomp" && t.attackId !== "mending-hymn" && t.attackId !== "chalice-siphon");
   if (list.length) drawTelegraphs(ctx, list, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
   // Enforcer telegraphs read by colour: pit-pound stays amber (leave the marked spot), seismic stomp is crimson (leave melee range).
   const pitT = all.filter((t) => t.attackId === "pit-pound");
   if (pitT.length) drawTelegraphs(ctx, pitT, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
   const stompT = all.filter((t) => t.attackId === "seismic-stomp");
   if (stompT.length) drawTelegraphs(ctx, stompT, SPRITE_HELPERS, { color: "#ff2a4a", width: 4 });
+  // Blood Cantor telegraphs: mending hymn is emerald (interrupt him), chalice siphon is crimson danger (leave the mark).
+  const hymnT = all.filter((t) => t.attackId === "mending-hymn");
+  if (hymnT.length) drawTelegraphs(ctx, hymnT, SPRITE_HELPERS, { color: "#44e58a", width: 3 });
+  const siphonT = all.filter((t) => t.attackId === "chalice-siphon");
+  if (siphonT.length) {
+    drawTelegraphs(ctx, siphonT, SPRITE_HELPERS, { color: "#ff5577", width: 3 });
+    for (const t of siphonT) drawEllipseStroke(ctx, t.x, t.y, t.radius * 0.55, t.radius * 0.55, { color: "#7cf29c", width: 2, alpha: 0.85 });
+  }
   // Dash lanes stay faintly visible through the commit so the charge reads.
 }
 function drawGroundFx() {
@@ -1284,6 +1322,12 @@ function drawGroundFx() {
     drawSprite(ctx, img, g.x, g.y - 8 + bob, { h: g.tier === "gemGold" ? 24 : 20, w: (g.tier === "gemGold" ? 24 : 20) * ((img.naturalWidth || img.width) / (img.naturalHeight || img.height)), anchorY: 1 });
   }
   for (const h of heals) if (IMG.heal) drawSprite(ctx, IMG.heal, h.x, h.y - 4 + bobOffset(combat.time * 3 + h.bob, 1, 2), { h: 26, w: 26 * ((IMG.heal.naturalWidth || IMG.heal.width) / (IMG.heal.naturalHeight || IMG.heal.height)), anchorY: 1 });
+}
+// Status tag above an Enforcer's HP bar (text only; the sprite itself stays pure raw art).
+function enforcerStatusTag(e) {
+  if (e.enforcer.id === "iron_golem") return golemExposed(e) ? { text: "EXPOSED", color: "#ffb13c" } : { text: "ARMORED", color: "#c9d0dc" };
+  if (e.enforcer.id === "blood_cantor") return e.suppressTimer > 0 ? { text: "SUPPRESSED", color: "#ffb347" } : { text: "MENDING", color: "#44e58a" };
+  return null;
 }
 function drawEnemy(e, ex, ey) {
   const img = IMG[e.info.sprite];
@@ -1302,6 +1346,8 @@ function drawEnemy(e, ex, ey) {
     const atk = (a.state === "WINDUP" || a.state === "COMMIT") ? a.currentAttack() : null;
     const cue = atk && e.enforcer.attacks[atk.id] ? e.enforcer.attacks[atk.id].cue : null;
     nameTag(ctx, ex + (ex >= hero.x ? -1 : 1) * (e.info.w * 0.5 + 44), ey - e.info.h * 0.72, cue ? cue.text : "ENFORCER", cue ? cue.color : "#d8d8e0", { font: "bold 13px Georgia, serif" });
+    const tag = enforcerStatusTag(e);
+    if (tag) nameTag(ctx, ex, ey - e.info.h - 26, tag.text, tag.color, { font: "bold 11px Georgia, serif" });
   }
 }
 function drawSlashFx(s, alpha) {
@@ -1540,7 +1586,9 @@ const pits = [];                      // { x, y, killR, open, born }
 const DOORWAY_ARCHES = stageMap.getDoorwayArches();
 const DOORWAY_KEEP_CLEAR = 170;
 let pitCollapsed = 0;
-const enforcerState = {};             // id -> { spawned, defeated, spawnCount, enemyId }
+const enforcerState = {};             // id -> { spawned, defeated, spawnCount, defeatedCount, enemyId, nextLevel }
+const CANTOR_SUPPRESS_SEC = 0.85;   // each hit on the Blood Cantor suppresses his healing for this long
+const GOLEM_EXPOSED_SEC = 2.0;      // Iron Golem armor stays down this long after his seismic-stomp commit
 
 // Pit placement: open room floor only (never in a doorway / narrow chokepoint): the centre and a ring of samples around the pit
 // must be walkable, and the Survivors Map SDF must leave wall clearance all round.
@@ -1609,11 +1657,11 @@ const ENFORCER_DEFS = Object.freeze({
     name: "IRON GOLEM",
     roleId: "enforcer_iron_golem",
     param: "1",
-    spawnRule: { kind: "level", level: 10 },
+    spawnRule: { kind: "level", firstLevel: 10, repeatEvery: 10 },
     enforces: ["movement", "anti-melee"],
     spawnDist: [320, 420],
     banner: "ENFORCER: IRON GOLEM",
-    bannerSub: "LEVEL 10 - WATCH THE FLOOR & KEEP YOUR DISTANCE",
+    bannerSub: "WATCH THE FLOOR & KEEP YOUR DISTANCE",
     defeatBanner: "IRON GOLEM DEFEATED",
     attacks: {
       "pit-pound": {
@@ -1633,6 +1681,9 @@ const ENFORCER_DEFS = Object.freeze({
         cue: { text: "STOMP!", color: "#ff4d6d" },
         onCommit(e, ev) {
           combat.attackEvents.stomp++;
+          // Counter-play window: his armor drops for 2 s right after the stomp lands.
+          e.exposedT = GOLEM_EXPOSED_SEC;
+          sparkBurst(e.x, e.y - e.info.h * 0.5, 14, ["#ffb13c", "#ff7a2a", "#ffe08a"], { speed: 170, life: 0.5 });
           const sh = ev.shape;
           ringFx(sh.x, sh.y, 16, sh.radius, 0.4, "#c8102e", 5);
           ringFx(sh.x, sh.y, 8, sh.radius * 0.6, 0.3, "#ff7a8c", 3);
@@ -1654,9 +1705,82 @@ const ENFORCER_DEFS = Object.freeze({
       for (let i = 0; i < 3; i++) dropGem(e.x + (E.rng() - 0.5) * 70, e.y + (E.rng() - 0.5) * 40, 6);
     },
   },
+  blood_cantor: {
+    id: "blood_cantor",
+    name: "BLOOD CANTOR",
+    roleId: "enforcer_blood_cantor",
+    param: "2",
+    spawnRule: { kind: "level", firstLevel: 20, repeatEvery: 20 },
+    enforces: ["attack-speed", "dps-uptime"],
+    spawnDist: [320, 420],
+    banner: "ENFORCER: BLOOD CANTOR",
+    bannerSub: "KEEP HITTING HIM OR HE MENDS HIMSELF & HIS THRALLS",
+    defeatBanner: "BLOOD CANTOR DEFEATED",
+    attacks: {
+      "mending-hymn": {
+        enforces: "dps-uptime",
+        cue: { text: "MENDING HYMN!", color: "#44e58a" },
+        onCommit(e, ev) {
+          combat.attackEvents.hymn++;
+          const suppressed = e.suppressTimer > 0;
+          const selfHeal = healEnemy(e, suppressed ? 4 : 18);
+          let allies = 0, allyHealed = 0;
+          for (const o of enemies) {
+            if (o === e || o.dead || o.enforcer) continue;
+            if (Math.hypot(o.x - e.x, o.y - e.y) > 175) continue;
+            const h = healEnemy(o, suppressed ? 2 : 6);
+            if (h > 0) { allies++; allyHealed += h; popup(o.x, o.y - o.info.h - 6, "+" + h + " HP", "#7cf29c"); }
+          }
+          if (selfHeal > 0) popup(e.x, e.y - e.info.h - 22, "+" + selfHeal + " HP", "#44e58a");
+          sparkBurst(e.x, e.y - e.info.h * 0.5, 18, ["#44e58a", "#7cf29c", "#b9ffd6"], { speed: 150, life: 0.6 });
+          ringFx(e.x, e.y, 16, 175, 0.45, "#44e58a", 3);
+          combat.cantorHeals.push({ suppressed, selfHeal, allies, allyHealed });
+          if (combat.cantorHeals.length > 20) combat.cantorHeals.shift();
+        },
+      },
+      "chalice-siphon": {
+        enforces: "attack-speed",
+        cue: { text: "SIPHON!", color: "#ff5577" },
+        onCommit(e, ev) {
+          combat.attackEvents.siphon++;
+          const sh = ev.shape;
+          ringFx(sh.x, sh.y, 12, sh.radius, 0.35, "#ff5577", 4);
+          const hx = hero.x, hy = hero.y - 20;
+          if (Math.hypot(hx - sh.x, hy - sh.y) <= sh.radius + HERO_RADIUS * 0.5) {
+            const before = hero.hp;
+            hurtHero(ev.damage, e.x, e.y);
+            if (hero.hp < before) {
+              const drained = healEnemy(e, e.suppressTimer > 0 ? 3 : 14);
+              combat.attackEvents.siphonHits++;
+              sparkBurst(hx, hy, 10, ["#44e58a", "#7cf29c", "#ff5577"], { speed: 160, life: 0.45 });
+              if (drained > 0) popup(e.x, e.y - e.info.h - 22, "+" + drained + " HP", "#44e58a");
+              combat.lastSiphonDrain = drained;
+            }
+          }
+        },
+      },
+    },
+    onDefeated(e) {
+      banner(this.defeatBanner, 3.2, "HIS HYMNS FALL SILENT");
+      for (let i = 0; i < 2; i++) dropGem(e.x + (E.rng() - 0.5) * 70, e.y + (E.rng() - 0.5) * 40, 8);
+    },
+  },
 });
+
+// Heal an enemy through the Enemy Roles actor (no public heal API): restore the serialized state with a higher hp, capped at maxHp.
+function healEnemy(e, amount) {
+  if (!e || e.dead || !(amount > 0)) return 0;
+  const a = e.actor;
+  const before = a.hp, want = Math.min(a.maxHp, before + amount);
+  if (want <= before) return 0;
+  const st = a.serialize();
+  st.s.hp = want;
+  a.hydrate(st);
+  e.hp = a.hp;
+  return a.hp - before;
+}
 const ENFORCER_BY_ROLE = Object.freeze(Object.fromEntries(Object.values(ENFORCER_DEFS).map((d) => [d.roleId, d])));
-for (const d of Object.values(ENFORCER_DEFS)) enforcerState[d.id] = { spawned: false, defeated: false, spawnCount: 0, enemyId: null };
+for (const d of Object.values(ENFORCER_DEFS)) enforcerState[d.id] = { spawned: false, defeated: false, spawnCount: 0, defeatedCount: 0, enemyId: null, nextLevel: d.spawnRule.firstLevel };
 function enforcerByParam(v) {
   const k = String(v);
   return Object.values(ENFORCER_DEFS).find((d) => d.id === k || d.param === k) || null;
@@ -1670,6 +1794,8 @@ function findEnforcerSpawn(def) {
     const rs = stageMap.resolveCircleCollision(x, y, 36);
     if (rs.collided || Math.hypot(rs.x - hero.x, rs.y - hero.y) < 300) continue;
     if (!isWalkableAt(rs.x, rs.y)) continue;
+    // Keep Enforcers that arrive together from stacking on the same spot.
+    if (enemies.some((o) => o.enforcer && !o.dead && Math.hypot(o.x - rs.x, o.y - rs.y) < 150)) continue;
     return rs;
   }
   // Fallback: Survivors Map wall-aware spawn bridge.
@@ -1684,25 +1810,43 @@ function spawnEnforcer(id, opt) {
   const def = ENFORCER_DEFS[id];
   if (!def) return null;
   const st = enforcerState[id];
-  if (st.spawned && !(opt && opt.again)) return null;
   const rs = findEnforcerSpawn(def);
   if (!rs) return null;
   const e = spawnEnemy(def.roleId, rs.x, rs.y, def.roleId);
   st.spawned = true; st.spawnCount++; st.enemyId = e.id;
-  banner(def.banner, 3.6, def.bannerSub);
+  if (!(opt && opt.quiet)) banner(def.banner, 3.6, def.bannerSub);
   return e;
 }
+// Recurring schedule per Enforcer: Iron Golem at player Lv 10, 20, 30...; Blood Cantor at Lv 20, 40, 60...
+// When several are due on the same level they spawn together under one combined banner.
 function stepEnforcers(dt) {
   const lvl = xpSys.snapshot().level;
+  const due = [];
   for (const def of Object.values(ENFORCER_DEFS)) {
     const st = enforcerState[def.id];
-    if (st.spawned) continue;
-    if (def.spawnRule.kind === "level" && lvl >= def.spawnRule.level) spawnEnforcer(def.id);
+    if (def.spawnRule.kind !== "level") continue;
+    while (lvl >= st.nextLevel) { due.push(def); st.nextLevel += def.spawnRule.repeatEvery; }
   }
+  if (!due.length) return;
+  const spawned = due.filter((def) => spawnEnforcer(def.id, { quiet: true }));
+  if (!spawned.length) return;
+  if (spawned.length === 1) banner(spawned[0].banner, 3.6, "LEVEL " + lvl + " - " + spawned[0].bannerSub);
+  else banner("ENFORCERS: " + spawned.map((d) => d.name).join(" & "), 4.0, "LEVEL " + lvl + " - TWO ENFORCERS WALK THE NAVE");
+}
+function spawnEnforcerPreviews() {
+  if (!ENFORCER_PARAM) return;
+  const k = String(ENFORCER_PARAM).toLowerCase();
+  let list = [];
+  if (k === "both" || k === "all") list = Object.values(ENFORCER_DEFS);
+  else list = k.split(",").map((x) => enforcerByParam(x.trim())).filter(Boolean);
+  list = [...new Set(list)];
+  const spawned = list.filter((def) => spawnEnforcer(def.id, { quiet: true }));
+  if (spawned.length === 1) banner(spawned[0].banner, 3.6, spawned[0].bannerSub);
+  else if (spawned.length > 1) banner("ENFORCERS: " + spawned.map((d) => d.name).join(" & "), 4.0, "TWO ENFORCERS WALK THE NAVE");
 }
 function resetEnforcers() {
   pits.length = 0; pitCollapsed = 0;
-  for (const id of Object.keys(enforcerState)) enforcerState[id] = { spawned: false, defeated: false, spawnCount: 0, enemyId: null };
+  for (const d of Object.values(ENFORCER_DEFS)) enforcerState[d.id] = { spawned: false, defeated: false, spawnCount: 0, defeatedCount: 0, enemyId: null, nextLevel: d.spawnRule.firstLevel };
   combat.deathCause = null;
 }
 
@@ -1909,6 +2053,14 @@ function drawEnemyDots() {
   for (const e of enemies) {
     if (e.dead) continue;
     const dx = MM_X + (e.x / MAP_W) * MM_W, dy = MM_Y + (e.y / MAP_H) * MM_H;
+    if (e.enforcer) {
+      // Enforcers read distinctly: Iron Golem is a steel square, Blood Cantor an emerald diamond.
+      if (e.enforcer.id === "blood_cantor") {
+        drawRect(ctx, dx - 3, dy - 3, 6, 6, "#44e58a");
+        drawStrokeRect(ctx, dx - 4.5, dy - 4.5, 9, 9, { color: "#b9ffd6", width: 1 });
+      } else drawRect(ctx, dx - 3.5, dy - 3.5, 7, 7, "#d8d8e0");
+      continue;
+    }
     const sz = e.isBoss ? 5 : 3;
     drawRect(ctx, dx - sz / 2, dy - sz / 2, sz, sz, e.isBoss ? "#ffb13c" : "#c8102e");
   }
@@ -1985,7 +2137,7 @@ loadAssets(ART).then((imgs) => {
   cam.jumpTo(hero.x, hero.y - HERO_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
-  if (ENFORCER_PARAM) { const d = enforcerByParam(ENFORCER_PARAM); if (d) spawnEnforcer(d.id, { force: true }); }
+  spawnEnforcerPreviews();
   loop.on("input", () => { input.step(); });
   loop.on("logic", (e) => { step(e.dt); });
   loop.on("render", (e) => { render(e ? e.alpha : 1); });
@@ -2108,15 +2260,19 @@ if (typeof window !== "undefined") {
       return {
         defs: Object.values(ENFORCER_DEFS).map((d) => ({ id: d.id, name: d.name, roleId: d.roleId, spawnRule: d.spawnRule, enforces: d.enforces, attacks: Object.fromEntries(Object.entries(d.attacks).map(([k, v]) => [k, { enforces: v.enforces, cue: v.cue.text }])) })),
         state: JSON.parse(JSON.stringify(enforcerState)),
-        roles: Object.values(ENFORCER_DEFS).map((d) => { const r = roleRegistry.get(d.roleId); return { id: r.id, baseRole: r.baseRole, hp: r.hp, speed: r.speed, attackChoice: r.attackChoice, attacks: r.attacks.map((a) => ({ id: a.id, kind: a.kind, anchor: a.anchor, windupSec: a.windupSec, radius: a.radius, damage: a.damage, range: a.range })) }; }),
+        roles: Object.values(ENFORCER_DEFS).map((d) => { const r = roleRegistry.get(d.roleId); return { id: r.id, baseRole: r.baseRole, hp: r.hp, speed: r.speed, attackChoice: r.attackChoice, poise: r.poise, armor: r.armor || 0, attacks: r.attacks.map((a) => ({ id: a.id, kind: a.kind, anchor: a.anchor, windupSec: a.windupSec, commitSec: a.commitSec, recoverySec: a.recoverySec, radius: a.radius, damage: a.damage, range: a.range })) }; }),
         level: xpSys.snapshot().level,
-        live: enemies.filter((e) => e.enforcer && !e.dead).map((e) => ({ id: e.id, role: e.role, x: +e.x.toFixed(1), y: +e.y.toFixed(1), hp: e.hp, maxHp: e.maxHp, state: e.actor.state, attack: (e.actor.currentAttack() || {}).id || null, dist: +Math.hypot(e.x - hero.x, e.y - hero.y).toFixed(1), walkable: isWalkableAt(e.x, e.y), w: e.info.w, h: e.info.h })),
+        live: enemies.filter((e) => e.enforcer && !e.dead).map((e) => ({ id: e.id, role: e.role, x: +e.x.toFixed(1), y: +e.y.toFixed(1), hp: e.hp, maxHp: e.maxHp, state: e.actor.state, attack: (e.actor.currentAttack() || {}).id || null, dist: +Math.hypot(e.x - hero.x, e.y - hero.y).toFixed(1), walkable: isWalkableAt(e.x, e.y), w: e.info.w, h: e.info.h, armor: armorOf(e), exposed: e.enforcer.id === "iron_golem" ? golemExposed(e) : null, exposedT: +e.exposedT.toFixed(2), suppressTimer: +e.suppressTimer.toFixed(2), status: (enforcerStatusTag(e) || {}).text || null, hits: e.hitCount, poise: e.actor.poise })),
+        cantorHeals: combat.cantorHeals.slice(), lastSiphonDrain: combat.lastSiphonDrain, gems: gems.map((g) => ({ xp: g.xp, x: +g.x.toFixed(0), y: +g.y.toFixed(0) })),
         pits: pits.map((p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), killR: p.killR, open: p.open, moved: p.moved, spotOk: pitSpotOk(p.x, p.y), sdf: +stageMap.getSDF(p.x, p.y).toFixed(1) })),
         openPits: pits.filter((p) => p.open).length, pitCollapsed, maxPits: MAX_ENFORCER_PITS,
         deathCause: combat.deathCause, banner: combat.bannerT > 0 ? combat.banner : null, bannerSub: combat.bannerT > 0 ? combat.bannerSub : null,
         god: GOD,
       };
     },
+    // Debug-only: deal damage to one enemy by id through the normal hurtEnemy path (armor, suppression, popups included).
+    hurtEnemyById(id, dmg) { const e = enemies.find((q) => q.id === String(id) && !q.dead); if (!e) return null; const before = e.hp; hurtEnemy(e, Number(dmg) || 1, 0, 0, "cleave"); return { before, after: e.hp, dealt: before - e.hp, dead: e.dead }; },
+    setEnemyHp(id, hp) { const e = enemies.find((q) => q.id === String(id) && !q.dead); if (!e) return null; const cur = e.hp; if (Number(hp) < cur) return window.__booba.hurtEnemyById(id, cur - Number(hp)); healEnemy(e, Number(hp) - cur); return { before: cur, after: e.hp }; },
     spawnEnforcer(id) { const d = ENFORCER_DEFS[String(id)] || enforcerByParam(id) || ENFORCER_DEFS.iron_golem; const e = spawnEnforcer(d.id, { again: true }); return e ? e.id : null; },
     pitSpotOk(x, y) { return pitSpotOk(Number(x), Number(y)); },
     placePitAt(x, y) { const p = placePit(Number(x), Number(y)); return p ? { x: p.x, y: p.y, open: p.open } : null; },
