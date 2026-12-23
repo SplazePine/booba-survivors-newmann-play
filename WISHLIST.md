@@ -58,3 +58,10 @@
 ## Smart Tile v1.2.1 Debug View 5 Lit-Luminance Readout
 **Requested:** 2026-12-22 (Visual Polish Pass 1; reverted to the book copy 2026-12-22 so the Root & Reach seal could pass engine coverage).
 **Why:** Visual Polish Pass 1 changed the Debug View 5 (uDebug == 5) branch in vendor/smart-tile.js from "float Ls = lstar(albRaw);" to "float Ls = lstar(col);", so the L* heatmap and red out-of-range flag measured the lit floor instead of the raw albedo. Because vendor/ must stay book-identical, that one-line edit was reverted (backup: /workspace/booba-visual-polish-seal/smart-tile.js.pass1-debug5, sha256 787234af...0038). Promote the lit lstar(col) Debug View 5 readout into the next sealed engine book update when /workspace/newmann-engine comes off standby.
+
+---
+
+## Combat pass: Scarlet Covenant enemies + Crimson evolving attacks (2026-12-23)
+- **Effects System v2 lighter-blend sparks are costly under software rendering:** the Effects System v2 particle "spark" shape uses a per-particle lighter composite plus anti-aliased ring strokes, which cost about 30-50 ms per frame in software-rendered Chrome during dense combat. The game draws the same crimson sparks, death embers and shockwave rings as tiny pooled rects / ellipse strokes via Spatial Grid v1 `createPool` + Sprite System `drawRect` / `drawEllipseStroke`. A lighter-weight Effects v2 spark/ring path (batched, no per-particle composite switch) would let games use Effects v2 directly in dense swarms.
+- **Telegraph crowding:** `drawTelegraphs` draws every active lane and circle telegraph at full strength, so in dense swarms the amber lanes overlap into a busy web around Crimson. An option for fading older telegraphs or capping simultaneous telegraph opacity would help readability.
+- **Attack-tier VFX art:** Crimson's higher cleave tiers layer the registered slash-arc sprite with procedural arc strokes. Fresh Grok Imagine attack-tier VFX sprites (per-tier slash crescents, sigil halos, bolt trails) would be a good next polish step for richer tier looks.

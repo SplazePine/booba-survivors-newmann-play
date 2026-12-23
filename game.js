@@ -1,4 +1,5 @@
-// Booba Survivors - STRIPPED CORE + STAGE LAYOUT + MINIMAP (2026-12-22).
+// Booba Survivors - STRIPPED CORE + STAGE LAYOUT + MINIMAP + COMBAT (2026-12-23).
+// Splaze: "ok lets add the enemies and their attack patterns and crimsons attacks. remember her attacks should start as smaller basic visual animations that progress not only in strength but in apperence as well.."
 // Splaze: "ok lets add minimap and stage layout" on top of the stripped core (floor tiles, velvet ropes, Crimson).
 // ONE import line brings in the whole engine through the front door ./vendor/newmann.js. The Scarlet Nave multi-room layout,
 // wall-slide collision and the minimap come from the engine's Survivors Map v1.4 (createSurvivorsMap / resolveCircleCollision /
@@ -7,9 +8,16 @@
 import {
   createEngine, clamp, lerp, norm,
   clearFrame, drawTiledFloor, drawSprite, drawDecal, drawRect, drawStrokeRect, nameTag,
-  withTransform, sortByY, bobOffset, loadAssets, getCanvas2D,
+  withTransform, sortByY, bobOffset, loadAssets, getCanvas2D, drawBar, drawArcStroke, drawPopups, drawEllipseStroke,
   createSurvivorsMap,
+  // Combat (2026-12-23): every combat system below is an engine helper from the same front door.
+  waveSpawner, magneticPickup,   createXp, createHealth,
+  createRoleRegistry, createRoleController, drawTelegraphs,
+  createSwarmDirector, createSpatialHashGrid, createPool,
+  createWeaponProgression, resolveWeaponStats, resolveVisualProfile,
+  stepBehaviors, hopBob, swingCurve,
 } from "./vendor/newmann.js";
+import * as SPRITE_HELPERS from "./vendor/newmann.js";
 
 const VIEW_W = 960, VIEW_H = 540;
 const VOID = "#0c0608";
@@ -204,6 +212,15 @@ const E = createEngine({
     "action right KeyD ArrowRight",
     "action up KeyW ArrowUp",
     "action down KeyS ArrowDown",
+    "action pause KeyP Escape",
+    "action pick1 Digit1 Numpad1",
+    "action pick2 Digit2 Numpad2",
+    "action pick3 Digit3 Numpad3",
+    "action tier4 Digit4",
+    "action tier5 Digit5",
+    "action tier6 Digit6",
+    "action retry KeyR Enter",
+    "action confirm Space Enter",
   ].join("\n"),
   // No camera bounds: near an edge the camera keeps following Crimson, so the full stanchions, ropes and the void past them stay in view.
   camera: { mode: "free", x: stageMap.start.x, y: stageMap.start.y, free: { followEase: 0.0008 } },
@@ -219,8 +236,54 @@ const ART = {
   stanchionVelvetRopeV: "./assets/stanchion-velvet-rope-v.png",
   hero: "./assets/hero.png",
   shadow: "./assets/shadow.png",
+  thrall: "./assets/covenant-thrall.png",
+  warden: "./assets/covenant-warden.png",
+  hexer: "./assets/covenant-hexer.png",
+  vowhunter: "./assets/covenant-vowhunter.png",
+  overlord: "./assets/boss-overlord.png",
+  matriarch: "./assets/boss-matriarch.png",
+  slashArc: "./assets/slash-arc.png",
+  bolt: "./assets/scarlet-bolt.png",
+  sigil: "./assets/blood-sigil.png",
+  rune: "./assets/rune-circle.png",
+  aura: "./assets/aura-ring.png",
+  gemGreen: "./assets/xp-gem-green.png",
+  gemPurple: "./assets/xp-gem-purple.png",
+  gemGold: "./assets/xp-gem-gold.png",
+  heal: "./assets/heal-chalice.png",
+  iconCleave: "./assets/icon-cleave-2x.png",
+  iconSigil: "./assets/icon-sigil-2x.png",
 };
 let IMG = {};
+// Combat sprites are 500-1100 px sources drawn at 15-200 px. Downscaling them every frame is costly on a software renderer,
+// so each one is baked ONCE at startup into a small offscreen canvas near its largest on-screen size (Sprite System drawSprite).
+const BAKE_H = { thrall: 128, warden: 208, hexer: 184, vowhunter: 164, overlord: 288, matriarch: 360, slashArc: 420, bolt: 64, sigil: 96,
+  rune: 420, aura: 420, gemGreen: 48, gemPurple: 48, gemGold: 56, heal: 56, shadow: 128 };
+// The 1024 px floor tile is drawn at 320 world px, so every frame paid a 1024 -> 320 downscale per tile. Bake it once at 320 px.
+function bakeFloorTile() {
+  const img = IMG.floorStoneA;
+  if (!img || typeof document === "undefined") return;
+  const c = document.createElement("canvas");
+  c.width = FLOOR_TILE; c.height = FLOOR_TILE;
+  const g = getCanvas2D(c);
+  drawSprite(g, img, FLOOR_TILE / 2, FLOOR_TILE / 2, { w: FLOOR_TILE, h: FLOOR_TILE });
+  IMG.floorStoneA = c;
+}
+function bakeCombatSprites() {
+  if (typeof document === "undefined") return;
+  for (const [k, h] of Object.entries(BAKE_H)) {
+    const img = IMG[k];
+    if (!img) continue;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    if (ih <= h) continue;
+    const w = Math.max(1, Math.round(h * iw / ih));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = getCanvas2D(c);
+    drawSprite(g, img, w / 2, h / 2, { w, h });
+    IMG[k] = c;
+  }
+}
 
 // ======================= State =======================
 const hero = {
@@ -368,9 +431,911 @@ function postWidth() {
   return POST_H * aspect;
 }
 
+
+// ======================= COMBAT (2026-12-23): Scarlet Covenant enemies + attack patterns, Crimson's evolving attacks =======================
+// Engine pieces used: Enemy Roles v1 (createRoleRegistry / createRoleController: APPROACH -> WINDUP telegraph -> COMMIT -> RECOVERY,
+// poise / stagger, knockback channel, takeDamage), Survivors Map v1.4 (resolveSpawnPoint wall-aware spawns, updateFlowField +
+// computeEnemyStep anti-snag navigation, resolveCircleCollision wall slide), Gameplay Presets (waveSpawner ring placement around the
+// player, magneticPickup gem pull), Swarm Density v1 (ring body caps + role mix), Progression System v1.1 (createXp curve, createHealth
+// i-frames), Weapon Progression v1 (Crimson kit levels, visual tiers, evolution recipes), Effects System v2 (pooled slash crescents,
+// hit sparks, shockwave rings, capped), Spatial Grid v1 (createSpatialHashGrid enemy queries, createPool), Entity Behaviors v1 (hopBob),
+// Sprite System (drawSprite / drawDecal / drawArcStroke / drawEllipseStroke / drawBar / drawPopups / nameTag).
+const WEAPON_LV_PARAM = params.get("weaponLv");
+const DEBUG_TIERS = params.get("debug") === "1" || WEAPON_LV_PARAM !== null;
+const NO_SPAWN = params.get("nospawn") === "1";
+const GOD = params.get("god") === "1";
+
+// ---------- Enemy roster (pre-strip Scarlet Covenant stats) ----------
+const ENEMY_INFO = Object.freeze({
+  fodder:   { name: "BLOOD THRALL",    sprite: "thrall",    w: 66,  h: 61,  r: 16, hop: { rate: 13, height: 5 }, xp: 1 },
+  bruiser:  { name: "SANCTUM WARDEN",  sprite: "warden",   w: 96,  h: 101, r: 24, hop: { rate: 6,  height: 3 }, xp: 2 },
+  ranged:   { name: "CHOIR HEXER",     sprite: "hexer",    w: 46,  h: 88,  r: 18, hop: { rate: 3,  height: 5 }, xp: 2 },
+  dasher:   { name: "VOW-HUNTER",      sprite: "vowhunter", w: 76, h: 79,  r: 19, hop: { rate: 9,  height: 4 }, xp: 3 },
+  miniboss: { name: "ARCH-INQUISITOR", sprite: "overlord", w: 104, h: 140, r: 34, hop: { rate: 5,  height: 3 }, xp: 8 },
+  final:    { name: "THE CRIMSON MATRIARCH", sprite: "matriarch", w: 92, h: 176, r: 38, hop: { rate: 4, height: 3 }, xp: 0 },
+});
+// Role attack patterns straight from the pre-strip build's Enemy Roles v1 defaults, with the Covenant's own HP / speed.
+const roleRegistry = createRoleRegistry({
+  roles: {
+    fodder:   { id: "fodder", name: "Blood Thrall", hp: 3, contactDamage: 2, speed: 100, threatWeight: 0.25, knockbackResist: 0, poise: 0, radius: 16, iframeSec: 0.6, contactIframeSec: 0.6, attacks: [] },
+    bruiser:  { id: "bruiser", name: "Sanctum Warden", hp: 7, contactDamage: 2, speed: 46, threatWeight: 5, knockbackResist: 0.7, poise: 6, poiseRecoverSec: 3, staggerSec: 0.8, radius: 24, iframeSec: 0.8, contactIframeSec: 0.8,
+      attacks: [{ id: "slam", kind: "circle", anchor: "self", windupSec: 0.9, commitSec: 0.15, recoverySec: 1.1, damage: 3, range: 95, radius: 105, iframeSec: 0.8 }] },
+    ranged:   { id: "ranged", name: "Choir Hexer", hp: 5, contactDamage: 2, speed: 72, threatWeight: 3, knockbackResist: 0.1, poise: 0, radius: 18, iframeSec: 0.6, contactIframeSec: 0.6,
+      band: { min: 220, max: 300, orbitSpeed: 0.9 },
+      attacks: [{ id: "shot", kind: "lane", windupSec: 0.7, commitSec: 0.1, recoverySec: 0.8, damage: 2, range: 340, length: 360, width: 14, projectileSpeed: 230, projectileRadius: 6, iframeSec: 0.6 }] },
+    dasher:   { id: "dasher", name: "Vow-Hunter", hp: 9, contactDamage: 3, speed: 62, threatWeight: 4, knockbackResist: 0.3, poise: 2, poiseRecoverSec: 3, staggerSec: 0.6, radius: 20, iframeSec: 0.8, contactIframeSec: 0.8,
+      attacks: [{ id: "lunge", kind: "lane", windupSec: 0.6, commitSec: 0.55, recoverySec: 0.8, damage: 3, range: 300, length: 260, width: 44, dashSpeed: 420, iframeSec: 0.8 }] },
+    miniboss: { id: "miniboss", name: "Arch-Inquisitor", hp: 70, contactDamage: 4, speed: 66, threatWeight: 10, knockbackResist: 0.9, poise: 20, poiseRecoverSec: 4, staggerSec: 1.0, radius: 34, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
+      attacks: [
+        { id: "heavy-slam", kind: "circle", anchor: "target", windupSec: 1.0, commitSec: 0.2, recoverySec: 1.2, damage: 4, range: 260, radius: 120, iframeSec: 1.0 },
+        { id: "charge", kind: "lane", windupSec: 0.85, commitSec: 0.6, recoverySec: 1.0, damage: 4, range: 380, length: 340, width: 60, dashSpeed: 460, iframeSec: 1.0 },
+        { id: "sweep", kind: "arc", windupSec: 0.8, commitSec: 0.25, recoverySec: 1.0, damage: 3, range: 150, radius: 160, arcSpan: 2.2, iframeSec: 1.0 },
+      ] },
+    final: { id: "final", name: "The Crimson Matriarch", baseRole: "miniboss", hp: 420, contactDamage: 4, speed: 68, threatWeight: 10, knockbackResist: 0.95, poise: 40, poiseRecoverSec: 4, staggerSec: 0.8, radius: 38, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
+      attacks: [
+        { id: "blood-slam", kind: "circle", anchor: "target", windupSec: 1.0, commitSec: 0.2, recoverySec: 1.0, damage: 5, range: 300, radius: 140, iframeSec: 1.0 },
+        { id: "matriarch-charge", kind: "lane", windupSec: 0.85, commitSec: 0.6, recoverySec: 0.9, damage: 5, range: 420, length: 380, width: 64, dashSpeed: 480, iframeSec: 1.0 },
+        { id: "crimson-sweep", kind: "arc", windupSec: 0.8, commitSec: 0.25, recoverySec: 0.9, damage: 4, range: 170, radius: 180, arcSpan: 2.6, iframeSec: 1.0 },
+      ] },
+  },
+});
+const roles = createRoleController({ rng: E.rng, registry: roleRegistry });
+const swarm = createSwarmDirector({ rng: E.rng });
+const waves = waveSpawner({
+  seed: SEED + 11, viewport: { w: VIEW_W, h: VIEW_H }, margin: 60,
+  bounds: { x: 40, y: 40, w: MAP_W - 80, h: MAP_H - 80 },
+  waves: [{ start: 0.8, burstInterval: 2.4, burst: 1, type: "pack" }],
+});
+const enemyGrid = createSpatialHashGrid({ cell: 96 });
+const enemyById = new Map();
+function nearEnemies(x, y, r) { const out = []; for (const id of enemyGrid.queryRadius(x, y, r)) { const e = enemyById.get(id); if (e) out.push(e); } return out; }
+
+// ---------- Crimson's kit: Weapon Progression v1, same Crimson config as the pre-strip build ----------
+const WP_CONFIG_CRIMSON = {
+  weapons: [
+    {
+      id: "cleave", name: "CRIMSON CLEAVE", kind: "melee", tags: ["blade", "crimson"],
+      levels: [
+        { damage: 3, cooldown: 0.75, reach: 50, area: 1.00, count: 1, pierce: 99, knockback: 260, halfArc: 0.46 },
+        { damage: 4, cooldown: 0.67, reach: 88, area: 1.12, count: 1, pierce: 99, knockback: 270, halfArc: 0.72 },
+        { damage: 5, cooldown: 0.59, reach: 128, area: 1.24, count: 1, pierce: 99, knockback: 280, halfArc: 1.00 },
+        { damage: 6, cooldown: 0.51, reach: 170, area: 1.36, count: 1, pierce: 99, knockback: 290, halfArc: 1.28 },
+        { damage: 7, cooldown: 0.43, reach: 212, area: 1.48, count: 1, pierce: 99, knockback: 300, halfArc: 1.58 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.30, palette: ["#fff1c8", "#ff3a5a", "#a00820"], ribbonWidth: 2, trailLength: 6, vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.30, intensity: 0.58, palette: ["#ffe39c", "#ff4d6d", "#b80c2e"], ribbonWidth: 5, trailLength: 10, vfxFlags: ["glowLight", "doubleArc"], particleBudget: 28, additiveBudget: 14 },
+        5: { scale: 1.56, intensity: 0.80, palette: ["#fff4d6", "#ff6b3d", "#c8102e"], ribbonWidth: 8, trailLength: 14, vfxFlags: ["shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
+        evolved: { scale: 1.78, intensity: 0.96, palette: ["#ffffff", "#ffd166", "#ff2a6d", "#6e0b3a"], ribbonWidth: 11, trailLength: 18, vfxFlags: ["evolvedNova"], particleBudget: 56, additiveBudget: 30 },
+      },
+    },
+    {
+      id: "sigil", name: "BLOOD SIGILS", kind: "orbital", tags: ["arcane", "crimson"],
+      levels: [
+        { damage: 2, cooldown: 0.45, reach: 74, area: 1.00, count: 2, speed: 2.70, knockback: 150 },
+        { damage: 3, cooldown: 0.42, reach: 80, area: 1.12, count: 3, speed: 3.05, knockback: 160 },
+        { damage: 4, cooldown: 0.39, reach: 86, area: 1.24, count: 4, speed: 3.40, knockback: 170 },
+        { damage: 5, cooldown: 0.36, reach: 92, area: 1.36, count: 5, speed: 3.75, knockback: 180 },
+        { damage: 6, cooldown: 0.33, reach: 98, area: 1.48, count: 6, speed: 4.10, knockback: 190 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.30, palette: ["#ffd0e4", "#ff2a55", "#7a0820"], ribbonWidth: 6, trailLength: 8, vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.20, intensity: 0.58, palette: ["#ffe3f0", "#ff4d88", "#9e0b36"], ribbonWidth: 8, trailLength: 12, vfxFlags: ["glowLight"], particleBudget: 26, additiveBudget: 14 },
+        5: { scale: 1.40, intensity: 0.80, palette: ["#ffffff", "#ff66aa", "#c81048"], ribbonWidth: 10, trailLength: 15, vfxFlags: ["hitSparks"], particleBudget: 38, additiveBudget: 20 },
+        evolved: { scale: 1.72, intensity: 0.96, palette: ["#ffffff", "#ffe8f5", "#ff2a7a", "#780b48"], ribbonWidth: 13, trailLength: 20, vfxFlags: ["evolvedHalo"], particleBudget: 54, additiveBudget: 28 },
+      },
+    },
+    {
+      id: "bolt", name: "SCARLET BOLTS", kind: "projectile", tags: ["lance", "crimson"],
+      levels: [
+        { damage: 4, cooldown: 1.05, speed: 460, count: 1, pierce: 1, knockback: 180 },
+        { damage: 5, cooldown: 0.94, speed: 485, count: 2, pierce: 1, knockback: 190 },
+        { damage: 6, cooldown: 0.83, speed: 510, count: 2, pierce: 2, knockback: 200 },
+        { damage: 7, cooldown: 0.72, speed: 535, count: 3, pierce: 2, knockback: 210 },
+        { damage: 8, cooldown: 0.61, speed: 560, count: 4, pierce: 3, knockback: 225 },
+      ],
+      visual: {
+        1: { scale: 1.00, intensity: 0.32, palette: ["#ffffff", "#ff5a8a", "#c8102e"], ribbonWidth: 5, trailLength: 8, vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
+        3: { scale: 1.22, intensity: 0.58, palette: ["#fff0c8", "#ff4d7a", "#a80c2c"], ribbonWidth: 7, trailLength: 12, vfxFlags: ["glowLight"], particleBudget: 28, additiveBudget: 14 },
+        5: { scale: 1.44, intensity: 0.80, palette: ["#ffffff", "#ffd27a", "#ff2a55"], ribbonWidth: 9, trailLength: 15, vfxFlags: ["shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
+        evolved: { scale: 1.76, intensity: 0.96, palette: ["#ffffff", "#ffe08a", "#ff2a6d", "#800828"], ribbonWidth: 12, trailLength: 20, vfxFlags: ["evolvedBarrage"], particleBudget: 56, additiveBudget: 30 },
+      },
+    },
+  ],
+  passives: [
+    { id: "heart", name: "CRIMSON VITALITY", maxLevel: 4, modifiers: { might: 0.08, maxHp: 2 } },
+    { id: "haste", name: "FLEET HEELS", maxLevel: 4, modifiers: { haste: 0.07, moveSpeed: 0.08 } },
+    { id: "magnet", name: "SOUL MAGNET", maxLevel: 3, modifiers: { area: 0.08, pickupRange: 0.15 } },
+  ],
+  recipes: [
+    { id: "sanguine_nova", name: "SANGUINE NOVA", baseWeapon: "cleave", requiresWeaponLevel: 5, catalystPassive: "heart", requiresPassiveLevel: 1, evolvedStats: { damage: 13, cooldown: 0.36, reach: 248, area: 1.85, count: 2, pierce: 99, knockback: 350, halfArc: 1.85 } },
+    { id: "covenant_halo", name: "COVENANT HALO", baseWeapon: "sigil", requiresWeaponLevel: 5, catalystPassive: "haste", requiresPassiveLevel: 1, evolvedStats: { damage: 11, cooldown: 0.25, reach: 114, area: 1.80, count: 7, speed: 5.00, knockback: 230 } },
+    { id: "crimson_barrage", name: "CRIMSON BARRAGE", baseWeapon: "bolt", requiresWeaponLevel: 5, catalystPassive: "magnet", requiresPassiveLevel: 1, evolvedStats: { damage: 14, cooldown: 0.44, speed: 640, count: 5, pierce: 5, knockback: 260 } },
+  ],
+  startingWeapons: ["cleave"],
+  startingPassives: [],
+  maxWeapons: 4,
+  maxPassives: 4,
+  guaranteedEvolution: true,
+  fallbackCard: { id: "elixir", name: "BLOOD ELIXIR", description: "INSTANT HEAL +5 HP" },
+};
+const wp = createWeaponProgression(WP_CONFIG_CRIMSON);
+const xpSys = createXp({});
+const health = createHealth({ maxHp: 20, iframeSec: 0.7 });
+// Lightweight pooled spark / ring effects (Spatial Grid v1 createPool). The Effects System v2 particles looked right but its
+// per-particle lighter-blend "spark" shape and anti-aliased ring strokes cost ~30-50 ms per frame in software-rendered Chrome
+// during dense combat, so the same crimson sparks, death embers and shockwave rings are drawn as tiny pooled rects / ellipse strokes.
+const sparks = [];
+const sparkPool = createPool(() => ({ x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 0.3, size: 3, color: "#d4143a", grav: 200 }));
+const rings = [];
+function sparkBurst(x, y, count, colors, opt) {
+  const o = opt || {};
+  for (let i = 0; i < count; i++) {
+    if (sparks.length >= 160) { const old = sparks.shift(); sparkPool.release(old); }
+    const p = sparkPool.acquire();
+    const a = E.rng() * Math.PI * 2, sp = (o.speed || 170) * (0.45 + E.rng() * 0.8);
+    p.x = x; p.y = y; p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp - (o.up || 40);
+    p.t = 0; p.life = (o.life || 0.3) * (0.7 + E.rng() * 0.6); p.size = (o.size || 3) * (0.7 + E.rng() * 0.6);
+    p.color = colors[(E.rng() * colors.length) | 0]; p.grav = o.grav === undefined ? 220 : o.grav;
+    sparks.push(p);
+  }
+}
+function ringFx(x, y, r0, r1, life, color, width) {
+  if (rings.length >= 12) rings.shift();
+  rings.push({ x, y, r0, r1, t: 0, life, color, width });
+}
+function stepFxLite(dt) {
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i];
+    p.t += dt;
+    if (p.t >= p.life) { sparks.splice(i, 1); sparkPool.release(p); continue; }
+    p.vy += p.grav * dt; p.vx *= 1 - 2.5 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+  }
+  for (let i = rings.length - 1; i >= 0; i--) { rings[i].t += dt; if (rings[i].t >= rings[i].life) rings.splice(i, 1); }
+}
+function drawFxLite() {
+  for (const r of rings) {
+    const p = r.t / r.life, rad = r.r0 + (r.r1 - r.r0) * (1 - (1 - p) * (1 - p));
+    drawEllipseStroke(ctx, r.x, r.y, rad, rad * 0.55, { color: r.color, width: Math.max(1, r.width * (1 - p * 0.7)), alpha: 0.8 * (1 - p) });
+  }
+  for (const p of sparks) {
+    const k = 1 - p.t / p.life, sz = Math.max(1, p.size * k);
+    drawRect(ctx, p.x - sz / 2, p.y - sz / 2, sz, sz, p.color, 0.35 + 0.65 * k);
+  }
+}
+
+// Visual tiers for Crimson's attacks. Splaze: the starter arc was way too big, so Lv 1 is a small, simple, close swipe and every
+// tier grows BOTH strength (Weapon Progression stats above) AND appearance (size, layers, trails, extra arcs, colour, glyphs).
+// size = drawn crescent height in world px; arcSprite = slash-arc.png crescent vs Effects v2 procedural slash crescent.
+const CLEAVE_VIS = Object.freeze([
+  null,
+  { size: 36,  sprite: false, arcs: 1, layers: 1, trail: 0, wake: false, after: false, sparks: 0, shock: false, echo: false, wave: false, glyphs: 0, gold: 0.0, alpha: 0.9 },
+  { size: 64,  sprite: true,  arcs: 1, layers: 1, trail: 1, wake: false, after: false, sparks: 2, shock: false, echo: false, wave: false, glyphs: 0, gold: 0.25, alpha: 0.95 },
+  { size: 96,  sprite: true,  arcs: 2, layers: 2, trail: 2, wake: true,  after: false, sparks: 4, shock: false, echo: false, wave: false, glyphs: 0, gold: 0.35, alpha: 1 },
+  { size: 132, sprite: true,  arcs: 2, layers: 3, trail: 3, wake: true,  after: true,  sparks: 7, shock: true,  echo: false, wave: false, glyphs: 2, gold: 0.7, alpha: 1 },
+  { size: 168, sprite: true,  arcs: 3, layers: 4, trail: 4, wake: true,  after: true,  sparks: 10, shock: true, echo: true,  wave: true,  glyphs: 4, gold: 1.0, alpha: 1 },
+  { size: 200, sprite: true,  arcs: 3, layers: 5, trail: 5, wake: true,  after: true,  sparks: 14, shock: true, echo: true,  wave: true,  glyphs: 6, gold: 1.0, alpha: 1 },
+]);
+const SIGIL_VIS = Object.freeze([
+  null,
+  { h: 15, orbit: 44, ghosts: 0, ring: false, halo: false, glyphs: 0 },
+  { h: 20, orbit: 54, ghosts: 0, ring: false, halo: false, glyphs: 0 },
+  { h: 25, orbit: 62, ghosts: 1, ring: false, halo: false, glyphs: 0 },
+  { h: 30, orbit: 70, ghosts: 2, ring: true,  halo: false, glyphs: 0 },
+  { h: 35, orbit: 78, ghosts: 2, ring: true,  halo: true,  glyphs: 0 },
+  { h: 42, orbit: 90, ghosts: 3, ring: true,  halo: true,  glyphs: 6 },
+]);
+const BOLT_VIS = Object.freeze([
+  null,
+  { len: 22, trail: 0, sparks: 0, gold: 0 },
+  { len: 30, trail: 1, sparks: 0, gold: 0.2 },
+  { len: 38, trail: 2, sparks: 1, gold: 0.35 },
+  { len: 46, trail: 3, sparks: 2, gold: 0.6 },
+  { len: 56, trail: 4, sparks: 3, gold: 0.85 },
+  { len: 66, trail: 5, sparks: 4, gold: 1 },
+]);
+const TIER_NAMES = Object.freeze({ cleave: ["", "CRIMSON CLEAVE", "CRIMSON CLEAVE", "TWIN CLEAVE", "SANGUINE CRESCENT", "GRAND CRESCENT", "SANGUINE NOVA"],
+  sigil: ["", "BLOOD SIGIL", "BLOOD SIGILS", "BLOOD SIGILS", "SIGIL RING", "SIGIL HALO", "COVENANT HALO"],
+  bolt: ["", "SCARLET BOLT", "SCARLET BOLTS", "SCARLET BOLTS", "SCARLET LANCES", "SCARLET LANCES", "CRIMSON BARRAGE"] });
+
+// ---------- Combat state ----------
+const enemies = [];
+const enemyPool = createPool(() => ({ id: "", role: "fodder", actor: null, info: ENEMY_INFO.fodder, x: 0, y: 0, px: 0, py: 0, r: 16, hp: 1, maxHp: 1,
+  facing: 1, hurtT: 0, dead: false, dying: 0, phase: 0, bobOffset: 0, behaviors: null, isBoss: false, contactCd: 0, sigilCd: 0, laneHit: false, xp: 1, speed: 80, vx: 0, vy: 0 }));
+let enemySeq = 0;
+const eShots = [];      // hexer bolts
+const slashes = [];     // active cleave swings (visual + hit window)
+const cBolts = [];      // Crimson's scarlet bolts
+const gems = [];
+const heals = [];
+const popups = [];
+const wavesFx = [];     // Lv 5 piercing blood waves
+const sigils = { angle: 0, list: [] };
+const combat = {
+  time: 0, kills: 0, wave: 1, spawned: 0, spawnOffWalkable: 0, eliteSpawned: false, finalSpawned: false, victory: false,
+  cleaveT: 0.35, boltT: 1.2, swingSide: 1, aim: 0,
+  heroHurtT: 0, heroIframe: 0,
+  levelQueue: 0, cards: null, banner: null, bannerT: 0,
+  attackEvents: { slam: 0, shot: 0, lunge: 0, elite: 0, telegraphs: 0, heroHits: 0 },
+  forcedTier: 0, paused: false,
+};
+hero.hp = 20; hero.maxHp = 20;
+
+function tierOf(id) {
+  if (!wp.hasWeapon(id)) return 0;
+  return wp.isEvolved(id) ? 6 : wp.getWeaponLevel(id);
+}
+function setWeaponTier(id, tier) {
+  if (!wp.hasWeapon(id)) return;
+  const t = clamp(Math.round(tier), 1, 6);
+  // levelUpWeapon raises by one; rebuild by setting through repeated level ups from the current level.
+  let guard = 0;
+  while (wp.getWeaponLevel(id) < Math.min(5, t) && guard++ < 6) wp.levelUpWeapon(id);
+  if (t >= 6 && !wp.isEvolved(id)) {
+    const passive = id === "cleave" ? "heart" : id === "sigil" ? "haste" : "magnet";
+    guard = 0; while (wp.getPassiveLevel(passive) < 1 && guard++ < 3) wp.levelUpPassive(passive);
+    try { wp.triggerEvolution(id === "cleave" ? "sanguine_nova" : id === "sigil" ? "covenant_halo" : "crimson_barrage"); } catch (err) { /* evolution unavailable: stay at Lv 5 */ }
+  }
+}
+function applyForcedTier(n) {
+  const t = clamp(Math.round(n), 1, 6);
+  combat.forcedTier = t;
+  for (const id of ["cleave", "sigil", "bolt"]) {
+    if (id !== "cleave" && t < 2 && !wp.hasWeapon(id)) continue;
+    if (!wp.hasWeapon(id)) { try { wp.applyPick({ kind: "weapon", targetId: id }); } catch (err) { /* already owned */ } }
+    setWeaponTier(id, t);
+  }
+  rebuildSigils();
+}
+const statsCache = new Map();
+function weaponStats(id) {
+  const key = id + ":" + wp.getWeaponLevel(id) + ":" + (wp.isEvolved(id) ? 1 : 0);
+  const hit = statsCache.get(key);
+  if (hit) return hit;
+  const st = weaponStatsUncached(id);
+  statsCache.set(key, st);
+  return st;
+}
+function weaponStatsUncached(id) {
+  const evo = wp.isEvolved(id);
+  const def = WP_CONFIG_CRIMSON.weapons.find((w) => w.id === id);
+  const recipe = WP_CONFIG_CRIMSON.recipes.find((r) => r.baseWeapon === id);
+  return resolveWeaponStats(def, wp.getWeaponLevel(id), evo ? { isEvolved: true, evolvedStats: recipe.evolvedStats } : {});
+}
+function weaponVisual(id) {
+  const def = WP_CONFIG_CRIMSON.weapons.find((w) => w.id === id);
+  return resolveVisualProfile(def, wp.isEvolved(id) ? 6 : wp.getWeaponLevel(id));
+}
+function rebuildSigils() {
+  sigils.list.length = 0;
+  if (!wp.hasWeapon("sigil")) return;
+  const st = weaponStats("sigil");
+  const tier = tierOf("sigil");
+  const n = tier === 1 ? 1 : Math.max(1, Math.round(st.count));   // Lv 1 secondary starts as ONE small sigil
+  for (let i = 0; i < n; i++) sigils.list.push({ a: (i / n) * Math.PI * 2, hitCd: new Map() });
+}
+
+// ---------- Spawning ----------
+function ringIndex() { const t = combat.time; return t < 45 ? 0 : t < 110 ? 1 : t < 190 ? 2 : t < 280 ? 3 : t < 380 ? 4 : 5; }
+function spawnEnemy(roleId, x, y, infoKey) {
+  const info = ENEMY_INFO[infoKey || roleId] || ENEMY_INFO.fodder;
+  const id = "e" + (++enemySeq);
+  const actor = roles.spawn(roleId, { id, x, y });
+  const e = enemyPool.acquire();
+  e.id = id; e.role = roleId; e.actor = actor; e.info = info;
+  e.x = x; e.y = y; e.px = x; e.py = y; e.r = info.r;
+  e.hp = actor.hp; e.maxHp = actor.maxHp; e.facing = 1; e.hurtT = 0; e.dead = false; e.dying = 0;
+  e.phase = E.rng() * 6.28; e.bob = 0; e.behaviors = [hopBob({ rate: info.hop.rate, height: info.hop.height, phase: E.rng() * 6 })];
+  e.isBoss = roleId === "miniboss" || roleId === "final"; e.contactCd = 0; e.sigilCd = 0; e.laneHit = false;
+  e.xp = info.xp; e.speed = actor.definition ? info.r : 0; e.vx = 0; e.vy = 0;
+  enemies.push(e);
+  combat.spawned++;
+  if (!isWalkableAt(x, y)) combat.spawnOffWalkable++;
+  return e;
+}
+function findSpawn(dx, dy, minDist) {
+  const rs = stageMap.resolveSpawnPoint(dx, dy, {
+    playerX: hero.x, playerY: hero.y, minClearance: 26, minPlayerDist: minDist,
+    viewport: { x: cam.x - VIEW_W / 2, y: cam.y - VIEW_H / 2, w: VIEW_W, h: VIEW_H }, avoidViewport: true,
+  });
+  if (rs && rs.ok && isWalkableAt(rs.x, rs.y)) return rs;
+  return null;
+}
+function stepSpawns(dt) {
+  if (NO_SPAWN) return;
+  const ring = ringIndex();
+  combat.wave = ring + 1;
+  swarm.setRing(ring);
+  const dn = swarm.densityNow();
+  const live = enemies.filter((e) => !e.dead && !e.isBoss);
+  // Opening minutes field a fuller nave than the engine's ring-0 cap of 8 so the attack patterns show early.
+  const floorCap = combat.time < 45 ? 14 : combat.time < 110 ? 22 : 0;
+  const cap = Math.min(46, Math.max(floorCap, dn.maxActive + 2));
+  const spawnDt = dt * (2.4 / dn.spawnIntervalSec);
+  const orders = waves.step(spawnDt, { player: hero, active: live.length + Math.max(0, 46 - cap) });
+  const burst = ring >= 3 ? 3 : ring >= 1 ? 2 : 1;
+  for (const sp of orders) {
+    if (live.length >= cap) break;
+    const plan = swarm.planSpawnBatch(live, ring, burst, E.rng);
+    for (let k = 0; k < plan.spawns.length; k++) {
+      if (live.length >= cap) break;
+      const roleId = plan.spawns[k];
+      if (roleId === "miniboss") continue;
+      if (!swarm.admit(roleId, live, ring).ok) continue;
+      const jx = k === 0 ? 0 : (E.rng() - 0.5) * 70, jy = k === 0 ? 0 : (E.rng() - 0.5) * 70;
+      const rs = findSpawn(sp.x + jx, sp.y + jy, 300);
+      if (!rs) continue;
+      live.push(spawnEnemy(roleId, rs.x, rs.y));
+    }
+  }
+  // Elite beat: the Arch-Inquisitor arrives at 2:30. Final boss: the Crimson Matriarch at 6:00.
+  if (!combat.eliteSpawned && combat.time >= 150) {
+    const a = E.rng() * Math.PI * 2;
+    const rs = findSpawn(hero.x + Math.cos(a) * 520, hero.y + Math.sin(a) * 520, 320);
+    if (rs) { spawnEnemy("miniboss", rs.x, rs.y, "miniboss"); combat.eliteSpawned = true; banner("ARCH-INQUISITOR APPROACHES", 3); }
+  }
+  if (!combat.finalSpawned && combat.time >= 360) {
+    const a = E.rng() * Math.PI * 2;
+    const rs = findSpawn(hero.x + Math.cos(a) * 560, hero.y + Math.sin(a) * 560, 340);
+    if (rs) { spawnEnemy("final", rs.x, rs.y, "final"); combat.finalSpawned = true; banner("THE CRIMSON MATRIARCH AWAKENS", 3.5); }
+  }
+}
+
+// ---------- Popups / banner ----------
+function popup(x, y, text, color) {
+  if (popups.length >= 40) popups.shift();
+  popups.push({ x, y, text, color, t: 0 });
+}
+function banner(text, sec) { combat.banner = text; combat.bannerT = sec || 2.2; }
+
+// ---------- Damage to enemies (pure hit feedback: knockback + recoil squash + crimson spark + damage number; never a white flash) ----------
+function hurtEnemy(e, dmg, kx, ky, src) {
+  if (e.dead) return false;
+  const res = roles.takeDamage(e.id, Math.max(1, Math.round(dmg)), { knockbackX: kx, knockbackY: ky });
+  e.hp = res.hp;
+  e.hurtT = 0.14;
+  popup(e.x + (E.rng() - 0.5) * 12, e.y - e.info.h * 0.85, String(Math.max(1, Math.round(dmg))), src === "sigil" ? "#ffb3c8" : "#ffd9a0");
+  sparkBurst(e.x, e.y - e.info.h * 0.45, 4, ["#ff3a5a", "#d4143a", "#8e0b24"]);
+  if (res.died) killEnemy(e);
+  return res.died;
+}
+function killEnemy(e) {
+  if (e.dead) return;
+  e.dead = true; e.dying = 0.22;
+  combat.kills++;
+  sparkBurst(e.x, e.y - e.info.h * 0.4, e.isBoss ? 22 : 8, ["#ff4d6d", "#a30f2c", "#6e0b1e"], { speed: 120, life: 0.55, grav: -40, up: 30 });
+  if (e.xp > 0) dropGem(e.x, e.y, e.xp);
+  if (e.isBoss) { for (let i = 0; i < 4; i++) dropGem(e.x + (E.rng() - 0.5) * 60, e.y + (E.rng() - 0.5) * 40, 5); dropHeal(e.x, e.y); }
+  else if (E.rng() < 0.035) dropHeal(e.x, e.y);
+  if (e.role === "final") { combat.victory = true; banner("THE CRIMSON MATRIARCH FALLS", 5); }
+}
+function dropGem(x, y, xp) {
+  if (gems.length >= 220) { gems[0].xp += xp; gems[0].tier = gems[0].xp >= 5 ? "gemGold" : gems[0].xp >= 3 ? "gemPurple" : "gemGreen"; return; }
+  gems.push({ x, y, vx: 0, vy: 0, xp, tier: xp >= 5 ? "gemGold" : xp >= 3 ? "gemPurple" : "gemGreen", bob: E.rng() * 6.28, collected: false, pulled: false });
+}
+function dropHeal(x, y) { if (heals.length < 8) heals.push({ x, y, vx: 0, vy: 0, heal: 3, bob: E.rng() * 6.28, collected: false, pulled: false }); }
+
+function hurtHero(dmg, fromX, fromY) {
+  if (GOD || mode !== "play" || combat.heroIframe > 0) return;
+  const r = health.damage(Math.max(1, Math.round(dmg)));
+  if (r && r.applied === false) return;
+  const hs = health.snapshot();
+  hero.hp = hs.hp;
+  combat.heroIframe = 0.7; combat.heroHurtT = 0.18;
+  combat.attackEvents.heroHits++;
+  popup(hero.x, hero.y - HERO_H - 6, "-" + Math.max(1, Math.round(dmg)), "#ff5a6e");
+  sparkBurst(hero.x, hero.y - HERO_H * 0.5, 7, ["#ff5a6e", "#a30f2c", "#6e0b1e"]);
+  if (hs.hp <= 0) { mode = "over"; }
+}
+
+// ---------- Crimson's attacks ----------
+function nearestEnemy(x, y, maxD) {
+  let best = null, bd = maxD;
+  for (const e of enemies) { if (e.dead) continue; const d = Math.hypot(e.x - x, (e.y - e.info.h * 0.4) - y); if (d < bd) { bd = d; best = e; } }
+  return best;
+}
+function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
+
+function doCleave() {
+  const tier = Math.max(1, tierOf("cleave"));
+  const st = weaponStats("cleave");
+  const vis = CLEAVE_VIS[tier];
+  const cx = hero.x, cy = hero.y - HERO_H * 0.45;
+  const tgt = nearestEnemy(cx, cy, Math.max(260, st.reach + 120));
+  let ang = hero.facing < 0 ? Math.PI : 0;
+  if (tgt) ang = Math.atan2((tgt.y - tgt.info.h * 0.4) - cy, tgt.x - cx);
+  combat.aim = ang;
+  if (Math.cos(ang) < -0.2) hero.facing = -1; else if (Math.cos(ang) > 0.2) hero.facing = 1;
+  const reach = st.reach;
+  const half = st.halfArc || 0.46;
+  const arcs = vis.arcs;
+  for (let i = 0; i < arcs; i++) {
+    const side = i === 0 ? combat.swingSide : -combat.swingSide;
+    slashes.push({ x: cx, y: cy, ang, tier, reach, half, dmg: st.damage, knock: st.knockback, t: -i * 0.11, life: tier >= 4 ? 0.26 : 0.2,
+      side, sweepFrom: side > 0 ? -half - 0.35 : half + 0.35, hits: new Set(), vis, echo: false, idx: i });
+  }
+  if (vis.echo) slashes.push({ x: cx, y: cy, ang: ang + Math.PI, tier, reach: reach * 0.8, half: half * 0.8, dmg: Math.max(1, Math.round(st.damage * 0.6)), knock: st.knockback * 0.7,
+    t: -0.2, life: 0.24, side: -combat.swingSide, sweepFrom: 0, hits: new Set(), vis, echo: true, idx: 9 });
+  if (vis.wave) wavesFx.push({ x: cx, y: cy, ang, dist: 20, speed: 420, maxDist: reach + 90, width: 34 + tier * 6, dmg: Math.max(1, Math.round(st.damage * 0.7)), hits: new Set(), t: 0 });
+  if (vis.shock) ringFx(cx, cy + HERO_H * 0.3, 10, reach * 0.9, 0.32, tier >= 5 ? "#ffbf5a" : "#e0304f", 3 + tier);
+  combat.swingSide = -combat.swingSide;
+}
+function stepSlashes(dt) {
+  for (let i = slashes.length - 1; i >= 0; i--) {
+    const s = slashes[i];
+    s.t += dt;
+    if (s.t < 0) continue;
+    if (!s.struck) {
+      s.struck = true;
+      // Hit test at the strike moment: enemies inside reach and within the arc (generous body allowance).
+      const near = nearEnemies(s.x, s.y, s.reach + 60);
+      for (const e of near) {
+        if (e.dead || s.hits.has(e.id)) continue;
+        const ex = e.x, ey = e.y - e.info.h * 0.4;
+        const d = Math.hypot(ex - s.x, ey - s.y);
+        if (d > s.reach + e.r) continue;
+        const a = Math.atan2(ey - s.y, ex - s.x);
+        if (Math.abs(angDiff(a, s.ang)) > s.half + 0.25 && d > e.r + 22) continue;
+        s.hits.add(e.id);
+        const nx = d > 0 ? (ex - s.x) / d : 1, ny = d > 0 ? (ey - s.y) / d : 0;
+        hurtEnemy(e, s.dmg, nx * s.knock, ny * s.knock, "cleave");
+        if (s.vis.sparks > 0) sparkBurst(ex, ey, s.vis.sparks, s.tier >= 4 ? ["#ffd166", "#ff9a4a", "#e0243f"] : ["#ff4d6d", "#e0243f", "#a30f2c"], { speed: 230, life: 0.35 });
+      }
+    }
+    if (s.t >= s.life) slashes.splice(i, 1);
+  }
+  for (let i = wavesFx.length - 1; i >= 0; i--) {
+    const w = wavesFx[i];
+    w.dist += w.speed * dt; w.t += dt;
+    const wx = w.x + Math.cos(w.ang) * w.dist, wy = w.y + Math.sin(w.ang) * w.dist;
+    for (const e of nearEnemies(wx, wy, w.width + 50)) {
+      if (e.dead || w.hits.has(e.id)) continue;
+      if (Math.hypot(e.x - wx, (e.y - e.info.h * 0.4) - wy) > w.width * 0.6 + e.r) continue;
+      w.hits.add(e.id);
+      hurtEnemy(e, w.dmg, Math.cos(w.ang) * 200, Math.sin(w.ang) * 200, "cleave");
+    }
+    if (w.dist >= w.maxDist) wavesFx.splice(i, 1);
+  }
+}
+function stepSigils(dt) {
+  if (!sigils.list.length) return;
+  const tier = tierOf("sigil");
+  const st = weaponStats("sigil");
+  const vis = SIGIL_VIS[tier];
+  sigils.angle += (st.speed || 2.7) * dt;
+  const cx = hero.x, cy = hero.y - HERO_H * 0.38;
+  const sr = vis.h * 0.42;
+  for (const sg of sigils.list) {
+    const a = sg.a + sigils.angle;
+    const sx = cx + Math.cos(a) * vis.orbit, sy = cy + Math.sin(a) * vis.orbit * 0.72;
+    sg.x = sx; sg.y = sy;
+    for (const [id, cd] of sg.hitCd) { if (cd - dt <= 0) sg.hitCd.delete(id); else sg.hitCd.set(id, cd - dt); }
+    for (const e of nearEnemies(sx, sy, sr + 40)) {
+      if (e.dead || sg.hitCd.has(e.id)) continue;
+      if (Math.hypot(e.x - sx, (e.y - e.info.h * 0.4) - sy) > sr + e.r) continue;
+      sg.hitCd.set(e.id, Math.max(0.25, st.cooldown));
+      const d = Math.hypot(e.x - cx, e.y - cy) || 1;
+      hurtEnemy(e, st.damage, ((e.x - cx) / d) * (st.knockback || 150), ((e.y - cy) / d) * (st.knockback || 150), "sigil");
+    }
+  }
+}
+function fireBolts() {
+  const tier = tierOf("bolt");
+  if (!tier) return;
+  const st = weaponStats("bolt");
+  const tgt = nearestEnemy(hero.x, hero.y - HERO_H * 0.45, 620);
+  if (!tgt) return;
+  const base = Math.atan2((tgt.y - tgt.info.h * 0.4) - (hero.y - HERO_H * 0.45), tgt.x - hero.x);
+  const n = Math.max(1, Math.round(st.count));
+  for (let i = 0; i < n; i++) {
+    const spread = n === 1 ? 0 : (i - (n - 1) / 2) * 0.16;
+    const a = base + spread;
+    if (cBolts.length >= 40) cBolts.shift();
+    cBolts.push({ x: hero.x, y: hero.y - HERO_H * 0.5, px: hero.x, py: hero.y - HERO_H * 0.5, ang: a, vx: Math.cos(a) * st.speed, vy: Math.sin(a) * st.speed,
+      dmg: st.damage, pierce: Math.max(1, Math.round(st.pierce || 1)), knock: st.knockback || 180, life: 1.4, tier, hits: new Set(), trail: [] });
+  }
+}
+function stepBolts(dt) {
+  for (let i = cBolts.length - 1; i >= 0; i--) {
+    const b = cBolts[i];
+    b.px = b.x; b.py = b.y;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    b.trail.unshift({ x: b.x, y: b.y }); if (b.trail.length > 6) b.trail.pop();
+    let gone = b.life <= 0 || !isWalkableAt(b.x, b.y);
+    if (!gone) for (const e of nearEnemies(b.x, b.y, 50)) {
+      if (e.dead || b.hits.has(e.id)) continue;
+      if (Math.hypot(e.x - b.x, (e.y - e.info.h * 0.4) - b.y) > e.r + 8) continue;
+      b.hits.add(e.id);
+      hurtEnemy(e, b.dmg, Math.cos(b.ang) * b.knock, Math.sin(b.ang) * b.knock, "bolt");
+      b.pierce--;
+      if (b.pierce <= 0) { gone = true; break; }
+    }
+    if (gone) cBolts.splice(i, 1);
+  }
+}
+
+// ---------- Enemies ----------
+function stepEnemies(dt) {
+  // The flow field only steers enemies that are navigating around walls, so refresh it every 6th step (~10 Hz).
+  if ((tick % 6) === 0) stageMap.updateFlowField(hero.x, hero.y);
+  const target = { x: hero.x, y: hero.y - 24 };
+  const events = roles.step(dt, { target });
+  stepBehaviors(enemies, dt, { player: hero });
+  for (const e of enemies) {
+    e.px = e.x; e.py = e.y;
+    if (e.dead) { e.dying -= dt; continue; }
+    const a = e.actor;
+    let tx = a.x, ty = a.y;
+    if (a.state === "APPROACH") {
+      // Open floor: chase Crimson directly (cheap). Near walls / corridor corners: engine anti-snag flow navigation.
+      if (e.role !== "ranged" && stageMap.getSDF(e.x, e.y) > e.r * 1.65 + 28) {
+        const dx = hero.x - e.x, dy = hero.y - e.y, d = Math.hypot(dx, dy);
+        const sp = Math.hypot(a.x - e.x, a.y - e.y) / dt;
+        const move = d > e.r ? Math.min(sp, Math.max(0, d - e.r) / dt) : 0;
+        if (d > 0) { tx = e.x + (dx / d) * move * dt; ty = e.y + (dy / d) * move * dt; }
+        const sl = stageMap.resolveCircleCollision(tx, ty, e.r);
+        tx = sl.x; ty = sl.y;
+      } else if (e.role !== "ranged") {
+        const stepDist = Math.hypot(a.x - e.x, a.y - e.y);
+        const spd = stepDist > 0.01 ? stepDist / dt : 70;
+        const st = stageMap.computeEnemyStep({ id: e.id, x: e.x, y: e.y, radius: e.r }, spd, dt, { playerPos: hero });
+        tx = st.x; ty = st.y;
+      }
+      if (e.role === "ranged") { const sl = stageMap.resolveCircleCollision(a.x, a.y, e.r); tx = sl.x; ty = sl.y; }
+    } else {
+      const sl = stageMap.resolveCircleCollision(tx, ty, e.r);
+      tx = sl.x; ty = sl.y;
+    }
+    e.vx = (tx - e.x) / dt; e.vy = (ty - e.y) / dt;
+    e.x = tx; e.y = ty;
+    if (a.x !== e.x || a.y !== e.y) a.setPosition(e.x, e.y);
+    if (e.x < hero.x - 4) e.facing = -1; else if (e.x > hero.x + 4) e.facing = 1;
+    if (e.hurtT > 0) e.hurtT -= dt;
+    if (e.contactCd > 0) e.contactCd -= dt;
+    // Contact damage
+    const d = Math.hypot(e.x - hero.x, (e.y - 10) - hero.y);
+    if (d < e.r + HERO_RADIUS + 4 && e.contactCd <= 0) { hurtHero(a.contactDamage, e.x, e.y); e.contactCd = 0.6; }
+  }
+  for (const ev of events) {
+    if (ev.type === "telegraph-start") combat.attackEvents.telegraphs++;
+    if (ev.type === "projectile-spawn") {
+      combat.attackEvents.shot++;
+      if (eShots.length < 60) eShots.push({ x: ev.x, y: ev.y - 40, px: ev.x, py: ev.y - 40, vx: ev.vx, vy: ev.vy, r: ev.radius || 6, dmg: ev.damage, life: 2.4, ang: ev.angle });
+    } else if (ev.type === "attack-commit") {
+      const e = enemies.find((q) => q.id === ev.enemyId);
+      if (!e || e.dead) continue;
+      if (ev.attackId === "shot") continue; // damage travels with the projectile
+      if (e.role === "bruiser") combat.attackEvents.slam++;
+      else if (e.role === "dasher") combat.attackEvents.lunge++;
+      else combat.attackEvents.elite++;
+      const hx = hero.x, hy = hero.y - 20;
+      const sh = ev.shape;
+      let hit = false;
+      if (sh.kind === "circle") hit = Math.hypot(hx - sh.x, hy - sh.y) <= sh.radius + HERO_RADIUS * 0.5;
+      else if (sh.kind === "arc") {
+        const d = Math.hypot(hx - sh.x, hy - sh.y);
+        hit = d <= sh.radius + HERO_RADIUS * 0.5 && Math.abs(angDiff(Math.atan2(hy - sh.y, hx - sh.x), sh.angle)) <= sh.arcSpan / 2 + 0.2;
+      } else if (sh.kind === "lane") {
+        // Dash lanes: the Vow-Hunter / elite runs the lane during COMMIT; hits are checked every commit frame below.
+        e.laneHit = false; e.laneDmg = ev.damage;
+        continue;
+      }
+      if (hit) hurtHero(ev.damage, e.x, e.y);
+    }
+  }
+  // Dash lanes hurt on contact while the dash is committed.
+  for (const e of enemies) {
+    if (e.dead || !e.actor) continue;
+    if (e.actor.state === "COMMIT" && (e.role === "dasher" || e.isBoss) && !e.laneHit) {
+      const atk = e.actor.currentAttack();
+      if (atk && atk.dashSpeed !== undefined && Math.hypot(e.x - hero.x, e.y - 10 - hero.y) < e.r + HERO_RADIUS + 8) { e.laneHit = true; hurtHero(atk.damage, e.x, e.y); }
+    }
+  }
+  // Hexer bolts
+  for (let i = eShots.length - 1; i >= 0; i--) {
+    const s = eShots[i];
+    s.px = s.x; s.py = s.y;
+    s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+    let gone = s.life <= 0 || !isWalkableAt(s.x, s.y);
+    if (!gone && Math.hypot(s.x - hero.x, s.y - (hero.y - HERO_H * 0.45)) < s.r + 18) { hurtHero(s.dmg, s.x, s.y); gone = true; }
+    if (gone) eShots.splice(i, 1);
+  }
+  // Cull dead after the short recoil fade; keep the pool bounded.
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.dead && e.dying <= 0) { roles.remove(e.id); enemies.splice(i, 1); enemyPool.release(e); }
+  }
+  // Far-away stragglers are recycled so the swarm stays around Crimson.
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (!e.dead && !e.isBoss && Math.hypot(e.x - hero.x, e.y - hero.y) > 1500) { roles.remove(e.id); enemies.splice(i, 1); enemyPool.release(e); }
+  }
+}
+
+// ---------- Pickups + leveling ----------
+function stepPickups(dt) {
+  const pull = 110 * (1 + wp.getPassiveLevel("magnet") * 0.15);
+  magneticPickup({ x: hero.x, y: hero.y - 20 }, gems, { pullRadius: pull, collectRadius: 22, dt, accel: 900, maxSpeed: 520, removeCollected: false,
+    onCollect: (g) => { const r = xpSys.collectGem(g.xp); for (let i = 0; i < r.levelUps.length; i++) combat.levelQueue++; } });
+  for (let i = gems.length - 1; i >= 0; i--) if (gems[i].collected) gems.splice(i, 1);
+  magneticPickup({ x: hero.x, y: hero.y - 20 }, heals, { pullRadius: pull * 0.8, collectRadius: 24, dt, accel: 800, maxSpeed: 480, removeCollected: false,
+    onCollect: (h) => { health.heal(h.heal); hero.hp = health.snapshot().hp; popup(hero.x, hero.y - HERO_H - 4, "+" + h.heal, "#ff8aa0"); } });
+  for (let i = heals.length - 1; i >= 0; i--) if (heals[i].collected) heals.splice(i, 1);
+  if (combat.levelQueue > 0 && !combat.cards && mode === "play") openLevelUp();
+}
+const CARD_INFO = Object.freeze({
+  cleave: { name: "CRIMSON CLEAVE", icon: "iconCleave" }, sigil: { name: "BLOOD SIGIL", icon: "iconSigil" }, bolt: { name: "SCARLET BOLT", icon: "bolt" },
+  heart: { name: "CRIMSON VITALITY", icon: "heal" }, haste: { name: "FLEET HEELS", icon: "gemGold" }, magnet: { name: "SOUL MAGNET", icon: "gemPurple" },
+  sanguine_nova: { name: "SANGUINE NOVA", icon: "iconCleave" }, covenant_halo: { name: "COVENANT HALO", icon: "iconSigil" }, crimson_barrage: { name: "CRIMSON BARRAGE", icon: "bolt" },
+  elixir: { name: "BLOOD ELIXIR", icon: "heal" },
+});
+function cardText(c) {
+  const id = c.targetId || c.id;
+  if (c.kind === "evolution") return "EVOLUTION: MAX TIER LOOK + POWER";
+  if (c.kind === "fallback" || id === "elixir") return "HEAL 5 HP NOW";
+  if (id === "cleave") return c.isNew ? "NEW: SMALL CLOSE SLASH" : "BIGGER, RICHER SLASH - LV " + ((c.toLevel || (wp.getWeaponLevel("cleave") + 1)));
+  if (id === "sigil") return c.isNew ? "NEW: ONE SMALL ORBITING SIGIL" : "MORE + LARGER SIGILS - LV " + ((c.toLevel || (wp.getWeaponLevel("sigil") + 1)));
+  if (id === "bolt") return c.isNew ? "NEW: ONE SMALL CRIMSON BOLT" : "MORE + LARGER BOLTS - LV " + ((c.toLevel || (wp.getWeaponLevel("bolt") + 1)));
+  if (id === "heart") return "+2 MAX HP, HEAL 2";
+  if (id === "haste") return "+8% MOVE SPEED";
+  if (id === "magnet") return "+15% GEM PULL RANGE";
+  return String(c.description || c.name || "");
+}
+function openLevelUp() {
+  let choices = [];
+  try { choices = wp.draftChoices({ count: 3, rng: E.rng }) || []; } catch (err) { choices = []; }
+  if (!choices.length) { combat.levelQueue = Math.max(0, combat.levelQueue - 1); health.heal(3); hero.hp = health.snapshot().hp; return; }
+  combat.cards = choices;
+  mode = "levelup";
+}
+function pickCard(i) {
+  if (!combat.cards || !combat.cards[i]) return;
+  const c = combat.cards[i];
+  try { wp.applyPick(c); } catch (err) { /* ignore an invalid pick */ }
+  const id = c.targetId || c.id;
+  if (id === "heart") { const add = 2; hero.maxHp += add; health.addMaxHp(add); health.heal(2); hero.hp = health.snapshot().hp; }
+  if (id === "elixir" || c.kind === "fallback") { health.heal(5); hero.hp = health.snapshot().hp; }
+  rebuildSigils();
+  const t = tierOf(id === "sanguine_nova" ? "cleave" : id === "covenant_halo" ? "sigil" : id === "crimson_barrage" ? "bolt" : id);
+  if (TIER_NAMES[id]) banner(TIER_NAMES[id][t] + "  LV " + t, 1.8);
+  else if (c.kind === "evolution") banner(String(c.name || "EVOLVED"), 2.2);
+  combat.cards = null;
+  combat.levelQueue = Math.max(0, combat.levelQueue - 1);
+  mode = "play";
+}
+
+// ---------- Combat step ----------
+function stepCombat(dt) {
+  if (mode !== "play") return;
+  combat.time += dt;
+  health.tick(dt);
+  if (combat.heroIframe > 0) combat.heroIframe -= dt;
+  if (combat.heroHurtT > 0) combat.heroHurtT -= dt;
+  if (combat.bannerT > 0) combat.bannerT -= dt;
+  stepSpawns(dt);
+  stepEnemies(dt);
+  enemyGrid.clear(); enemyById.clear();
+  for (const e of enemies) { enemyById.set(e.id, e); if (!e.dead) enemyGrid.insert(e.id, e.x, e.y - e.info.h * 0.4, e.r); }
+  // Crimson auto-attacks
+  if (wp.hasWeapon("cleave")) {
+    combat.cleaveT -= dt;
+    if (combat.cleaveT <= 0) { doCleave(); combat.cleaveT += Math.max(0.2, weaponStats("cleave").cooldown); }
+  }
+  stepSlashes(dt);
+  stepSigils(dt);
+  if (wp.hasWeapon("bolt")) {
+    combat.boltT -= dt;
+    if (combat.boltT <= 0) { fireBolts(); combat.boltT += Math.max(0.2, weaponStats("bolt").cooldown); }
+  }
+  stepBolts(dt);
+  stepPickups(dt);
+  stepFxLite(dt);
+  for (let i = popups.length - 1; i >= 0; i--) { popups[i].t += dt; if (popups[i].t > 0.8) popups.splice(i, 1); }
+}
+
+// ---------- Level-up cards, pause, game over input ----------
+function stepCombatInput() {
+  if (mode === "levelup") {
+    if (input.pressed("pick1")) pickCard(0);
+    else if (input.pressed("pick2")) pickCard(1);
+    else if (input.pressed("pick3")) pickCard(2);
+    return;
+  }
+  if (mode === "over") { if (input.pressed("retry")) resetRun(); return; }
+  if (input.pressed("pause") && (mode === "play" || mode === "pause")) mode = mode === "play" ? "pause" : "play";
+  if (DEBUG_TIERS && mode === "play") {
+    for (let n = 1; n <= 3; n++) if (input.pressed("pick" + n)) applyForcedTier(n);
+    for (let n = 4; n <= 6; n++) if (input.pressed("tier" + n)) applyForcedTier(n);
+  }
+}
+function resetRun() {
+  for (const e of enemies) roles.remove(e.id);
+  enemies.length = 0; eShots.length = 0; slashes.length = 0; cBolts.length = 0; gems.length = 0; heals.length = 0; popups.length = 0; wavesFx.length = 0;
+  health.heal(999); hero.hp = health.snapshot().hp;
+  combat.time = 0; combat.kills = 0; combat.levelQueue = 0; combat.cards = null; combat.heroIframe = 1;
+  stageMap.start && (hero.x = stageMap.start.x, hero.y = stageMap.start.y);
+  hero.px = hero.x; hero.py = hero.y;
+  mode = "play";
+}
+
+// ---------- Combat drawing ----------
+function drawTelegraphLayer() {
+  const list = roles.getActiveTelegraphs();
+  if (list.length) drawTelegraphs(ctx, list, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
+  // Dash lanes stay faintly visible through the commit so the charge reads.
+}
+function drawGroundFx() {
+  // Gems and heal drops on the floor.
+  for (const g of gems) {
+    const img = IMG[g.tier];
+    if (!img) continue;
+    const bob = bobOffset(combat.time * 3 + g.bob, 1, 2);
+    drawSprite(ctx, img, g.x, g.y - 8 + bob, { h: g.tier === "gemGold" ? 24 : 20, w: (g.tier === "gemGold" ? 24 : 20) * ((img.naturalWidth || img.width) / (img.naturalHeight || img.height)), anchorY: 1 });
+  }
+  for (const h of heals) if (IMG.heal) drawSprite(ctx, IMG.heal, h.x, h.y - 4 + bobOffset(combat.time * 3 + h.bob, 1, 2), { h: 26, w: 26 * ((IMG.heal.naturalWidth || IMG.heal.width) / (IMG.heal.naturalHeight || IMG.heal.height)), anchorY: 1 });
+}
+function drawEnemy(e, ex, ey) {
+  const img = IMG[e.info.sprite];
+  if (IMG.shadow) drawDecal(ctx, IMG.shadow, ex, ey + 2, e.info.w * 0.7, e.info.w * 0.26, 0.45);
+  if (!img) return;
+  const bob = e.dead ? 0 : Math.abs(e.bobOffset || 0);
+  const hurt = e.hurtT > 0 ? e.hurtT / 0.14 : 0;
+  // Recoil squash on hit (pure sprite transform), shrink + fade while dying. No tint, no flash, no outline.
+  const sx = 1 + 0.14 * hurt, sy = 1 - 0.12 * hurt;
+  const fade = e.dead ? clamp(e.dying / 0.22, 0, 1) : 1;
+  const h = e.info.h * sy * (e.dead ? 0.8 + 0.2 * fade : 1), w = e.info.w * sx * (e.dead ? 0.8 + 0.2 * fade : 1);
+  drawSprite(ctx, img, ex, ey - bob, { w, h, anchorY: 1, flipX: e.facing > 0, alpha: fade });
+  if (e.isBoss && !e.dead) drawBar(ctx, ex - 36, ey - e.info.h - 14, 72, 7, e.hp / e.maxHp, { bg: "rgba(10,4,8,0.8)", fill: "#c8102e" });
+}
+function drawSlashFx(s, alpha) {
+  if (s.t < 0) return;
+  const p = clamp(s.t / s.life, 0, 1);
+  const vis = s.vis;
+  const fade = (1 - p) * vis.alpha;
+  const sweep = s.side >= 0 ? 1 : -1;
+  const cx = s.x, cy = s.y;
+  withTransform(ctx, cx, cy, s.ang, 1, sweep, () => {
+    const reach = s.reach;
+    if (!vis.sprite) {
+      // Lv 1: a small, simple, thin crescent close in front of Crimson.
+      const lead = -s.half - 0.3 + p * (2 * s.half + 0.6);
+      drawArcStroke(ctx, 0, 0, reach * 0.7, -s.half - 0.1, s.half + 0.1, { color: "#b3122e", width: 5, alpha: fade * 0.85 });
+      drawArcStroke(ctx, 0, 0, reach * 0.7, -s.half, s.half, { color: "#ff4d6d", width: 2.4, alpha: fade });
+      drawArcStroke(ctx, 0, 0, reach * 0.7, lead - 0.25, lead + 0.25, { color: "#ffd0da", width: 2.6, alpha: fade });
+      return;
+    }
+    const img = IMG.slashArc;
+    const size = vis.size * (0.9 + 0.1 * p);
+    const rot = s.sweepFrom * (1 - p) * 0.55;
+    if (img) {
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      // slash-arc.png crescent bulges to the right: centre it so the crescent edge sits near the reach.
+      const w = size * iw / ih;
+      if (vis.wake) drawSprite(ctx, img, reach * 0.42 - 10, 4, { w: w * 1.08, h: size * 1.08, angle: rot - 0.28 * sweep, alpha: fade * 0.35 });
+      for (let L = vis.layers - 1; L >= 1; L--) {
+        drawSprite(ctx, img, reach * 0.42 - L * 7, 0, { w: w * (1 - L * 0.08), h: size * (1 - L * 0.08), angle: rot - L * 0.12, alpha: fade * (0.55 - L * 0.08) });
+      }
+      drawSprite(ctx, img, reach * 0.42, 0, { w, h: size, angle: rot, alpha: fade });
+    }
+    if (vis.gold > 0) {
+      drawArcStroke(ctx, reach * 0.42, 0, size * 0.5, -1.25 + rot, 1.25 + rot, { color: "#ffd166", width: 2 + vis.gold * 3, alpha: fade * vis.gold * 0.85 });
+      drawArcStroke(ctx, reach * 0.42, 0, size * 0.43, -1.1 + rot, 1.1 + rot, { color: "#fff1c8", width: 1.5, alpha: fade * vis.gold * 0.6 });
+    }
+    if (vis.after) drawArcStroke(ctx, 0, 0, reach * 0.98, -s.half - 0.2, s.half + 0.1, { color: "#ffbf5a", width: 3, alpha: fade * 0.8 });
+    if (vis.trail > 0) drawArcStroke(ctx, 0, 0, reach * 0.8, -s.half - 0.5 + p * 0.4, s.half, { color: "#ff2a55", width: 2 + vis.trail, alpha: fade * 0.45 });
+    for (let gI = 0; gI < vis.glyphs; gI++) {
+      const ga = -s.half + (gI + 0.5) * (2 * s.half / vis.glyphs);
+      if (IMG.sigil) drawSprite(ctx, IMG.sigil, Math.cos(ga) * reach * 0.95, Math.sin(ga) * reach * 0.95, { h: 16 + s.tier * 2, w: (16 + s.tier * 2) * 0.76, angle: ga, alpha: fade * 0.85 });
+    }
+  });
+}
+function drawWaves() {
+  for (const w of wavesFx) {
+    const wx = w.x + Math.cos(w.ang) * w.dist, wy = w.y + Math.sin(w.ang) * w.dist;
+    const fade = 1 - w.dist / w.maxDist;
+    withTransform(ctx, wx, wy, w.ang, 1, 1, () => {
+      drawArcStroke(ctx, -w.width * 0.8, 0, w.width, -1.1, 1.1, { color: "#ff2a55", width: 7, alpha: 0.75 * fade + 0.2 });
+      drawArcStroke(ctx, -w.width * 0.8, 0, w.width * 0.8, -1.0, 1.0, { color: "#ffbf5a", width: 3, alpha: 0.8 * fade + 0.15 });
+    });
+  }
+}
+function drawSigils(behind) {
+  if (!sigils.list.length) return;
+  const tier = tierOf("sigil");
+  const vis = SIGIL_VIS[tier];
+  const cx = hero.x, cy = hero.y - HERO_H * 0.38;
+  if (!behind && vis.ring && IMG.rune) drawDecal(ctx, IMG.rune, cx, cy + 8, vis.orbit * 2.3, vis.orbit * 1.7, 0.35, sigils.angle * 0.3);
+  if (!behind && vis.halo && IMG.aura) drawDecal(ctx, IMG.aura, cx, cy, vis.orbit * 2.6, vis.orbit * 2.0, 0.4, -sigils.angle * 0.5);
+  for (const sg of sigils.list) {
+    const back = sg.y < cy;
+    if (back !== behind) continue;
+    for (let g = vis.ghosts; g >= 1; g--) {
+      const a = sg.a + sigils.angle - g * 0.16;
+      if (IMG.sigil) drawSprite(ctx, IMG.sigil, cx + Math.cos(a) * vis.orbit, cy + Math.sin(a) * vis.orbit * 0.72, { h: vis.h * (1 - g * 0.12), w: vis.h * (1 - g * 0.12) * 0.76, alpha: 0.32 / g });
+    }
+    if (IMG.sigil) drawSprite(ctx, IMG.sigil, sg.x, sg.y, { h: vis.h, w: vis.h * 0.76, angle: swingCurve(combat.time, 3, 0.15) });
+  }
+  if (!behind && vis.glyphs > 0) for (let i = 0; i < vis.glyphs; i++) {
+    const a = sigils.angle * -0.7 + (i / vis.glyphs) * Math.PI * 2;
+    drawArcStroke(ctx, cx + Math.cos(a) * vis.orbit * 1.25, cy + Math.sin(a) * vis.orbit * 0.9, 5, 0, Math.PI * 2, { color: "#ffd166", width: 2, alpha: 0.8 });
+  }
+}
+function drawBoltList() {
+  for (const b of cBolts) {
+    const vis = BOLT_VIS[b.tier] || BOLT_VIS[1];
+    const img = IMG.bolt;
+    if (!img) continue;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const w = vis.len * 1.0, h = w * ih / iw * 1.2 + 4;
+    for (let t = Math.min(vis.trail, b.trail.length - 1); t >= 1; t--) drawSprite(ctx, img, b.trail[t].x, b.trail[t].y, { w: w * (1 - t * 0.1), h: h * (1 - t * 0.08), angle: b.ang, alpha: 0.35 / t });
+    drawSprite(ctx, img, b.x, b.y, { w, h, angle: b.ang });
+  }
+  for (const s of eShots) {
+    // Choir Hexer bolt: the registered scarlet-bolt sprite, small, flying point-first.
+    const img = IMG.bolt;
+    if (img) drawSprite(ctx, img, s.x, s.y, { w: 24, h: 11, angle: s.ang });
+  }
+}
+
+// ---------- HUD ----------
+function drawCombatHud() {
+  const xs = xpSys.snapshot();
+  // Slim HP bar (top-left)
+  drawRect(ctx, 12, 12, 236, 50, "rgba(9, 4, 9, 0.78)");
+  drawStrokeRect(ctx, 12, 12, 236, 50, { color: "#8a6a2e", width: 1.2 });
+  drawBar(ctx, 20, 19, 220, 14, hero.hp / hero.maxHp, { bg: "rgba(30, 6, 12, 0.9)", fill: "#c8102e" });
+  nameTag(ctx, 130, 26, Math.ceil(hero.hp) + " / " + hero.maxHp, "#ffe3ea", { font: "bold 10px Georgia, serif" });
+  drawBar(ctx, 20, 38, 220, 8, xs.progress, { bg: "rgba(8, 20, 12, 0.9)", fill: "#5fd38a" });
+  const ct = Math.max(1, tierOf("cleave"));
+  nameTag(ctx, 20, 55, "LV " + xs.level + "   " + TIER_NAMES.cleave[ct] + (ct >= 6 ? " (EVOLVED)" : " LV " + ct), "#f2d49b", { font: "bold 10px Georgia, serif", align: "left" });
+  // Wave / kills (top-centre)
+  const mm = Math.floor(combat.time / 60), ss = Math.floor(combat.time % 60);
+  drawRect(ctx, VIEW_W / 2 - 110, 12, 220, 26, "rgba(9, 4, 9, 0.78)");
+  drawStrokeRect(ctx, VIEW_W / 2 - 110, 12, 220, 26, { color: "#8a6a2e", width: 1.2 });
+  nameTag(ctx, VIEW_W / 2, 25, "WAVE " + combat.wave + "   KILLS " + combat.kills + "   " + mm + ":" + String(ss).padStart(2, "0"), "#f2d49b", { font: "bold 11px Georgia, serif" });
+  if (combat.bannerT > 0 && combat.banner) {
+    nameTag(ctx, VIEW_W / 2, 64, combat.banner, "#ffd166", { font: "bold 18px Georgia, serif" });
+  }
+  if (DEBUG_TIERS) nameTag(ctx, 20, VIEW_H - 14, "DEBUG: 1-6 SET ATTACK TIER", "#9a8a70", { font: "10px Georgia, serif", align: "left" });
+}
+function drawOverlayPanel(title, lines, color) {
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(6, 2, 5, 0.62)");
+  const w = 420, h = 90 + lines.length * 24;
+  const x = (VIEW_W - w) / 2, y = (VIEW_H - h) / 2;
+  drawRect(ctx, x, y, w, h, "rgba(14, 5, 10, 0.95)");
+  drawStrokeRect(ctx, x, y, w, h, { color: "#8a6a2e", width: 2 });
+  nameTag(ctx, VIEW_W / 2, y + 34, title, color || "#ffd166", { font: "bold 24px Georgia, serif" });
+  lines.forEach((l, i) => nameTag(ctx, VIEW_W / 2, y + 72 + i * 24, l, "#f2d49b", { font: "14px Georgia, serif" }));
+}
+function drawLevelUpCards() {
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(6, 2, 5, 0.55)");
+  nameTag(ctx, VIEW_W / 2, 84, "LEVEL " + xpSys.snapshot().level, "#ffd166", { font: "bold 26px Georgia, serif" });
+  const cards = combat.cards || [];
+  const cw = 230, ch = 250, gap = 24;
+  const total = cards.length * cw + (cards.length - 1) * gap;
+  cards.forEach((c, i) => {
+    const x = (VIEW_W - total) / 2 + i * (cw + gap), y = 130;
+    drawRect(ctx, x, y, cw, ch, "rgba(16, 6, 11, 0.96)");
+    drawStrokeRect(ctx, x, y, cw, ch, { color: c.kind === "evolution" ? "#ffd166" : "#8a6a2e", width: 2 });
+    const id = c.targetId || c.id;
+    const info = CARD_INFO[id] || { name: String(c.name || id).toUpperCase(), icon: "gemGreen" };
+    const icon = IMG[info.icon];
+    if (icon) {
+      const iw = icon.naturalWidth || icon.width, ih = icon.naturalHeight || icon.height;
+      const s = Math.min(120 / iw, 120 / ih);
+      drawSprite(ctx, icon, x + cw / 2, y + 90, { w: iw * s, h: ih * s });
+    }
+    nameTag(ctx, x + cw / 2, y + 176, info.name, "#f2d49b", { font: "bold 15px Georgia, serif" });
+    nameTag(ctx, x + cw / 2, y + 202, cardText(c), "#e8c36a", { font: "11px Georgia, serif" });
+    nameTag(ctx, x + cw / 2, y + 232, "PRESS " + (i + 1), "#ff8aa0", { font: "bold 12px Georgia, serif" });
+  });
+}
+
 // ======================= Simulation (fixed step) =======================
 function step(dt) {
   tick++;
+  stepCombatInput();
+  if (mode === "pause" || mode === "levelup" || mode === "over") return;
   hero.px = hero.x; hero.py = hero.y;
   prevCamX = cam.x; prevCamY = cam.y;
 
@@ -394,6 +1359,7 @@ function step(dt) {
   if (mx < 0) hero.facing = -1; else if (mx > 0) hero.facing = 1;
   hero.moving = moving;
   if (moving) hero.walkT += dt;
+  stepCombat(dt);
 
   cam.follow(hero.x, hero.y - HERO_H * 0.35);
   cam.pan(dt, 0, 0);
@@ -404,12 +1370,36 @@ function inView(x0, y0, x1, y1, vx, vy, pad) {
   return !(x1 < vx - pad || x0 > vx + VIEW_W + pad || y1 < vy - pad || y0 > vy + VIEW_H + pad);
 }
 
-function drawFloor(vx, vy) {
+// Floor cache: the stone tiles + void cover are static, so they are baked into an offscreen canvas covering the view plus a
+// 160 px margin, and each frame blits just the visible window (one drawSprite). Re-baked only when the camera nears the margin.
+const FLOOR_PAD = 160;
+let floorCache = null, floorCacheX = 0, floorCacheY = 0, floorBakes = 0;
+function bakeFloorCache(vx, vy) {
+  if (typeof document === "undefined") return;
+  if (!floorCache) {
+    floorCache = document.createElement("canvas");
+    floorCache.width = VIEW_W + FLOOR_PAD * 2; floorCache.height = VIEW_H + FLOOR_PAD * 2;
+  }
+  const g = getCanvas2D(floorCache);
+  const ox = Math.round(vx) - FLOOR_PAD, oy = Math.round(vy) - FLOOR_PAD;
+  clearFrame(g, floorCache.width, floorCache.height, VOID);
+  withTransform(g, -ox, -oy, 0, 1, 1, () => { drawFloorDirect(ox, oy, floorCache.width, floorCache.height, g); });
+  floorCacheX = ox; floorCacheY = oy; floorBakes++;
+}
+function drawFloorCached(vx, vy) {
+  const rx = Math.round(vx), ry = Math.round(vy);
+  if (!floorCache || rx < floorCacheX || ry < floorCacheY || rx + VIEW_W > floorCacheX + floorCache.width || ry + VIEW_H > floorCacheY + floorCache.height) bakeFloorCache(vx, vy);
+  if (!floorCache) return drawFloorDirect(vx, vy, VIEW_W, VIEW_H);
+  drawSprite(ctx, floorCache, floorCacheX, floorCacheY, { anchorX: 0, anchorY: 0 });
+  return 1;
+}
+
+function drawFloorDirect(vx, vy, vw = VIEW_W, vh = VIEW_H, tc = ctx) {
   // Layer 1: seamless stone floor tiles across the whole stage footprint ...
-  let draws = drawTiledFloor(ctx, IMG.floorStoneA, vx, vy, VIEW_W, VIEW_H, FLOOR_TILE, MAP_W, MAP_H) || 0;
+  let draws = drawTiledFloor(tc, IMG.floorStoneA, vx, vy, vw, vh, FLOOR_TILE, MAP_W, MAP_H) || 0;
   // ... then the non-walkable cells (outside rooms and corridors) are covered with the solid dark void.
-  const gx0 = Math.max(0, Math.floor((vx - 2) / CS)), gx1 = Math.min(COLS - 1, Math.floor((vx + VIEW_W + 2) / CS));
-  const gy0 = Math.max(0, Math.floor((vy - 2) / CS)), gy1 = Math.min(ROWS - 1, Math.floor((vy + VIEW_H + 2) / CS));
+  const gx0 = Math.max(0, Math.floor((vx - 2) / CS)), gx1 = Math.min(COLS - 1, Math.floor((vx + vw + 2) / CS));
+  const gy0 = Math.max(0, Math.floor((vy - 2) / CS)), gy1 = Math.min(ROWS - 1, Math.floor((vy + vh + 2) / CS));
   let covered = 0;
   // Merge horizontal runs of void cells into single rects to keep the draw count low.
   for (let gy = gy0; gy <= gy1; gy++) {
@@ -418,7 +1408,7 @@ function drawFloor(vx, vy) {
       const voidCell = gx <= gx1 && !floorCell(gx, gy);
       if (voidCell && runStart < 0) runStart = gx;
       if (!voidCell && runStart >= 0) {
-        drawRect(ctx, runStart * CS, gy * CS, (gx - runStart) * CS, CS, VOID);
+        drawRect(tc, runStart * CS, gy * CS, (gx - runStart) * CS, CS, VOID);
         covered += gx - runStart; draws++;
         runStart = -1;
       }
@@ -479,7 +1469,9 @@ function drawHero(hx, hy) {
   const bob = hero.moving ? bobOffset(hero.walkT, 11, 2.2) : bobOffset(tick / 60, 2.2, 0.8);
   const w = HERO_H * iw / ih;
   // Pure raw sprite: no tint, no flash, no rim.
-  drawSprite(ctx, img, hx, hy - Math.abs(bob), { w, h: HERO_H, anchorY: 1, flipX: hero.facing < 0 });
+  const hurt = combat.heroHurtT > 0 ? combat.heroHurtT / 0.18 : 0;
+  const blink = combat.heroIframe > 0 && Math.floor(combat.heroIframe * 14) % 2 === 1 ? 0.55 : 1;
+  drawSprite(ctx, img, hx, hy - Math.abs(bob), { w: w * (1 + 0.08 * hurt), h: HERO_H * (1 - 0.07 * hurt), anchorY: 1, flipX: hero.facing < 0, alpha: blink });
 }
 
 // ======================= Minimap (top-right): Survivors Map v1.4 drawMinimap =======================
@@ -512,6 +1504,17 @@ function drawMinimapHud(hx, hy) {
   nameTag(ctx, MM_X + MM_W / 2, MM_Y + MM_H + 27, room ? room.name : "", "#e8c36a", { font: "9px Georgia, serif" });
 }
 
+const popupScreen = [];
+function drawEnemyDots() {
+  // Cheap minimap enemy dots drawn over the cached minimap bitmap (never a per-frame drawMinimap call).
+  for (const e of enemies) {
+    if (e.dead) continue;
+    const dx = MM_X + (e.x / MAP_W) * MM_W, dy = MM_Y + (e.y / MAP_H) * MM_H;
+    const sz = e.isBoss ? 5 : 3;
+    drawRect(ctx, dx - sz / 2, dy - sz / 2, sz, sz, e.isBoss ? "#ffb13c" : "#c8102e");
+  }
+}
+
 function render(alpha) {
   const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
   const hx = lerp(hero.px, hero.x, a), hy = lerp(hero.py, hero.y, a);
@@ -521,7 +1524,10 @@ function render(alpha) {
   clearFrame(ctx, VIEW_W, VIEW_H, VOID);
   let draws = 0;
   withTransform(ctx, -Math.round(vx), -Math.round(vy), 0, 1, 1, () => {
-    draws += drawFloor(vx, vy);
+    draws += drawFloorCached(vx, vy);
+    drawGroundFx();
+    drawTelegraphLayer();
+    drawWaves();
     // Layer 2 (ground): soft contact shadows under every stanchion.
     drawPostShadows(vx, vy);
     // Layer 2 + 3: ropes, posts and Crimson, Y-sorted so Crimson walks behind south-facing ropes and in front of north-facing ones.
@@ -538,14 +1544,30 @@ function render(alpha) {
       items.push({ kind: "post", p, sy: p.y });
     }
     items.push({ kind: "hero", sy: hy });
+    for (const e of enemies) {
+      if (!inView(e.x - 80, e.y - e.info.h - 20, e.x + 80, e.y + 20, vx, vy, 60)) continue;
+      items.push({ kind: "enemy", e, ex: lerp(e.px, e.x, a), ey: lerp(e.py, e.y, a), sy: e.y });
+    }
     for (const it of sortByY(items, (d) => d.sy)) {
       if (it.kind === "rope") drawRope(it.r);
       else if (it.kind === "post") drawPost(it.p);
-      else drawHero(hx, hy);
+      else if (it.kind === "enemy") drawEnemy(it.e, it.ex, it.ey);
+      else { drawSigils(true); drawHero(hx, hy); drawSigils(false); }
       draws++;
     }
+    for (const s of slashes) drawSlashFx(s, a);
+    drawBoltList();
+    drawFxLite();
   });
+  drawPopups(ctx, popupScreen, { font: "bold 14px Georgia, serif", stroke: "#1a0509", rise: 34 });
+  popupScreen.length = 0;
+  for (const p of popups) popupScreen.push({ x: p.x - Math.round(vx), y: p.y - Math.round(vy), text: p.text, color: p.color, t: p.t });
   drawMinimapHud(hx, hy);
+  drawEnemyDots();
+  drawCombatHud();
+  if (mode === "levelup") drawLevelUpCards();
+  else if (mode === "pause") drawOverlayPanel("PAUSED", ["PRESS P OR ESC TO RESUME"], "#ffd166");
+  else if (mode === "over") drawOverlayPanel("CRIMSON HAS FALLEN", ["KILLS " + combat.kills + "   LEVEL " + xpSys.snapshot().level, "PRESS R OR ENTER TO RETRY"], "#ff5a6e");
   stats.frames++;
   stats.drawCount = draws;
 }
@@ -554,6 +1576,10 @@ function render(alpha) {
 loadAssets(ART).then((imgs) => {
   IMG = imgs;
   bakeMinimap();
+  bakeFloorTile();
+  bakeCombatSprites();
+  rebuildSigils();
+  if (WEAPON_LV_PARAM !== null && Number.isFinite(Number(WEAPON_LV_PARAM))) applyForcedTier(Number(WEAPON_LV_PARAM));
   cam.jumpTo(hero.x, hero.y - HERO_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
@@ -624,6 +1650,31 @@ if (typeof window !== "undefined") {
       };
     },
     isWalkable(x, y) { return isWalkableAt(x, y); },
+    combat() {
+      const xs = xpSys.snapshot();
+      const tiers = {};
+      for (const id of ["cleave", "sigil", "bolt"]) {
+        if (!wp.hasWeapon(id)) { tiers[id] = null; continue; }
+        const st = weaponStats(id); const vis = weaponVisual(id);
+        tiers[id] = { tier: tierOf(id), level: wp.getWeaponLevel(id), evolved: wp.isEvolved(id), damage: st.damage, cooldown: st.cooldown, reach: st.reach, halfArc: st.halfArc, count: st.count, pierce: st.pierce,
+          visualScale: vis.scale, visualIntensity: vis.intensity, look: id === "cleave" ? CLEAVE_VIS[tierOf(id)] : id === "sigil" ? SIGIL_VIS[tierOf(id)] : BOLT_VIS[tierOf(id)] };
+      }
+      return {
+        mode, time: +combat.time.toFixed(2), wave: combat.wave, kills: combat.kills, spawned: combat.spawned, spawnOffWalkable: combat.spawnOffWalkable,
+        enemies: enemies.filter((e) => !e.dead).length,
+        enemiesOffWalkable: enemies.filter((e) => !e.dead && !isWalkableAt(e.x, e.y)).length,
+        roles: enemies.reduce((m, e) => { if (!e.dead) m[e.role] = (m[e.role] || 0) + 1; return m; }, {}),
+        enemyList: enemies.filter((e) => !e.dead).map((e) => ({ id: e.id, role: e.role, x: +e.x.toFixed(1), y: +e.y.toFixed(1), hp: e.hp, state: e.actor.state, walkable: isWalkableAt(e.x, e.y) })),
+        enemyShots: eShots.length, telegraphs: roles.getActiveTelegraphs().length, attackEvents: { ...combat.attackEvents },
+        hero: { hp: hero.hp, maxHp: hero.maxHp, level: xs.level, xp: xs.xp, progress: xs.progress },
+        gems: gems.length, levelQueue: combat.levelQueue, cards: combat.cards ? combat.cards.map((c) => ({ kind: c.kind, id: c.targetId || c.id })) : null,
+        tiers, slashes: slashes.length, forcedTier: combat.forcedTier,
+      };
+    },
+    spawnEnemyAt(role, x, y) { const e = spawnEnemy(String(role), Number(x), Number(y), String(role) === "final" ? "final" : undefined); return e.id; },
+    giveXp(n) { const r = xpSys.gain(Math.max(0, Math.round(n))); for (let i = 0; i < r.levelUps.length; i++) combat.levelQueue++; if (combat.levelQueue > 0 && !combat.cards && mode === "play") openLevelUp(); return xpSys.snapshot(); },
+    setTier(n) { applyForcedTier(Number(n)); return tierOf("cleave"); },
+    hurtAll(dmg) { for (const e of enemies.slice()) if (!e.dead) hurtEnemy(e, Number(dmg) || 1, 0, 0, "cleave"); return combat.kills; },
     moveHeroTo(x, y) {
       const r = stageMap.resolveCircleCollision(Number(x), Number(y), HERO_RADIUS);
       hero.x = r.x; hero.y = r.y;
