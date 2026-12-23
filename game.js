@@ -862,6 +862,17 @@ function hurtHero(dmg, fromX, fromY) {
 }
 
 // ---------- Crimson's attacks ----------
+// Range tuning (2026-12-23, Splaze): "The cleave and melee slashes are too close to the body and should be a little off of her,
+// also the bolts shoot too far, we need to scale the range down."
+// Every cleave slash (visual + hit test) is centred this far FORWARD of Crimson's chest along its own facing angle, so the arc
+// swings off her body/sword instead of cutting across her torso. Lv 1 stays modest; higher tiers step up only slightly.
+const CLEAVE_OFF = Object.freeze([0, 26, 28, 30, 32, 34, 36]);
+function cleaveOffset(tier) { return CLEAVE_OFF[Math.max(1, Math.min(6, tier | 0))] || 26; }
+// Scarlet Bolts / Crimson Barrage: max travel = BOLT_RANGE_SCALE x the old speed x 1.4 s life (speed unchanged, so bolts stay snappy).
+const BOLT_LIFE = 1.4;
+const BOLT_RANGE_SCALE = 0.57;
+function boltMaxRange(speed) { return speed * BOLT_LIFE * BOLT_RANGE_SCALE; }
+const boltTrack = { fired: 0, maxTravel: 0, lastRange: 0, lastSpeed: 0, lastTier: 0, endedByRange: 0 };
 function nearestEnemy(x, y, maxD) {
   let best = null, bd = maxD;
   for (const e of enemies) { if (e.dead) continue; const d = Math.hypot(e.x - x, (e.y - e.info.h * 0.4) - y); if (d < bd) { bd = d; best = e; } }
@@ -882,13 +893,16 @@ function doCleave() {
   const reach = st.reach;
   const half = st.halfArc || 0.46;
   const arcs = vis.arcs;
+  const off = cleaveOffset(tier);
+  const fx = cx + Math.cos(ang) * off, fy = cy + Math.sin(ang) * off;
   for (let i = 0; i < arcs; i++) {
     const side = i === 0 ? combat.swingSide : -combat.swingSide;
-    slashes.push({ x: cx, y: cy, ang, tier, reach, half, dmg: st.damage, knock: st.knockback, t: -i * 0.11, life: tier >= 4 ? 0.26 : 0.2,
+    slashes.push({ x: fx, y: fy, hx: cx, hy: cy, off, ang, tier, reach, half, dmg: st.damage, knock: st.knockback, t: -i * 0.11, life: tier >= 4 ? 0.26 : 0.2,
       side, sweepFrom: side > 0 ? -half - 0.35 : half + 0.35, hits: new Set(), vis, echo: false, idx: i });
   }
-  if (vis.echo) slashes.push({ x: cx, y: cy, ang: ang + Math.PI, tier, reach: reach * 0.8, half: half * 0.8, dmg: Math.max(1, Math.round(st.damage * 0.6)), knock: st.knockback * 0.7,
-    t: -0.2, life: 0.24, side: -combat.swingSide, sweepFrom: 0, hits: new Set(), vis, echo: true, idx: 9 });
+  if (vis.echo) { const ra = ang + Math.PI;
+    slashes.push({ x: cx + Math.cos(ra) * off, y: cy + Math.sin(ra) * off, hx: cx, hy: cy, off, ang: ra, tier, reach: reach * 0.8, half: half * 0.8, dmg: Math.max(1, Math.round(st.damage * 0.6)), knock: st.knockback * 0.7,
+    t: -0.2, life: 0.24, side: -combat.swingSide, sweepFrom: 0, hits: new Set(), vis, echo: true, idx: 9 }); }
   if (vis.wave) wavesFx.push({ x: cx, y: cy, ang, dist: 20, speed: 420, maxDist: reach + 90, width: 34 + tier * 6, dmg: Math.max(1, Math.round(st.damage * 0.7)), hits: new Set(), t: 0 });
   if (vis.shock) ringFx(cx, cy + HERO_H * 0.3, 10, reach * 0.9, 0.32, tier >= 5 ? "#ffbf5a" : "#e0304f", 3 + tier);
   combat.swingSide = -combat.swingSide;
@@ -908,7 +922,9 @@ function stepSlashes(dt) {
         const d = Math.hypot(ex - s.x, ey - s.y);
         if (d > s.reach + e.r) continue;
         const a = Math.atan2(ey - s.y, ex - s.x);
-        if (Math.abs(angDiff(a, s.ang)) > s.half + 0.25 && d > e.r + 22) continue;
+        // Close-body allowance stays tied to Crimson herself (the slash centre now sits s.off px in front of her).
+        const dh = Math.hypot(ex - (s.hx === undefined ? s.x : s.hx), ey - (s.hy === undefined ? s.y : s.hy));
+        if (Math.abs(angDiff(a, s.ang)) > s.half + 0.25 && dh > e.r + 22) continue;
         s.hits.add(e.id);
         const nx = d > 0 ? (ex - s.x) / d : 1, ny = d > 0 ? (ey - s.y) / d : 0;
         hurtEnemy(e, s.dmg, nx * s.knock, ny * s.knock, "cleave");
@@ -956,7 +972,9 @@ function fireBolts() {
   const tier = tierOf("bolt");
   if (!tier) return;
   const st = weaponStats("bolt");
-  const tgt = nearestEnemy(hero.x, hero.y - HERO_H * 0.45, 620);
+  const maxRange = boltMaxRange(st.speed);
+  // Aim only at enemies a bolt can still reach (shortened range + a small body allowance).
+  const tgt = nearestEnemy(hero.x, hero.y - HERO_H * 0.45, maxRange + 40);
   if (!tgt) return;
   const base = Math.atan2((tgt.y - tgt.info.h * 0.4) - (hero.y - HERO_H * 0.45), tgt.x - hero.x);
   const n = Math.max(1, Math.round(st.count));
@@ -965,7 +983,9 @@ function fireBolts() {
     const a = base + spread;
     if (cBolts.length >= 40) cBolts.shift();
     cBolts.push({ x: hero.x, y: hero.y - HERO_H * 0.5, px: hero.x, py: hero.y - HERO_H * 0.5, ang: a, vx: Math.cos(a) * st.speed, vy: Math.sin(a) * st.speed,
-      dmg: st.damage, pierce: Math.max(1, Math.round(st.pierce || 1)), knock: st.knockback || 180, life: 1.4, tier, hits: new Set(), trail: [] });
+      dmg: st.damage, pierce: Math.max(1, Math.round(st.pierce || 1)), knock: st.knockback || 180, life: BOLT_LIFE, tier, hits: new Set(), trail: [],
+      sx: hero.x, sy: hero.y - HERO_H * 0.5, traveled: 0, maxDist: maxRange });
+    boltTrack.fired++; boltTrack.lastRange = maxRange; boltTrack.lastSpeed = st.speed; boltTrack.lastTier = tier;
   }
 }
 function stepBolts(dt) {
@@ -973,8 +993,11 @@ function stepBolts(dt) {
     const b = cBolts[i];
     b.px = b.x; b.py = b.y;
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    b.traveled = Math.hypot(b.x - b.sx, b.y - b.sy);
+    if (b.traveled > boltTrack.maxTravel) boltTrack.maxTravel = b.traveled;
     b.trail.unshift({ x: b.x, y: b.y }); if (b.trail.length > 6) b.trail.pop();
-    let gone = b.life <= 0 || !isWalkableAt(b.x, b.y);
+    let gone = b.life <= 0 || b.traveled >= b.maxDist || !isWalkableAt(b.x, b.y);
+    if (b.traveled >= b.maxDist) boltTrack.endedByRange++;
     if (!gone) for (const e of nearEnemies(b.x, b.y, 50)) {
       if (e.dead || b.hits.has(e.id)) continue;
       if (Math.hypot(e.x - b.x, (e.y - e.info.h * 0.4) - b.y) > e.r + 8) continue;
@@ -1997,6 +2020,24 @@ if (typeof window !== "undefined" && canvas) {
 }
 
 // ======================= Tiny diagnostic hook for bend tests =======================
+function rangeReport() {
+  const ct = Math.max(1, tierOf("cleave")), cst = weaponStats("cleave"), cv = CLEAVE_VIS[ct];
+  const off = cleaveOffset(ct);
+  // drawn crescent geometry along the facing axis, relative to the slash centre (measured from slash-arc.png alpha: inner edge
+  // ~0.14 w right of sprite centre, outer ~0.484 w; sprite centre sits at reach*0.42; Lv 1 procedural arc radius reach*0.7, stroke 5).
+  const inner = cv.sprite ? cst.reach * 0.42 + 0.1403 * cv.size : cst.reach * 0.7 - 2.5;
+  const outer = cv.sprite ? cst.reach * 0.42 + 0.4839 * cv.size : cst.reach * 0.7 + 2.5;
+  const bt = tierOf("bolt");
+  const bst = bt ? weaponStats("bolt") : null;
+  return {
+    hero: { x: hero.x, y: hero.y, chestY: hero.y - HERO_H * 0.45, drawnH: HERO_H },
+    cleave: { tier: ct, reach: cst.reach, offset: off, drawnInnerFromCenter: +(off + inner).toFixed(1), drawnOuterFromCenter: +(off + outer).toFixed(1),
+      hitOuterFromCenter: +(off + cst.reach).toFixed(1) },
+    bolt: bst ? { tier: bt, speed: bst.speed, life: BOLT_LIFE, maxRange: +boltMaxRange(bst.speed).toFixed(1), oldMaxRange: +(bst.speed * BOLT_LIFE).toFixed(1),
+      aimRange: +(boltMaxRange(bst.speed) + 40).toFixed(1) } : null,
+    boltTrack: { ...boltTrack, maxTravel: +boltTrack.maxTravel.toFixed(1), lastRange: +boltTrack.lastRange.toFixed(1) },
+  };
+}
 if (typeof window !== "undefined") {
   window.__booba = {
     music() { return music.debug(); },
@@ -2053,8 +2094,12 @@ if (typeof window !== "undefined") {
         hero: { hp: hero.hp, maxHp: hero.maxHp, level: xs.level, xp: xs.xp, progress: xs.progress },
         gems: gems.length, levelQueue: combat.levelQueue, cards: combat.cards ? combat.cards.map((c) => ({ kind: c.kind, id: c.targetId || c.id })) : null,
         tiers, slashes: slashes.length, forcedTier: combat.forcedTier,
+        range: rangeReport(),
+        slashList: slashes.map((s) => ({ x: +s.x.toFixed(1), y: +s.y.toFixed(1), hx: s.hx, hy: s.hy, off: s.off, ang: +s.ang.toFixed(3), t: +s.t.toFixed(3), life: s.life, reach: s.reach, tier: s.tier, echo: s.echo })),
+        boltList: cBolts.map((b) => ({ x: +b.x.toFixed(1), y: +b.y.toFixed(1), traveled: +b.traveled.toFixed(1), maxDist: +b.maxDist.toFixed(1), tier: b.tier })),
       };
     },
+    range() { return rangeReport(); },
     spawnEnemyAt(role, x, y) { const e = spawnEnemy(String(role), Number(x), Number(y), String(role) === "final" ? "final" : undefined); return e.id; },
     giveXp(n) { const r = xpSys.gain(Math.max(0, Math.round(n))); for (let i = 0; i < r.levelUps.length; i++) combat.levelQueue++; if (combat.levelQueue > 0 && !combat.cards && mode === "play") openLevelUp(); return xpSys.snapshot(); },
     setTier(n) { applyForcedTier(Number(n)); return tierOf("cleave"); },
