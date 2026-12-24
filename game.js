@@ -480,15 +480,15 @@ const ENEMY_INFO = Object.freeze({
 // Role attack patterns straight from the pre-strip build's Enemy Roles v1 defaults, with the Covenant's own HP / speed.
 const roleRegistry = createRoleRegistry({
   roles: {
-    fodder:   { id: "fodder", name: "Blood Thrall", hp: 3, contactDamage: 2, speed: 100, threatWeight: 0.25, knockbackResist: 0, poise: 0, radius: 16, iframeSec: 0.6, contactIframeSec: 0.6, attacks: [] },
-    bruiser:  { id: "bruiser", name: "Sanctum Warden", hp: 7, contactDamage: 2, speed: 46, threatWeight: 5, knockbackResist: 0.7, poise: 6, poiseRecoverSec: 3, staggerSec: 0.8, radius: 24, iframeSec: 0.8, contactIframeSec: 0.8,
+    fodder:   { id: "fodder", name: "Blood Thrall", hp: 4, contactDamage: 2, speed: 100, threatWeight: 0.25, knockbackResist: 0, poise: 0, radius: 16, iframeSec: 0.6, contactIframeSec: 0.6, attacks: [] },
+    bruiser:  { id: "bruiser", name: "Sanctum Warden", hp: 32, contactDamage: 2, speed: 46, threatWeight: 5, knockbackResist: 0.7, poise: 14, poiseRecoverSec: 3, staggerSec: 0.8, radius: 24, iframeSec: 0.8, contactIframeSec: 0.8,
       attacks: [{ id: "slam", kind: "circle", anchor: "self", windupSec: 0.9, commitSec: 0.15, recoverySec: 1.1, damage: 3, range: 95, radius: 105, iframeSec: 0.8 }] },
-    ranged:   { id: "ranged", name: "Choir Hexer", hp: 5, contactDamage: 2, speed: 72, threatWeight: 3, knockbackResist: 0.1, poise: 0, radius: 18, iframeSec: 0.6, contactIframeSec: 0.6,
+    ranged:   { id: "ranged", name: "Choir Hexer", hp: 9, contactDamage: 2, speed: 72, threatWeight: 3, knockbackResist: 0.1, poise: 0, radius: 18, iframeSec: 0.6, contactIframeSec: 0.6,
       band: { min: 220, max: 300, orbitSpeed: 0.9 },
-      attacks: [{ id: "shot", kind: "lane", windupSec: 0.7, commitSec: 0.1, recoverySec: 0.8, damage: 2, range: 340, length: 360, width: 14, projectileSpeed: 230, projectileRadius: 6, iframeSec: 0.6 }] },
-    dasher:   { id: "dasher", name: "Vow-Hunter", hp: 9, contactDamage: 3, speed: 62, threatWeight: 4, knockbackResist: 0.3, poise: 2, poiseRecoverSec: 3, staggerSec: 0.6, radius: 20, iframeSec: 0.8, contactIframeSec: 0.8,
+      attacks: [{ id: "shot", kind: "lane", windupSec: 0.7, commitSec: 0.1, recoverySec: 0.8, damage: 2, range: 340, length: 360, width: 14, projectileSpeed: 310, projectileRadius: 6, iframeSec: 0.6 }] },
+    dasher:   { id: "dasher", name: "Vow-Hunter", hp: 20, contactDamage: 3, speed: 62, threatWeight: 4, knockbackResist: 0.3, poise: 8, poiseRecoverSec: 3, staggerSec: 0.6, radius: 20, iframeSec: 0.8, contactIframeSec: 0.8,
       attacks: [{ id: "lunge", kind: "lane", windupSec: 0.6, commitSec: 0.55, recoverySec: 0.8, damage: 3, range: 300, length: 260, width: 44, dashSpeed: 420, iframeSec: 0.8 }] },
-    miniboss: { id: "miniboss", name: "Arch-Inquisitor", hp: 70, contactDamage: 4, speed: 66, threatWeight: 10, knockbackResist: 0.9, poise: 20, poiseRecoverSec: 4, staggerSec: 1.0, radius: 34, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
+    miniboss: { id: "miniboss", name: "Arch-Inquisitor", hp: 220, contactDamage: 4, speed: 66, threatWeight: 10, knockbackResist: 0.9, poise: 28, poiseRecoverSec: 4, staggerSec: 1.0, radius: 34, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
       attacks: [
         { id: "heavy-slam", kind: "circle", anchor: "target", windupSec: 1.0, commitSec: 0.2, recoverySec: 1.2, damage: 4, range: 260, radius: 120, iframeSec: 1.0 },
         { id: "charge", kind: "lane", windupSec: 0.85, commitSec: 0.6, recoverySec: 1.0, damage: 4, range: 380, length: 340, width: 60, dashSpeed: 460, iframeSec: 1.0 },
@@ -512,7 +512,7 @@ const roleRegistry = createRoleRegistry({
         // Drain: a marked circle under Crimson that hurts her and siphons blood back to the Cantor.
         { id: "chalice-siphon", kind: "circle", anchor: "target", windupSec: 0.95, commitSec: 0.25, recoverySec: 1.0, damage: 6, range: 340, radius: 82, iframeSec: 1.0 },
       ] },
-    final: { id: "final", name: "The Crimson Matriarch", baseRole: "miniboss", hp: 420, contactDamage: 4, speed: 68, threatWeight: 10, knockbackResist: 0.95, poise: 40, poiseRecoverSec: 4, staggerSec: 0.8, radius: 38, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
+    final: { id: "final", name: "The Crimson Matriarch", baseRole: "miniboss", hp: 1100, contactDamage: 4, speed: 68, threatWeight: 10, knockbackResist: 0.95, poise: 45, poiseRecoverSec: 4, staggerSec: 0.8, radius: 38, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
       attacks: [
         { id: "blood-slam", kind: "circle", anchor: "target", windupSec: 1.0, commitSec: 0.2, recoverySec: 1.0, damage: 5, range: 300, radius: 140, iframeSec: 1.0 },
         { id: "matriarch-charge", kind: "lane", windupSec: 0.85, commitSec: 0.6, recoverySec: 0.9, damage: 5, range: 420, length: 380, width: 64, dashSpeed: 480, iframeSec: 1.0 },
@@ -521,7 +521,36 @@ const roleRegistry = createRoleRegistry({
   },
 });
 const roles = createRoleController({ rng: E.rng, registry: roleRegistry });
-const swarm = createSwarmDirector({ rng: E.rng });
+// ---------- Defense & wave scaling (2026-12-23) ----------
+// Role armor lives in game code: the Enemy Roles registry validates and freezes its own fields and drops unknown keys such
+// as "armor", so per-role armor is kept here (the Iron Golem keeps its 0.45 as before).
+const ROLE_ARMOR = Object.freeze({
+  fodder: 0, ranged: 0, dasher: 0.20, bruiser: 0.40, miniboss: 0.35, final: 0.35,
+  enforcer_iron_golem: 0.45, enforcer_blood_cantor: 0,
+});
+// Wave HP scaling for every non-Enforcer role (bosses included): 1 + 0.25 * ring, ring = ringIndex().
+// ringIndex() at the Arch-Inquisitor (2:30 = 150 s) is 2 -> 1.50x (220 -> 330 HP);
+// at the Crimson Matriarch (6:00 = 360 s) it is 4 -> 2.00x (1100 -> 2200 HP). Rings top out at 5 (2.25x).
+const WAVE_HP_STEP = 0.25;
+function waveHpScale(ring) { return 1 + WAVE_HP_STEP * ring; }
+// Repeat Enforcers: each repeat appearance of an Enforcer type adds +30% of its base HP (1st = 1.0x, 2nd = 1.3x, 3rd = 1.6x).
+const REPEAT_ENFORCER_HP_STEP = 0.30;
+// Active non-boss crowd cap (was 46).
+const ACTIVE_CAP = 80;
+// Crowd cap 80 (2026-12-23): the engine's default density rings stop late crowds at a threat budget of 88 (about 45 bodies),
+// so the late rings get a bigger threat budget and higher heavy-role caps. Rings 0-2 (before 2:30) are the engine defaults,
+// so early waves are unchanged. Same ring ids / start times / spawn intervals / role weights as the defaults.
+const DR = (id, name, startSec, maxConcurrent, threatBudget, spawnIntervalSec, roleCaps, roleWeights) =>
+  ({ id, name, startSec, maxConcurrent, threatBudget, spawnIntervalSec, roleCaps, roleWeights });
+const DENSITY_RINGS_80 = [
+  DR("opening", "Ring 0 - Opening", 0, 8, 8, 2.4, { fodder: 8, bruiser: 0, ranged: 0, dasher: 0, miniboss: 0 }, { fodder: 6, bruiser: 0, ranged: 0, dasher: 0, miniboss: 0 }),
+  DR("first-pressure", "Ring 1 - First Pressure", 60, 16, 22, 1.8, { fodder: 16, bruiser: 3, ranged: 0, dasher: 0, miniboss: 0 }, { fodder: 6, bruiser: 2, ranged: 0, dasher: 0, miniboss: 0 }),
+  DR("mixed-threat", "Ring 2 - Mixed Threat", 150, 28, 36, 1.35, { fodder: 28, bruiser: 4, ranged: 4, dasher: 0, miniboss: 0 }, { fodder: 6, bruiser: 2, ranged: 1.5, dasher: 0, miniboss: 0 }),
+  DR("elite-check", "Ring 3 - Elite Check", 270, 58, 84, 1.05, { fodder: 58, bruiser: 9, ranged: 8, dasher: 5, miniboss: 1 }, { fodder: 7, bruiser: 2, ranged: 1.5, dasher: 1, miniboss: 0 }),
+  DR("swarm-squeeze", "Ring 4 - Swarm Squeeze", 390, 68, 118, 0.8, { fodder: 68, bruiser: 12, ranged: 11, dasher: 8, miniboss: 1 }, { fodder: 8, bruiser: 2, ranged: 1.5, dasher: 1.2, miniboss: 0 }),
+  DR("boss-gate", "Ring 5 - Boss Gate", 510, 84, 200, 0.7, { fodder: 84, bruiser: 16, ranged: 15, dasher: 12, miniboss: 1 }, { fodder: 9, bruiser: 2, ranged: 1.5, dasher: 1.5, miniboss: 0 }),
+];
+const swarm = createSwarmDirector({ rng: E.rng, table: { rings: DENSITY_RINGS_80 } });
 const waves = waveSpawner({
   seed: SEED + 11, viewport: { w: VIEW_W, h: VIEW_H }, margin: 60,
   bounds: { x: 40, y: 40, w: MAP_W - 80, h: MAP_H - 80 },
@@ -762,7 +791,16 @@ function ringIndex() { const t = combat.time; return t < 45 ? 0 : t < 110 ? 1 : 
 function spawnEnemy(roleId, x, y, infoKey) {
   const info = ENEMY_INFO[infoKey || roleId] || ENEMY_INFO.fodder;
   const id = "e" + (++enemySeq);
-  const actor = roles.spawn(roleId, { id, x, y });
+  // Per-instance HP: the scaled HP goes to this actor only (spawn opts.hp), so the shared role definition is never mutated.
+  const baseHp = roleRegistry.get(roleId).hp;
+  let scale = 1, appearance = 0;
+  const enfDef = ENFORCER_BY_ROLE[roleId];
+  if (enfDef) {
+    appearance = enforcerState[enfDef.id] ? enforcerState[enfDef.id].spawnCount : 0;   // 0-based: spawns so far of this type
+    scale = 1 + REPEAT_ENFORCER_HP_STEP * appearance;
+  } else scale = waveHpScale(ringIndex());
+  const scaledHp = Math.max(1, Math.round(baseHp * scale));
+  const actor = roles.spawn(roleId, scaledHp === baseHp ? { id, x, y } : { id, x, y, hp: scaledHp });
   const e = enemyPool.acquire();
   e.id = id; e.role = roleId; e.actor = actor; e.info = info;
   e.x = x; e.y = y; e.px = x; e.py = y; e.r = info.r;
@@ -772,6 +810,7 @@ function spawnEnemy(roleId, x, y, infoKey) {
   e.enforcer = ENFORCER_BY_ROLE[roleId] || null; e.sigilCd = 0; e.laneHit = false;
   e.exposedT = 0; e.suppressTimer = 0; e.lastHitAt = -99; e.hitCount = 0;
   e.xp = info.xp; e.speed = actor.definition ? info.r : 0; e.vx = 0; e.vy = 0;
+  e.hpScale = scale; e.appearance = enfDef ? appearance + 1 : 0; e.armorTagT = 0;
   enemies.push(e);
   combat.spawned++;
   if (!isWalkableAt(x, y)) combat.spawnOffWalkable++;
@@ -794,9 +833,9 @@ function stepSpawns(dt) {
   const live = enemies.filter((e) => !e.dead && !e.isBoss);
   // Opening minutes field a fuller nave than the engine's ring-0 cap of 8 so the attack patterns show early.
   const floorCap = combat.time < 45 ? 14 : combat.time < 110 ? 22 : 0;
-  const cap = Math.min(46, Math.max(floorCap, dn.maxActive + 2));
+  const cap = Math.min(ACTIVE_CAP, Math.max(floorCap, dn.maxActive + 2));
   const spawnDt = dt * (2.4 / dn.spawnIntervalSec);
-  const orders = waves.step(spawnDt, { player: hero, active: live.length + Math.max(0, 46 - cap) });
+  const orders = waves.step(spawnDt, { player: hero, active: live.length + Math.max(0, ACTIVE_CAP - cap) });
   const burst = ring >= 3 ? 3 : ring >= 1 ? 2 : 1;
   for (const sp of orders) {
     if (live.length >= cap) break;
@@ -836,9 +875,14 @@ function banner(text, sec, sub) { combat.banner = text; combat.bannerT = sec || 
 // Iron Golem armor: 45% damage reduction (always at least 1 damage) unless he is staggered or inside the 2 s exposed
 // window right after his seismic-stomp commit.
 function golemExposed(e) { return e.actor.state === "STAGGER" || e.exposedT > 0; }
+// Generalized role armor: every role's armor from ROLE_ARMOR, dropped to 0 while staggered (poise broken) and, for the
+// Iron Golem, during his 2 s post-stomp EXPOSED window.
+function baseArmorOf(e) { return ROLE_ARMOR[e.role] || 0; }
+function armorExposed(e) { return e.actor.state === "STAGGER" || (!!e.enforcer && e.enforcer.id === "iron_golem" && e.exposedT > 0); }
 function armorOf(e) {
-  if (!e.enforcer || e.enforcer.id !== "iron_golem") return 0;
-  return golemExposed(e) ? 0 : 0.45;
+  const base = baseArmorOf(e);
+  if (base <= 0) return 0;
+  return armorExposed(e) ? 0 : base;
 }
 function hurtEnemy(e, dmg, kx, ky, src) {
   if (e.dead) return false;
@@ -848,6 +892,7 @@ function hurtEnemy(e, dmg, kx, ky, src) {
   const res = roles.takeDamage(e.id, dealt, { knockbackX: kx, knockbackY: ky });
   e.hp = res.hp;
   e.hurtT = 0.14;
+  if (baseArmorOf(e) > 0) e.armorTagT = ARMOR_TAG_SEC;
   if (e.enforcer && e.enforcer.id === "blood_cantor") { e.suppressTimer = CANTOR_SUPPRESS_SEC; e.lastHitAt = combat.time; e.hitCount++; }
   if (armor > 0) {
     popup(e.x + (E.rng() - 0.5) * 12, e.y - e.info.h * 0.85, String(dealt), "#c9d0dc");
@@ -1073,6 +1118,7 @@ function stepEnemies(dt) {
     if (a.x !== e.x || a.y !== e.y) a.setPosition(e.x, e.y);
     if (e.x < hero.x - 4) e.facing = -1; else if (e.x > hero.x + 4) e.facing = 1;
     if (e.hurtT > 0) e.hurtT -= dt;
+    if (e.armorTagT > 0) e.armorTagT = Math.max(0, e.armorTagT - dt);
     if (e.contactCd > 0) e.contactCd -= dt;
     if (e.enforcer) {
       if (e.exposedT > 0) e.exposedT = Math.max(0, e.exposedT - dt);
@@ -1341,6 +1387,17 @@ function drawEnemy(e, ex, ey) {
   const h = e.info.h * sy * (e.dead ? 0.8 + 0.2 * fade : 1), w = e.info.w * sx * (e.dead ? 0.8 + 0.2 * fade : 1);
   drawSprite(ctx, img, ex, ey - bob, { w, h, anchorY: 1, flipX: e.facing > 0, alpha: fade });
   if (e.isBoss && !e.dead) drawBar(ctx, ex - 36, ey - e.info.h - 14, 72, 7, e.hp / e.maxHp, { bg: "rgba(10,4,8,0.8)", fill: e.enforcer ? "#8f8f9c" : "#c8102e" });
+  // Bosses (Arch-Inquisitor, Matriarch) keep a full ARMORED / EXPOSED tag above their bar, like the Enforcers.
+  if (!e.enforcer && e.isBoss && !e.dead && baseArmorOf(e) > 0) {
+    const ex2 = armorExposed(e);
+    nameTag(ctx, ex, ey - e.info.h - 26, ex2 ? "EXPOSED" : "ARMORED", ex2 ? "#ffb13c" : "#c9d0dc", { font: "bold 11px Georgia, serif" });
+  }
+  // Wardens / Vow-Hunters: only a small HP bar + short tag, and only while recently hurt or staggered, so big crowds stay clean.
+  if (!e.isBoss && !e.dead && baseArmorOf(e) > 0 && (e.armorTagT > 0 || e.actor.state === "STAGGER")) {
+    const ex2 = armorExposed(e);
+    drawBar(ctx, ex - 18, ey - e.info.h - 9, 36, 4, e.hp / e.maxHp, { bg: "rgba(10,4,8,0.75)", fill: ex2 ? "#ffb13c" : "#9aa3b2" });
+    nameTag(ctx, ex, ey - e.info.h - 19, ex2 ? "EXPOSED" : "ARMORED", ex2 ? "#ffb13c" : "#c9d0dc", { font: "bold 9px Georgia, serif" });
+  }
   if (e.enforcer && !e.dead) {
     const a = e.actor;
     const atk = (a.state === "WINDUP" || a.state === "COMMIT") ? a.currentAttack() : null;
@@ -1588,6 +1645,7 @@ const DOORWAY_KEEP_CLEAR = 170;
 let pitCollapsed = 0;
 const enforcerState = {};             // id -> { spawned, defeated, spawnCount, defeatedCount, enemyId, nextLevel }
 const CANTOR_SUPPRESS_SEC = 0.85;   // each hit on the Blood Cantor suppresses his healing for this long
+const ARMOR_TAG_SEC = 1.4;        // how long a hurt Warden / Vow-Hunter keeps its small armor bar + tag
 const GOLEM_EXPOSED_SEC = 2.0;      // Iron Golem armor stays down this long after his seismic-stomp commit
 
 // Pit placement: open room floor only (never in a doorway / narrow chokepoint): the centre and a ring of samples around the pit
@@ -2274,6 +2332,25 @@ if (typeof window !== "undefined") {
     hurtEnemyById(id, dmg) { const e = enemies.find((q) => q.id === String(id) && !q.dead); if (!e) return null; const before = e.hp; hurtEnemy(e, Number(dmg) || 1, 0, 0, "cleave"); return { before, after: e.hp, dealt: before - e.hp, dead: e.dead }; },
     setEnemyHp(id, hp) { const e = enemies.find((q) => q.id === String(id) && !q.dead); if (!e) return null; const cur = e.hp; if (Number(hp) < cur) return window.__booba.hurtEnemyById(id, cur - Number(hp)); healEnemy(e, Number(hp) - cur); return { before: cur, after: e.hp }; },
     spawnEnforcer(id) { const d = ENFORCER_DEFS[String(id)] || enforcerByParam(id) || ENFORCER_DEFS.iron_golem; const e = spawnEnforcer(d.id, { again: true }); return e ? e.id : null; },
+    // Read-only defense snapshot: role base stats, crowd cap, wave multiplier, repeat Enforcer counters, live enemies.
+    defense() {
+      const ring = ringIndex();
+      const live = enemies.filter((e) => !e.dead);
+      const dn = swarm.densityNow();
+      const floorCap = combat.time < 45 ? 14 : combat.time < 110 ? 22 : 0;
+      return {
+        roles: Object.fromEntries(roleRegistry.ids().map((id) => { const r = roleRegistry.get(id); return [id, { hp: r.hp, poise: r.poise, armor: ROLE_ARMOR[id] || 0, speed: r.speed, projectileSpeed: (r.attacks.find((a) => a.projectileSpeed !== undefined) || {}).projectileSpeed ?? null }]; })),
+        activeCap: ACTIVE_CAP, currentCap: Math.min(ACTIVE_CAP, Math.max(floorCap, dn.maxActive + 2)),
+        activeNonBoss: live.filter((e) => !e.isBoss).length,
+        time: +combat.time.toFixed(2), ring, wave: ring + 1, waveMultiplier: waveHpScale(ring), waveStep: WAVE_HP_STEP,
+        repeatStep: REPEAT_ENFORCER_HP_STEP,
+        swarmCounts: swarm.counts(enemies.filter((e) => !e.dead && !e.isBoss), ring), density: { maxActive: dn.maxActive, threatBudget: dn.threatBudget, roleCaps: dn.roleCaps }, swarmCounters: swarm.counters(),
+        enforcerSpawns: Object.fromEntries(Object.entries(enforcerState).map(([k, v]) => [k, v.spawnCount])),
+        enemies: live.map((e) => ({ id: e.id, role: e.role, hp: e.hp, maxHp: e.maxHp, baseHp: roleRegistry.get(e.role).hp, scale: +e.hpScale.toFixed(3), appearance: e.appearance, armor: armorOf(e), baseArmor: baseArmorOf(e), exposed: baseArmorOf(e) > 0 ? armorExposed(e) : null, state: e.actor.state, poise: e.actor.poise, armorTagT: +e.armorTagT.toFixed(2) })),
+      };
+    },
+    // Debug-only: jump the combat clock (wave / ring) so later-wave scaling can be inspected without waiting.
+    debugSetTime(t) { combat.time = Math.max(0, Number(t) || 0); return { time: combat.time, ring: ringIndex(), waveMultiplier: waveHpScale(ringIndex()) }; },
     pitSpotOk(x, y) { return pitSpotOk(Number(x), Number(y)); },
     placePitAt(x, y) { const p = placePit(Number(x), Number(y)); return p ? { x: p.x, y: p.y, open: p.open } : null; },
     moveHeroTo(x, y) {
