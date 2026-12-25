@@ -1135,6 +1135,18 @@
       "path": "sources/card-simp-ally-strip-raw.png",
       "sha256": "307ea7bfe2899cad6fd7f397420e37aaaa61bb1bbfab05041228eedba26b8842",
       "note": "Grok Imagine Video loop of the LET THEM SIMP choice card (keyframe provenance/sources/card-simp-ally-raw.jpg), 12 frames extracted at full video resolution and packed into one 5760x360 horizontal strip (12 x 480x360), lossless RGBA; adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame"
+    },
+    {
+      "id": "src.herostrip.idle",
+      "path": "sources/hero-idle-strip-raw.png",
+      "sha256": "a8ff9db5834c0bc3268dd344db0cf2093a313da6cbf14ca8d18e33747bbfec74",
+      "note": "Grok Imagine Video (built-in GenerateVideo) Crimson idle loop from assets/hero.png placed on a flat chroma backdrop (crimson-anim sources/crimson-idle-v1.mp4), 12 frames (ping-pong idle; source frames [1, 7, 13, 19, 25, 31, 37, 43, 49, 55, 61, 67]), each cut with Sprite Maker v1.2 cut-prop + green despill, aligned to one bottom-center foot anchor (y=1252) in uniform 1434x1265 cells, packed into one 17208x1265 horizontal strip, lossless RGBA; adopted via Sprite Maker v1.2; game.js draws frames with the engine sprite-mesh drawDeformedSprite (frame source crop); downscaled per cell with premultiplied Lanczos to 478x422 cells (5736x422 strip) because Sprite Maker v1.2 decode limit is 8192 px per side; still ~4x the in-game draw size"
+    },
+    {
+      "id": "src.herostrip.run",
+      "path": "sources/hero-run-strip-raw.png",
+      "sha256": "55b67eb6e9c04c2b7364cbff8215600fa254a295145e0d130ff622b9a8370c81",
+      "note": "Grok Imagine Video (built-in GenerateVideo) Crimson run loop from assets/hero.png placed on a flat chroma backdrop (crimson-anim sources/crimson-run-blue-v3.mp4), 12 frames (seamless run cycle; source frames [106, 107, 109, 110, 111, 113, 114, 115, 117, 118, 119, 121]), each cut with Sprite Maker v1.2 cut-prop + green despill, aligned to one bottom-center foot anchor (y=1252) in uniform 1434x1265 cells, packed into one 17208x1265 horizontal strip, lossless RGBA; adopted via Sprite Maker v1.2; game.js draws frames with the engine sprite-mesh drawDeformedSprite (frame source crop); downscaled per cell with premultiplied Lanczos to 478x422 cells (5736x422 strip) because Sprite Maker v1.2 decode limit is 8192 px per side; still ~4x the in-game draw size"
     }
   ],
   "steps": [
@@ -4399,6 +4411,30 @@
         "expectWidth": 5760,
         "expectHeight": 360
       }
+    },
+    {
+      "id": "adopt.herostrip.idle",
+      "op": "adopt",
+      "in": [
+        "src.herostrip.idle"
+      ],
+      "out": "hero-idle-strip",
+      "params": {
+        "expectWidth": 5736,
+        "expectHeight": 422
+      }
+    },
+    {
+      "id": "adopt.herostrip.run",
+      "op": "adopt",
+      "in": [
+        "src.herostrip.run"
+      ],
+      "out": "hero-run-strip",
+      "params": {
+        "expectWidth": 5736,
+        "expectHeight": 422
+      }
     }
   ],
   "outputs": [
@@ -5415,6 +5451,16 @@
     {
       "file": "assets/card-simp-ally-strip.png",
       "from": "card-simp-ally-strip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/hero-idle-strip.png",
+      "from": "hero-idle-strip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/hero-run-strip.png",
+      "from": "hero-run-strip",
       "kind": "declared-source"
     }
   ],

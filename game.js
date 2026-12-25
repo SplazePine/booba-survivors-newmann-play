@@ -17,6 +17,8 @@ import {
   createWeaponProgression, resolveWeaponStats, resolveVisualProfile,
   stepBehaviors, hopBob, swingCurve,
   createAudio,
+  // Crimson combo animation (2026-12-25): sprite-mesh swing follow-through + hit recoil.
+  createMeshGrid, resetMesh, drawDeformedSprite, applyHitRecoil, applySwingFollowThrough, MESH_PRESETS,
 } from "./vendor/newmann.js";
 import * as SPRITE_HELPERS from "./vendor/newmann.js";
 // Scarlet Nave stage theme (2026-12-23): deterministic SNES-style track played through the engine Audio System music bus.
@@ -273,6 +275,8 @@ const ART = {
   stanchionVelvetRopeH: "./assets/stanchion-velvet-rope-h.png",
   stanchionVelvetRopeV: "./assets/stanchion-velvet-rope-v.png",
   hero: "./assets/hero.png",
+  heroIdle: "./assets/hero-idle-strip.png?v=crimsonanim1",
+  heroRun: "./assets/hero-run-strip.png?v=crimsonanim1",
   shadow: "./assets/shadow.png",
   thrall: "./assets/covenant-thrall.png",
   warden: "./assets/covenant-warden.png",
@@ -1027,6 +1031,7 @@ function hurtHero(dmg, fromX, fromY) {
   const hs = health.snapshot();
   hero.hp = hs.hp;
   combat.heroIframe = 0.7; combat.heroHurtT = 0.18;
+  triggerHeroRecoil(Number.isFinite(fromX) && fromX !== hero.x ? (hero.x - fromX > 0 ? 1 : -1) : -hero.facing);
   combat.attackEvents.heroHits++;
   popup(hero.x, hero.y - HERO_H - 6, "-" + Math.max(1, Math.round(dmg)), "#ff5a6e");
   sparkBurst(hero.x, hero.y - HERO_H * 0.5, 7, ["#ff5a6e", "#a30f2c", "#6e0b1e"]);
@@ -1062,6 +1067,7 @@ function doCleave() {
   if (tgt) ang = Math.atan2((tgt.y - tgt.info.h * 0.4) - cy, tgt.x - cx);
   combat.aim = ang;
   if (Math.cos(ang) < -0.2) hero.facing = -1; else if (Math.cos(ang) > 0.2) hero.facing = 1;
+  triggerHeroSwing(Math.cos(ang) < 0 ? -1 : 1);
   const reach = st.reach;
   const half = st.halfArc || 0.46;
   const arcs = vis.arcs;
@@ -2249,6 +2255,7 @@ function step(dt) {
   if (mx < 0) hero.facing = -1; else if (mx > 0) hero.facing = 1;
   hero.moving = moving;
   if (moving) hero.walkT += dt;
+  stepHeroAnim(dt);
   stepCombat(dt);
   stepSimps(dt);
 
@@ -2642,17 +2649,95 @@ function drawPost(p) {
   drawSprite(ctx, IMG.stanchionVelvetPost, Math.round(p.x), Math.round(p.y) + 2, { w: postWidth(), h: POST_H, anchorY: 1 });
 }
 
+// ======================= Crimson combo animation (?v=crimsonanim1, 2026-12-25) =======================
+// Grok Imagine Idle (12 frames, ping-pong) and Run (12 frames, seamless loop) strips, 478x422 cells, feet planted on a
+// shared bottom anchor (y=1252). Layered with the engine's sprite-mesh swing follow-through (each Crimson Cleave) and
+// hit recoil (each hurtHero). Pure raw sprites: no tint, flash, outline or wash.
+const HERO_STRIP_FRAMES = 12;
+const HERO_CELL_W = 478, HERO_CELL_H = 422;   // shipped cells (full-res 1434x1265 master downscaled; Sprite Maker decode limit 8192 px)
+const HERO_STRIP_FOOT_Y = 1252 * 422 / 1265; // lowest opaque foot pixel inside a cell
+const HERO_STRIP_BODY_H = 1232 * 422 / 1265; // idle content height (top 21 .. feet 1252 at full res), matched to hero.png's body
+const HERO_PNG_BODY_FRAC = 1011 / 1024;  // hero.png content height / image height
+const HERO_RUN_STRIDE_PX = 150;          // world px travelled per full run cycle at base speed
+const HERO_IDLE_FPS = 9;
+const HERO_SWING_DUR = 0.9, HERO_RECOIL_DUR = 0.6;
+const heroAnim = {
+  idleT: 0, runPhase: 0, clip: "idle", frame: 0,
+  swingT: -1, swingDir: 1, recoilT: -1, recoilDir: 1,
+  swings: 0, recoils: 0, mesh: null, lastMesh: "none", lastDrawn: 0,
+};
+function heroStripReady() { return !!(IMG.heroIdle && IMG.heroRun); }
+function heroIdleFrame() {
+  const n = HERO_STRIP_FRAMES, span = (n - 1) * 2;
+  const k = Math.floor(heroAnim.idleT * HERO_IDLE_FPS) % span;
+  return k < n ? k : span - k;
+}
+function heroRunFrame() {
+  const p = heroAnim.runPhase - Math.floor(heroAnim.runPhase);
+  return Math.min(HERO_STRIP_FRAMES - 1, Math.floor(p * HERO_STRIP_FRAMES));
+}
+function stepHeroAnim(dt) {
+  heroAnim.idleT += dt;
+  if (hero.moving) {
+    // Stride phase follows actual distance travelled, so Haste / Simp Haste visibly speeds the stride up.
+    const dist = Math.hypot(hero.x - hero.px, hero.y - hero.py);
+    heroAnim.runPhase += dist / HERO_RUN_STRIDE_PX;
+  }
+  if (heroAnim.swingT >= 0) { heroAnim.swingT += dt; if (heroAnim.swingT > HERO_SWING_DUR) heroAnim.swingT = -1; }
+  if (heroAnim.recoilT >= 0) { heroAnim.recoilT += dt; if (heroAnim.recoilT > HERO_RECOIL_DUR) heroAnim.recoilT = -1; }
+}
+function triggerHeroSwing(dirX) {
+  heroAnim.swingT = 0; heroAnim.swingDir = dirX < 0 ? -1 : 1; heroAnim.swings++;
+}
+function triggerHeroRecoil(dirX) {
+  heroAnim.recoilT = 0; heroAnim.recoilDir = dirX < 0 ? -1 : 1; heroAnim.recoils++;
+}
+
 function drawHero(hx, hy) {
   if (IMG.shadow) drawDecal(ctx, IMG.shadow, hx, hy + 2, HERO_H * 0.62, HERO_H * 0.24, 0.5);
-  const img = IMG.hero;
-  if (!img) return;
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const bob = hero.moving ? bobOffset(hero.walkT, 11, 2.2) : bobOffset(tick / 60, 2.2, 0.8);
-  const w = HERO_H * iw / ih;
-  // Pure raw sprite: no tint, no flash, no rim.
-  const hurt = combat.heroHurtT > 0 ? combat.heroHurtT / 0.18 : 0;
   const blink = combat.heroIframe > 0 && Math.floor(combat.heroIframe * 14) % 2 === 1 ? 0.55 : 1;
-  drawSprite(ctx, img, hx, hy - Math.abs(bob), { w: w * (1 + 0.08 * hurt), h: HERO_H * (1 - 0.07 * hurt), anchorY: 1, flipX: hero.facing < 0, alpha: blink });
+  if (!heroStripReady()) {
+    const img = IMG.hero;
+    if (!img) return;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const bob = hero.moving ? bobOffset(hero.walkT, 11, 2.2) : bobOffset(tick / 60, 2.2, 0.8);
+    const w = HERO_H * iw / ih;
+    // Pure raw sprite: no tint, no flash, no rim.
+    const hurt = combat.heroHurtT > 0 ? combat.heroHurtT / 0.18 : 0;
+    drawSprite(ctx, img, hx, hy - Math.abs(bob), { w: w * (1 + 0.08 * hurt), h: HERO_H * (1 - 0.07 * hurt), anchorY: 1, flipX: hero.facing < 0, alpha: blink });
+    return;
+  }
+  const running = !!hero.moving;
+  const sheet = running ? IMG.heroRun : IMG.heroIdle;
+  const frame = running ? heroRunFrame() : heroIdleFrame();
+  heroAnim.clip = running ? "run" : "idle";
+  heroAnim.frame = frame;
+  // Scale so the idle body matches the old hero.png body height at HERO_H; feet sit where hero.png's feet sat.
+  const dh = HERO_H * HERO_PNG_BODY_FRAC * HERO_CELL_H / HERO_STRIP_BODY_H;
+  const dw = dh * HERO_CELL_W / HERO_CELL_H;
+  const footBelow = HERO_H * (1 - 4 / 1024);
+  const bottom = hy + (HERO_CELL_H - HERO_STRIP_FOOT_Y) * dh / HERO_CELL_H - (HERO_H - footBelow);
+  const top = bottom - dh;
+  if (!heroAnim.mesh) heroAnim.mesh = createMeshGrid(MESH_PRESETS.hero.cols, MESH_PRESETS.hero.rows);
+  const mesh = heroAnim.mesh;
+  mesh.source = { sx: frame * HERO_CELL_W, sy: 0, sw: HERO_CELL_W, sh: HERO_CELL_H };
+  resetMesh(mesh);
+  // Recoil wins over a swing while both are active (a hit interrupts the follow-through).
+  let pose = "none";
+  if (heroAnim.recoilT >= 0) {
+    applyHitRecoil(mesh, { dirX: heroAnim.recoilDir, intensity: 1, phase: heroAnim.recoilT, anchorY: 1 });
+    pose = "hitRecoil";
+  } else if (heroAnim.swingT >= 0) {
+    applySwingFollowThrough(mesh, { dirX: heroAnim.swingDir, intensity: 1, phase: heroAnim.swingT, anchorY: 1 });
+    pose = "swingFollowThrough";
+  }
+  heroAnim.lastMesh = pose;
+  const flip = hero.facing < 0 ? -1 : 1;
+  // Draw in hero-local space so a left-facing flip mirrors the mesh pose together with the sprite.
+  withTransform(ctx, hx, hy, 0, flip, 1, () => {
+    const st = drawDeformedSprite(ctx, sheet, mesh, { x: -dw / 2, y: top - hy, w: dw, h: dh }, { alpha: blink, uvInsetPx: 1, clampUV: true });
+    heroAnim.lastDrawn = st && st.drawn ? st.drawn : 0;
+  });
 }
 
 // ======================= Minimap (top-right): Survivors Map v1.4 drawMinimap =======================
@@ -3383,6 +3468,17 @@ function rangeReport() {
 }
 if (typeof window !== "undefined") {
   window.__booba = {
+    heroAnim() {
+      return {
+        clip: heroAnim.clip, frame: heroAnim.frame, idleT: +heroAnim.idleT.toFixed(3), runPhase: +heroAnim.runPhase.toFixed(3),
+        moving: hero.moving, facing: hero.facing, speed: +Math.hypot(hero.vx, hero.vy).toFixed(1),
+        mesh: heroAnim.lastMesh, swingT: +heroAnim.swingT.toFixed(3), recoilT: +heroAnim.recoilT.toFixed(3),
+        swings: heroAnim.swings, recoils: heroAnim.recoils, triangles: heroAnim.lastDrawn,
+        strips: heroStripReady(), mode,
+        idle: IMG.heroIdle ? [IMG.heroIdle.naturalWidth || IMG.heroIdle.width, IMG.heroIdle.naturalHeight || IMG.heroIdle.height] : null,
+        run: IMG.heroRun ? [IMG.heroRun.naturalWidth || IMG.heroRun.width, IMG.heroRun.naturalHeight || IMG.heroRun.height] : null,
+      };
+    },
     abyss() {
       return {
         parallax: ABYSS_PARALLAX, hoardTile: HOARD_TILE, vaultTile: VAULT_TILE, piles: abyssStats.piles, pileCells: abyssStats.pileCells, hoardDraws: abyssStats.hoardDraws, hoardTiles: abyssStats.hoardTiles,
