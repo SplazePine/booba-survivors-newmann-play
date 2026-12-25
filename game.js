@@ -306,14 +306,20 @@ const ART = {
   ironGolem: "./assets/enforcer-iron-golem.png",
   bloodCantor: "./assets/enforcer-blood-cantor.png",
   // Gold abyss (2026-12-25): the crater shaft now shows dimmed gold, a goblet and a sword deep below (Grok Imagine edit, Sprite Maker cutProp).
-  abyssPit: "./assets/abyss-pit-crater-gold.png?v=goldabyss1",
+  abyssPit: "./assets/abyss-pit-crater-gold.png?v=goldabyss2",
   // Gold abyss (2026-12-25): seamless Grok Imagine treasure hoard + carved slate underside ledge (Sprite Maker v1.2 seamless / crop).
-  abyssGoldHoard: "./assets/abyss-gold-hoard.png?v=goldabyss1",
-  abyssStoneLedge: "./assets/abyss-stone-ledge.png?v=goldabyss1",
+  // Gold abyss v2 (2026-12-25): high-altitude coin-sea base + three distant treasure landmark clusters (Grok Imagine, Sprite Maker v1.2).
+  abyssCoinSea: "./assets/abyss-coin-sea.png?v=goldabyss2",
+  abyssLandmarkArmor: "./assets/abyss-landmark-armor.png?v=goldabyss2",
+  abyssLandmarkChalices: "./assets/abyss-landmark-chalices.png?v=goldabyss2",
+  abyssLandmarkBlades: "./assets/abyss-landmark-blades.png?v=goldabyss2",
+  abyssStoneLedge: "./assets/abyss-stone-ledge.png?v=goldabyss2",
   // Scarlet Nave traps (2026-12-25): Grok Imagine spike grates + gargoyle dart emitter + dart bolt, Sprite Maker v1.2 cutProp.
   trapSpikeIdle: "./assets/trap-spike-idle.png?v=traps1",
   trapSpikeWarn: "./assets/trap-spike-warn.png?v=traps1",
   trapSpikeActive: "./assets/trap-spike-active.png?v=traps1",
+  trapSpikeBlades: "./assets/trap-spike-blades.png?v=goldabyss2-spikes2",
+  trapSpikeBlade: "./assets/trap-spike-blade.png?v=goldabyss2-spikes2",
   trapDartEmitter: "./assets/trap-dart-emitter.png?v=traps1",
   trapDartBolt: "./assets/trap-dart-bolt.png?v=traps1",
 };
@@ -2111,15 +2117,16 @@ function drawFloorDirect(vx, vy, vw = VIEW_W, vh = VIEW_H, tc = ctx) {
 }
 
 // ======================= Gold treasure abyss under Scarlet Nave (2026-12-25) =======================
+// v2 depth pass: high-altitude coin sea + sparse distant treasure landmarks, scrolling at 0.38x camera speed.
 // Layer 0: seamless Grok Imagine hoard (coins, goblets, armor, crowns, swords) scrolling at 0.6x camera speed (parallax),
 // Layer 0b: warm dark-amber depth haze, Layer 0c: deterministic coin glints + rising warm motes. All drawn BEFORE the
 // cached stone floor (transparent outside walkable cells), so they only ever show in the abyss and inside open craters.
-const ABYSS_PARALLAX = 0.6;
-const HOARD_TILE = 600;             // world px per hoard repeat: coins, goblets, armor and swords read clearly
+const ABYSS_PARALLAX = 0.38;          // v2: slower scroll = deeper abyss (v1 was 0.6)
+const HOARD_TILE = 760;             // v2: coin-sea repeat; coins are tiny, so the pit reads far below
 const LEDGE_SOUTH_H = 24;          // south-facing vertical stone thickness (world px)
 const LEDGE_SIDE_W = 9;            // east / west rim thickness
 const LEDGE_NORTH_H = 6;           // north rim thickness
-const abyssStats = { hoardDraws: 0, hoardTiles: 0, glints: 0, motes: 0, edgeDraws: 0, ledgeRuns: { south: 0, north: 0, west: 0, east: 0 } };
+const abyssStats = { hoardDraws: 0, hoardTiles: 0, landmarks: 0, glints: 0, motes: 0, edgeDraws: 0, ledgeRuns: { south: 0, north: 0, west: 0, east: 0 } };
 
 // Bake the big hoard + ledge sources once near their on-screen HD size so each frame is a cheap 1:1 blit.
 function bakeAbyssArt() {
@@ -2134,7 +2141,13 @@ function bakeAbyssArt() {
     drawSprite(g, src, w / 2, h / 2, { w, h });
     IMG[key] = c;
   };
-  bake("abyssGoldHoard", HOARD_TILE, HOARD_TILE);
+  bake("abyssCoinSea", HOARD_TILE, HOARD_TILE);
+  for (const k of LANDMARK_KEYS) {
+    const src = HD_SRC[k] || IMG[k];
+    if (!src) continue;
+    const iw = src.naturalWidth || src.width, ih = src.naturalHeight || src.height;
+    bake(k, LANDMARK_BAKE_H * iw / ih, LANDMARK_BAKE_H);
+  }
   const ledge = HD_SRC.abyssStoneLedge || IMG.abyssStoneLedge;
   if (ledge) {
     const lw = ledge.naturalWidth || ledge.width, lh = ledge.naturalHeight || ledge.height;
@@ -2144,8 +2157,40 @@ function bakeAbyssArt() {
 }
 hdCaches.push(() => { bakeAbyssArt(); });
 
+// Distant treasure landmarks: sparse, irregular, deterministic placements in parallax space (hash01 only).
+const LANDMARK_KEYS = ["abyssLandmarkArmor", "abyssLandmarkChalices", "abyssLandmarkBlades"];
+const LANDMARK_BAKE_H = 220;        // largest on-screen landmark height, baked once
+const LANDMARK_CELL = 340;         // v2: denser candidates so narrow side pits still catch a landmark
+function drawAbyssLandmarks(rx, ry, ox, oy) {
+  let draws = 0, n = 0;
+  const px0 = rx - ox, py0 = ry - oy;
+  const cx0 = Math.floor(px0 / LANDMARK_CELL) - 1, cx1 = Math.floor((px0 + VIEW_W) / LANDMARK_CELL) + 1;
+  const cy0 = Math.floor(py0 / LANDMARK_CELL) - 1, cy1 = Math.floor((py0 + VIEW_H) / LANDMARK_CELL) + 1;
+  for (let cy = cy0; cy <= cy1; cy++) {
+    for (let cx = cx0; cx <= cx1; cx++) {
+      if (hash01(cx, cy, 31) < 0.22) continue; // some cells stay plain coin sea
+      const img = IMG[LANDMARK_KEYS[Math.floor(hash01(cx, cy, 32) * LANDMARK_KEYS.length) % LANDMARK_KEYS.length]];
+      if (!img) continue;
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      const h = 112 + hash01(cx, cy, 33) * 46; // distant but readable through the depth haze
+      const w = h * iw / ih;
+      const x = cx * LANDMARK_CELL + (0.15 + 0.7 * hash01(cx, cy, 34)) * LANDMARK_CELL + ox;
+      const y = cy * LANDMARK_CELL + (0.15 + 0.7 * hash01(cx, cy, 35)) * LANDMARK_CELL + oy;
+      if (x + w < rx - 40 || x - w > rx + VIEW_W + 40 || y + w < ry - 40 || y - w > ry + VIEW_H + 40) continue;
+      const ang = (hash01(cx, cy, 36) - 0.5) * 1.6;
+      const flip = hash01(cx, cy, 37) < 0.5 ? -1 : 1;
+      withTransform(ctx, x, y, ang, flip, 1, () => {
+        drawSprite(ctx, img, 0, 0, { w, h, alpha: 1 });
+      });
+      draws++; n++;
+    }
+  }
+  abyssStats.landmarks = n;
+    return draws;
+}
+
 function drawGoldAbyss(vx, vy) {
-  const img = IMG.abyssGoldHoard;
+  const img = IMG.abyssCoinSea;
   let draws = 0, tiles = 0;
   const rx = Math.round(vx), ry = Math.round(vy);
   if (img) {
@@ -2160,14 +2205,16 @@ function drawGoldAbyss(vx, vy) {
         tiles++;
       }
     }
-    draws++;
+    draws += tiles;
   } else {
     drawRect(ctx, rx, ry, VIEW_W, VIEW_H, VOID);
     draws++;
   }
-  // Depth haze: warm dark umber, then a second deeper pass, so the hoard sits far below and combat stays readable.
-  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#1c0e06", 0.46);
-  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#0a0503", 0.22);
+  // Landmarks sit on the coin sea BEFORE the depth haze, so sunken clusters inherit the same atmospheric depth.
+  if (img) draws += drawAbyssLandmarks(rx, ry, ox0(rx), oy0(ry));
+  // v2: deeper warm dark-amber + charcoal haze so the hoard reads far below, while the gold still glows through.
+  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#1a0b05", 0.41);
+  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#070403", 0.20);
   draws += 2;
   draws += drawAbyssGlints(rx, ry, ox0(rx), oy0(ry));
   abyssStats.hoardDraws = draws;
@@ -2178,7 +2225,7 @@ function ox0(rx) { return rx * (1 - ABYSS_PARALLAX); }
 function oy0(ry) { return ry * (1 - ABYSS_PARALLAX); }
 
 // Deterministic glints and motes, anchored to the parallax hoard and driven by the sim clock (combat.time).
-const GLINT_CELL = 120, MOTE_CELL = 170;
+const GLINT_CELL = 150, MOTE_CELL = 230; // v2: sparser, smaller, distant
 function drawAbyssGlints(rx, ry, ox, oy) {
   const t = combat.time;
   let draws = 0, glints = 0, motes = 0;
@@ -2188,17 +2235,17 @@ function drawAbyssGlints(rx, ry, ox, oy) {
   const cy0 = Math.floor(py0 / GLINT_CELL) - 1, cy1 = Math.floor((py0 + VIEW_H) / GLINT_CELL) + 1;
   for (let cy = cy0; cy <= cy1; cy++) {
     for (let cx = cx0; cx <= cx1; cx++) {
-      if (hash01(cx, cy, 11) < 0.45) continue; // only some cells carry a glint
+      if (hash01(cx, cy, 11) < 0.6) continue; // only some cells carry a glint
       const gx = cx * GLINT_CELL + hash01(cx, cy, 12) * GLINT_CELL + ox;
       const gy = cy * GLINT_CELL + hash01(cx, cy, 13) * GLINT_CELL + oy;
       const phase = hash01(cx, cy, 14) * Math.PI * 2;
       const speed = 1.1 + hash01(cx, cy, 15) * 1.3;
       const tw = Math.sin(t * speed + phase);
-      const a = Math.max(0, tw) ** 3 * 0.85;
+      const a = Math.max(0, tw) ** 3 * 0.6;
       if (a < 0.04) continue;
-      const s = 2.2 + 2.4 * a;
-      drawRect(ctx, gx - s, gy - 0.6, s * 2, 1.2, "#ffe6a0", a);
-      drawRect(ctx, gx - 0.6, gy - s, 1.2, s * 2, "#fff3c8", a);
+      const s = 1.2 + 1.2 * a;
+      drawRect(ctx, gx - s, gy - 0.4, s * 2, 0.8, "#ffe6a0", a);
+      drawRect(ctx, gx - 0.4, gy - s, 0.8, s * 2, "#fff3c8", a);
       draws += 2; glints++;
     }
   }
@@ -2212,8 +2259,8 @@ function drawAbyssGlints(rx, ry, ox, oy) {
       const sway = Math.sin(t * 0.7 + hash01(cx, cy, 25) * 6.28) * 5;
       const x = bx + sway + ox, y = by - rise + oy;
       if (x < rx - 4 || x > rx + VIEW_W + 4 || y < ry - 4 || y > ry + VIEW_H + 4) continue;
-      const a = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.3 + hash01(cx, cy, 26) * 6.28));
-      drawRect(ctx, x, y, 2, 2, "#f2c46a", a);
+      const a = 0.10 + 0.09 * (0.5 + 0.5 * Math.sin(t * 1.3 + hash01(cx, cy, 26) * 6.28));
+      drawRect(ctx, x, y, 1.3, 1.3, "#f2c46a", a);
       draws++; motes++;
     }
   }
@@ -2251,10 +2298,12 @@ function drawAbyssEdges(gx0, gx1, gy0, gy1, tc) {
       if (edge && rs < 0) rs = gx;
       if (!edge && rs >= 0) {
         const x = rs * CS, w = (gx - rs) * CS, y = (gy + 1) * CS;
-        drawRect(tc, x - 2, y + LEDGE_SOUTH_H - 2, w + 4, 16, "#050302", 0.34);
-        drawRect(tc, x - 1, y + LEDGE_SOUTH_H - 1, w + 2, 9, "#050302", 0.34);
-        drawRect(tc, x, y + LEDGE_SOUTH_H, w, 4, "#050302", 0.3);
-        draws += 3 + drawLedgeStrip(tc, x, y, w, LEDGE_SOUTH_H, false);
+        // v2: long recessed drop shadow fading down into the pit (sheer drop).
+        const sy0 = y + LEDGE_SOUTH_H;
+        // Bands abut exactly (height == step) so semi-transparent overlaps cannot print horizontal seam lines.
+        for (let i = 0; i < 12; i++) { drawRect(tc, x - 2, sy0 + i * 8, w + 4, 8, "#030101", 0.66 * (1 - i / 12) ** 1.5); draws++; }
+        drawRect(tc, x - 1, sy0 - 1, w + 2, 1, "#020101", 0.55);
+        draws += 1 + drawLedgeStrip(tc, x, y, w, LEDGE_SOUTH_H, false);
         runs.south++; rs = -1;
       }
     }
@@ -2267,7 +2316,7 @@ function drawAbyssEdges(gx0, gx1, gy0, gy1, tc) {
       if (edge && rs < 0) rs = gx;
       if (!edge && rs >= 0) {
         const x = rs * CS, w = (gx - rs) * CS, y = gy * CS - LEDGE_NORTH_H;
-        drawRect(tc, x, y - 4, w, 4, "#050302", 0.3);
+        for (let i = 0; i < 5; i++) { drawRect(tc, x, y - (i + 1) * 6, w, 6, "#040201", 0.42 * (1 - i / 5) ** 1.3); draws++; }
         draws += 1 + drawLedgeStrip(tc, x, y, w, LEDGE_NORTH_H, true);
         runs.north++; rs = -1;
       }
@@ -2284,11 +2333,11 @@ function drawAbyssEdges(gx0, gx1, gy0, gy1, tc) {
           const y = rs * CS, h = (gy - rs) * CS;
           if (side === "west") {
             const x = gx * CS - LEDGE_SIDE_W;
-            drawRect(tc, x - 4, y, 4, h, "#050302", 0.3);
+            for (let i = 0; i < 6; i++) { drawRect(tc, x - (i + 1) * 6, y, 6, h, "#040201", 0.46 * (1 - i / 6) ** 1.3); draws++; }
             draws += 1 + drawSideLedge(tc, x, y, LEDGE_SIDE_W, h);
           } else {
             const x = (gx + 1) * CS;
-            drawRect(tc, x + LEDGE_SIDE_W, y, 4, h, "#050302", 0.3);
+            for (let i = 0; i < 6; i++) { drawRect(tc, x + LEDGE_SIDE_W + i * 6, y, 6, h, "#040201", 0.46 * (1 - i / 6) ** 1.3); draws++; }
             draws += 1 + drawSideLedge(tc, x, y, LEDGE_SIDE_W, h);
           }
           runs[side]++; rs = -1;
@@ -2677,15 +2726,39 @@ function resetTraps() {
 }
 
 // ---------- Trap drawing (Sprite System helpers only) ----------
+// Long forged iron blades (Grok Imagine, Sprite Maker v1.2 cutProp) drawn in two rows, bases planted inside the idle grate,
+// back row rising well above the top edge of the stone frame. Full size for the whole active window (no squash).
+const SPIKE_BLADE_ROWS = Object.freeze([
+  { n: 3, w: 0.130, base: 0.50, shift: 0 },     // back row: 3 thick blades, rising well above the stone frame
+  { n: 4, w: 0.135, base: 0.82, shift: 0 },     // front row: 4 thick blades, bases planted inside the grate
+]);
+const SPIKE_BLADE_SPAN = 0.66;   // row span as a fraction of grate width (inside the stone frame)
+function drawSpikeBlades(tr, gh) {
+  const img = IMG.trapSpikeBlade;
+  if (!img) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const top = tr.y - gh / 2;
+  for (const row of SPIKE_BLADE_ROWS) {
+    const w = SPIKE_W * row.w, h = w * ih / iw;
+    const span = SPIKE_W * SPIKE_BLADE_SPAN;
+    for (let i = 0; i < row.n; i++) {
+      const cx = tr.x - span / 2 + span * (i + 0.5) / row.n + SPIKE_W * row.shift;
+      drawSprite(ctx, img, cx, top + gh * row.base, { w, h, anchorY: 1 });
+    }
+  }
+}
 function drawSpikeTraps() {
   const t = combat.time;
   for (const tr of spikeTraps) {
     const ph = spikePhaseAt(t, tr.phase);
-    const key = ph.phase === "active" ? "trapSpikeActive" : (ph.phase === "warn" || ph.phase === "retract") ? "trapSpikeWarn" : "trapSpikeIdle";
+    // Long-spike pass (2026-12-25): the active state keeps the stationary idle grate and raises the long blade rows out of it.
+    const key = ph.phase === "active" ? "trapSpikeIdle" : (ph.phase === "warn" || ph.phase === "retract") ? "trapSpikeWarn" : "trapSpikeIdle";
     const img = IMG[key];
     if (!img) continue;
     const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-    drawDecal(ctx, img, tr.x, tr.y, SPIKE_W, SPIKE_W * ih / iw, 1, 0);
+    const gh = SPIKE_W * ih / iw;
+    drawDecal(ctx, img, tr.x, tr.y, SPIKE_W, gh, 1, 0);
+    if (ph.phase === "active") drawSpikeBlades(tr, gh);
     if (ph.phase === "warn") {
       // Subtle crimson telegraph ring that tightens as the spikes rise.
       const k = 1 - ph.left / SPIKE_WARN;
@@ -2816,10 +2889,11 @@ if (typeof window !== "undefined") {
       return {
         parallax: ABYSS_PARALLAX, hoardTile: HOARD_TILE, hoardDraws: abyssStats.hoardDraws, hoardTiles: abyssStats.hoardTiles,
         floorBakes, floorCacheTransparent: true, floorCells: stats.floorCells,
-        glints: abyssStats.glints, motes: abyssStats.motes, edgeDraws: abyssStats.edgeDraws, ledgeRuns: { ...abyssStats.ledgeRuns },
+        landmarks: abyssStats.landmarks, glints: abyssStats.glints, motes: abyssStats.motes, edgeDraws: abyssStats.edgeDraws, ledgeRuns: { ...abyssStats.ledgeRuns },
         ledge: { south: LEDGE_SOUTH_H, side: LEDGE_SIDE_W, north: LEDGE_NORTH_H },
         assets: {
-          hoard: IMG.abyssGoldHoard ? { w: IMG.abyssGoldHoard.naturalWidth || IMG.abyssGoldHoard.width, h: IMG.abyssGoldHoard.naturalHeight || IMG.abyssGoldHoard.height } : null,
+          hoard: IMG.abyssCoinSea ? { w: IMG.abyssCoinSea.naturalWidth || IMG.abyssCoinSea.width, h: IMG.abyssCoinSea.naturalHeight || IMG.abyssCoinSea.height } : null,
+          landmarks: LANDMARK_KEYS.map((k) => IMG[k] ? { key: k, w: IMG[k].naturalWidth || IMG[k].width, h: IMG[k].naturalHeight || IMG[k].height } : null),
           ledge: IMG.abyssStoneLedge ? { w: IMG.abyssStoneLedge.naturalWidth || IMG.abyssStoneLedge.width, h: IMG.abyssStoneLedge.naturalHeight || IMG.abyssStoneLedge.height } : null,
           crater: IMG.abyssPit ? { w: IMG.abyssPit.naturalWidth || IMG.abyssPit.width, h: IMG.abyssPit.naturalHeight || IMG.abyssPit.height } : null,
         },
