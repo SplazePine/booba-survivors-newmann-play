@@ -314,6 +314,11 @@ const ART = {
   abyssLandmarkChalices: "./assets/abyss-landmark-chalices.png?v=goldabyss2",
   abyssLandmarkBlades: "./assets/abyss-landmark-blades.png?v=goldabyss2",
   abyssStoneLedge: "./assets/abyss-stone-ledge.png?v=goldabyss2",
+  // Gold abyss v3 (2026-12-25): dark stone treasure-vault floor + three new treasure-pile props (Grok Imagine, Sprite Maker v1.2).
+  abyssVaultFloor: "./assets/abyss-vault-floor.png?v=goldabyss3",
+  abyssPileCoinsLarge: "./assets/abyss-pile-coins-large.png?v=goldabyss3",
+  abyssPileChestHoard: "./assets/abyss-pile-chest-hoard.png?v=goldabyss3",
+  abyssPileCrownRelics: "./assets/abyss-pile-crown-relics.png?v=goldabyss3",
   // Scarlet Nave traps (2026-12-25): Grok Imagine spike grates + gargoyle dart emitter + dart bolt, Sprite Maker v1.2 cutProp.
   trapSpikeIdle: "./assets/trap-spike-idle.png?v=traps1",
   trapSpikeWarn: "./assets/trap-spike-warn.png?v=traps1",
@@ -1808,7 +1813,7 @@ const ENFORCER_DEFS = Object.freeze({
     name: "IRON GOLEM",
     roleId: "enforcer_iron_golem",
     param: "1",
-    spawnRule: { kind: "level", firstLevel: 10, repeatEvery: 10 },
+    spawnRule: { kind: "level", firstLevel: 10, repeatEvery: 5, skipLevels: [15] },
     enforces: ["movement", "anti-melee"],
     spawnDist: [320, 420],
     banner: "ENFORCER: IRON GOLEM",
@@ -1861,7 +1866,7 @@ const ENFORCER_DEFS = Object.freeze({
     name: "BLOOD CANTOR",
     roleId: "enforcer_blood_cantor",
     param: "2",
-    spawnRule: { kind: "level", firstLevel: 20, repeatEvery: 20 },
+    spawnRule: { kind: "level", firstLevel: 15, once: true },
     enforces: ["attack-speed", "dps-uptime"],
     spawnDist: [320, 420],
     banner: "ENFORCER: BLOOD CANTOR",
@@ -1968,7 +1973,10 @@ function spawnEnforcer(id, opt) {
   if (!(opt && opt.quiet)) banner(def.banner, 3.6, def.bannerSub);
   return e;
 }
-// Recurring schedule per Enforcer: Iron Golem at player Lv 10, 20, 30...; Blood Cantor at Lv 20, 40, 60...
+// Enforcer schedule (2026-12-25): Iron Golem at player Lv 10, then every 5 levels after 15 (Lv 20, 25, 30, 35...);
+// Blood Cantor once at Lv 15 (moved up from Lv 20). Lv 15 belongs to the Blood Cantor, so the Iron Golem skips it.
+// A one-time rule (once: true) sets nextLevel to Infinity after its single spawn. Every crossed threshold is consumed,
+// so a jump across several levels still spawns each Enforcer that was due (repeat Iron Golems keep the +30% HP step).
 // When several are due on the same level they spawn together under one combined banner.
 function stepEnforcers(dt) {
   const lvl = xpSys.snapshot().level;
@@ -1976,7 +1984,11 @@ function stepEnforcers(dt) {
   for (const def of Object.values(ENFORCER_DEFS)) {
     const st = enforcerState[def.id];
     if (def.spawnRule.kind !== "level") continue;
-    while (lvl >= st.nextLevel) { due.push(def); st.nextLevel += def.spawnRule.repeatEvery; }
+    const rule = def.spawnRule;
+    while (lvl >= st.nextLevel) {
+      if (!(rule.skipLevels && rule.skipLevels.includes(st.nextLevel))) due.push(def);
+      st.nextLevel = rule.once || !(rule.repeatEvery > 0) ? Infinity : st.nextLevel + rule.repeatEvery;
+    }
   }
   if (!due.length) return;
   const spawned = due.filter((def) => spawnEnforcer(def.id, { quiet: true }));
@@ -2121,12 +2133,13 @@ function drawFloorDirect(vx, vy, vw = VIEW_W, vh = VIEW_H, tc = ctx) {
 // Layer 0: seamless Grok Imagine hoard (coins, goblets, armor, crowns, swords) scrolling at 0.6x camera speed (parallax),
 // Layer 0b: warm dark-amber depth haze, Layer 0c: deterministic coin glints + rising warm motes. All drawn BEFORE the
 // cached stone floor (transparent outside walkable cells), so they only ever show in the abyss and inside open craters.
-const ABYSS_PARALLAX = 0.38;          // v2: slower scroll = deeper abyss (v1 was 0.6)
+const ABYSS_PARALLAX = 0.22;          // v3: even deeper abyss (v2 was 0.38, v1 was 0.6)
+const VAULT_TILE = 512;             // v3: dark vault flagstone repeat, small enough to read as far below
 const HOARD_TILE = 760;             // v2: coin-sea repeat; coins are tiny, so the pit reads far below
 const LEDGE_SOUTH_H = 24;          // south-facing vertical stone thickness (world px)
 const LEDGE_SIDE_W = 9;            // east / west rim thickness
 const LEDGE_NORTH_H = 6;           // north rim thickness
-const abyssStats = { hoardDraws: 0, hoardTiles: 0, landmarks: 0, glints: 0, motes: 0, edgeDraws: 0, ledgeRuns: { south: 0, north: 0, west: 0, east: 0 } };
+const abyssStats = { piles: 0, pileCells: 0, hoardDraws: 0, hoardTiles: 0, landmarks: 0, glints: 0, motes: 0, edgeDraws: 0, ledgeRuns: { south: 0, north: 0, west: 0, east: 0 } };
 
 // Bake the big hoard + ledge sources once near their on-screen HD size so each frame is a cheap 1:1 blit.
 function bakeAbyssArt() {
@@ -2142,7 +2155,8 @@ function bakeAbyssArt() {
     IMG[key] = c;
   };
   bake("abyssCoinSea", HOARD_TILE, HOARD_TILE);
-  for (const k of LANDMARK_KEYS) {
+  bake("abyssVaultFloor", VAULT_TILE, VAULT_TILE);
+  for (const k of PILE_KEYS) {
     const src = HD_SRC[k] || IMG[k];
     if (!src) continue;
     const iw = src.naturalWidth || src.width, ih = src.naturalHeight || src.height;
@@ -2157,47 +2171,72 @@ function bakeAbyssArt() {
 }
 hdCaches.push(() => { bakeAbyssArt(); });
 
-// Distant treasure landmarks: sparse, irregular, deterministic placements in parallax space (hash01 only).
+// v3 treasure-room piles: deterministic, dense, organic piles of riches on the dark vault floor (hash01 only).
+// Six cut varieties: three new pile props + the three v2 landmark heaps. All drawn BEFORE the depth haze.
 const LANDMARK_KEYS = ["abyssLandmarkArmor", "abyssLandmarkChalices", "abyssLandmarkBlades"];
-const LANDMARK_BAKE_H = 220;        // largest on-screen landmark height, baked once
-const LANDMARK_CELL = 340;         // v2: denser candidates so narrow side pits still catch a landmark
-function drawAbyssLandmarks(rx, ry, ox, oy) {
-  let draws = 0, n = 0;
+const PILE_KEYS = ["abyssPileCoinsLarge", "abyssPileChestHoard", "abyssPileCrownRelics", "abyssLandmarkArmor", "abyssLandmarkChalices", "abyssLandmarkBlades"];
+const LANDMARK_BAKE_H = 200;        // largest on-screen pile height, baked once
+const PILE_CELL = 168;             // jittered candidate grid in parallax space
+function drawPileSprite(key, x, y, h, ang, flip, alpha) {
+  const img = IMG[key];
+  if (!img) return 0;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const w = h * iw / ih;
+  withTransform(ctx, x, y, ang, flip, 1, () => {
+    drawSprite(ctx, img, 0, 0, { w, h, alpha });
+  });
+  return 1;
+}
+function drawAbyssPiles(rx, ry, ox, oy) {
+  let draws = 0, n = 0, cells = 0;
   const px0 = rx - ox, py0 = ry - oy;
-  const cx0 = Math.floor(px0 / LANDMARK_CELL) - 1, cx1 = Math.floor((px0 + VIEW_W) / LANDMARK_CELL) + 1;
-  const cy0 = Math.floor(py0 / LANDMARK_CELL) - 1, cy1 = Math.floor((py0 + VIEW_H) / LANDMARK_CELL) + 1;
+  const cx0 = Math.floor(px0 / PILE_CELL) - 2, cx1 = Math.floor((px0 + VIEW_W) / PILE_CELL) + 2;
+  const cy0 = Math.floor(py0 / PILE_CELL) - 2, cy1 = Math.floor((py0 + VIEW_H) / PILE_CELL) + 2;
   for (let cy = cy0; cy <= cy1; cy++) {
     for (let cx = cx0; cx <= cx1; cx++) {
-      if (hash01(cx, cy, 31) < 0.22) continue; // some cells stay plain coin sea
-      const img = IMG[LANDMARK_KEYS[Math.floor(hash01(cx, cy, 32) * LANDMARK_KEYS.length) % LANDMARK_KEYS.length]];
-      if (!img) continue;
-      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-      const h = 112 + hash01(cx, cy, 33) * 46; // distant but readable through the depth haze
-      const w = h * iw / ih;
-      const x = cx * LANDMARK_CELL + (0.15 + 0.7 * hash01(cx, cy, 34)) * LANDMARK_CELL + ox;
-      const y = cy * LANDMARK_CELL + (0.15 + 0.7 * hash01(cx, cy, 35)) * LANDMARK_CELL + oy;
-      if (x + w < rx - 40 || x - w > rx + VIEW_W + 40 || y + w < ry - 40 || y - w > ry + VIEW_H + 40) continue;
-      const ang = (hash01(cx, cy, 36) - 0.5) * 1.6;
-      const flip = hash01(cx, cy, 37) < 0.5 ? -1 : 1;
-      withTransform(ctx, x, y, ang, flip, 1, () => {
-        drawSprite(ctx, img, 0, 0, { w, h, alpha: 1 });
-      });
-      draws++; n++;
+      // ~14% of cells stay bare vault floor so the dark flagstones read clearly between clusters.
+      if (hash01(cx, cy, 41) < 0.14) continue;
+      const key = PILE_KEYS[Math.floor(hash01(cx, cy, 42) * PILE_KEYS.length) % PILE_KEYS.length];
+      const hero = hash01(cx, cy, 43) > 0.86;          // occasional hero mound
+      const h = hero ? 118 + hash01(cx, cy, 44) * 22 : 62 + hash01(cx, cy, 44) * 40; // ~0.45-0.85x of a hero mound
+      const x = cx * PILE_CELL + (0.12 + 0.76 * hash01(cx, cy, 45)) * PILE_CELL + ox;
+      const y = cy * PILE_CELL + (0.12 + 0.76 * hash01(cx, cy, 46)) * PILE_CELL + oy;
+      if (x < rx - 220 || x > rx + VIEW_W + 220 || y < ry - 220 || y > ry + VIEW_H + 220) continue;
+      const ang = (hash01(cx, cy, 47) - 0.5) * 1.2;
+      const flip = hash01(cx, cy, 48) < 0.5 ? -1 : 1;
+      // soft contact shade so each pile sits on the flagstones instead of floating
+      draws += drawPileSprite(key, x, y, h, ang, flip, 1);
+      n++; cells++;
+      // clusters of 2-3 overlapping piles: "a ton of riches" without covering the floor
+      const extra = hash01(cx, cy, 49);
+      const sats = extra > 0.62 ? 2 : extra > 0.28 ? 1 : 0;
+      for (let sIdx = 0; sIdx < sats; sIdx++) {
+        const k2 = PILE_KEYS[Math.floor(hash01(cx, cy, 50 + sIdx) * PILE_KEYS.length) % PILE_KEYS.length];
+        const a2 = hash01(cx, cy, 53 + sIdx) * Math.PI * 2;
+        const d2 = h * (0.42 + 0.22 * hash01(cx, cy, 56 + sIdx));
+        const h2 = h * (0.55 + 0.3 * hash01(cx, cy, 59 + sIdx));
+        const ang2 = (hash01(cx, cy, 62 + sIdx) - 0.5) * 1.4;
+        const flip2 = hash01(cx, cy, 65 + sIdx) < 0.5 ? -1 : 1;
+        draws += drawPileSprite(k2, x + Math.cos(a2) * d2, y + Math.sin(a2) * d2 * 0.8, h2, ang2, flip2, 1);
+        n++;
+      }
     }
   }
+  abyssStats.piles = n;
+  abyssStats.pileCells = cells;
   abyssStats.landmarks = n;
-    return draws;
+  return draws;
 }
 
 function drawGoldAbyss(vx, vy) {
-  const img = IMG.abyssCoinSea;
+  const img = IMG.abyssVaultFloor || IMG.abyssCoinSea;
   let draws = 0, tiles = 0;
   const rx = Math.round(vx), ry = Math.round(vy);
   if (img) {
-    // Drawn inside the world transform (screen = world - cam). Shifting the pattern by cam * (1 - 0.6) makes it slide
-    // across the screen at 0.6x the floor's speed, so the hoard reads as lying far below the sanctuary.
+    // Drawn inside the world transform (screen = world - cam). Shifting the pattern by cam * (1 - 0.22) makes the vault
+    // slide across the screen at 0.22x the floor's speed, so the treasure room reads as lying far below the sanctuary.
     const ox = rx * (1 - ABYSS_PARALLAX), oy = ry * (1 - ABYSS_PARALLAX);
-    const T = HOARD_TILE;
+    const T = VAULT_TILE;
     const x0 = Math.floor((rx - ox) / T) * T + ox, y0 = Math.floor((ry - oy) / T) * T + oy;
     for (let y = y0; y < ry + VIEW_H; y += T) {
       for (let x = x0; x < rx + VIEW_W; x += T) {
@@ -2210,11 +2249,11 @@ function drawGoldAbyss(vx, vy) {
     drawRect(ctx, rx, ry, VIEW_W, VIEW_H, VOID);
     draws++;
   }
-  // Landmarks sit on the coin sea BEFORE the depth haze, so sunken clusters inherit the same atmospheric depth.
-  if (img) draws += drawAbyssLandmarks(rx, ry, ox0(rx), oy0(ry));
-  // v2: deeper warm dark-amber + charcoal haze so the hoard reads far below, while the gold still glows through.
-  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#1a0b05", 0.41);
-  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#070403", 0.20);
+  // Treasure piles sit on the vault floor BEFORE the depth haze, so they inherit the same atmospheric depth.
+  if (img) draws += drawAbyssPiles(rx, ry, ox0(rx), oy0(ry));
+  // v3: dark chasm haze tuned so the stone vault stays readable as floor while the gold piles still gleam warmly.
+  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#120905", 0.16);
+  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#070403", 0.06);
   draws += 2;
   draws += drawAbyssGlints(rx, ry, ox0(rx), oy0(ry));
   abyssStats.hoardDraws = draws;
@@ -2887,13 +2926,15 @@ if (typeof window !== "undefined") {
   window.__booba = {
     abyss() {
       return {
-        parallax: ABYSS_PARALLAX, hoardTile: HOARD_TILE, hoardDraws: abyssStats.hoardDraws, hoardTiles: abyssStats.hoardTiles,
+        parallax: ABYSS_PARALLAX, hoardTile: HOARD_TILE, vaultTile: VAULT_TILE, piles: abyssStats.piles, pileCells: abyssStats.pileCells, hoardDraws: abyssStats.hoardDraws, hoardTiles: abyssStats.hoardTiles,
         floorBakes, floorCacheTransparent: true, floorCells: stats.floorCells,
         landmarks: abyssStats.landmarks, glints: abyssStats.glints, motes: abyssStats.motes, edgeDraws: abyssStats.edgeDraws, ledgeRuns: { ...abyssStats.ledgeRuns },
         ledge: { south: LEDGE_SOUTH_H, side: LEDGE_SIDE_W, north: LEDGE_NORTH_H },
         assets: {
           hoard: IMG.abyssCoinSea ? { w: IMG.abyssCoinSea.naturalWidth || IMG.abyssCoinSea.width, h: IMG.abyssCoinSea.naturalHeight || IMG.abyssCoinSea.height } : null,
           landmarks: LANDMARK_KEYS.map((k) => IMG[k] ? { key: k, w: IMG[k].naturalWidth || IMG[k].width, h: IMG[k].naturalHeight || IMG[k].height } : null),
+          vault: IMG.abyssVaultFloor ? { w: IMG.abyssVaultFloor.naturalWidth || IMG.abyssVaultFloor.width, h: IMG.abyssVaultFloor.naturalHeight || IMG.abyssVaultFloor.height } : null,
+          pileKeys: PILE_KEYS.map((k) => IMG[k] ? k : null),
           ledge: IMG.abyssStoneLedge ? { w: IMG.abyssStoneLedge.naturalWidth || IMG.abyssStoneLedge.width, h: IMG.abyssStoneLedge.naturalHeight || IMG.abyssStoneLedge.height } : null,
           crater: IMG.abyssPit ? { w: IMG.abyssPit.naturalWidth || IMG.abyssPit.width, h: IMG.abyssPit.naturalHeight || IMG.abyssPit.height } : null,
         },

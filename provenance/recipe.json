@@ -1087,6 +1087,30 @@
       "path": "sources/trap-spike-thick-blades-raw.jpg",
       "sha256": "262eba857869d91ff1a603c5386ce30b59f10f9c9d36121f557f0a6474c1c2c7",
       "description": "Grok Imagine (built-in GenerateImage) row of five thick forged steel-grey gothic trap spikes with dark crimson spearhead tips and small barbs, pure black background (long-spike pass 2026-12-25, replaces thin rod blades)"
+    },
+    {
+      "id": "src.abyssVaultFloor",
+      "path": "sources/abyss-vault-floor-raw.jpg",
+      "sha256": "8909625fd7f39c330b3550fbacdbcfb6fd6bdfc76293ef2f1c5d5e15f8d09406",
+      "description": "Grok Imagine (built-in GenerateImage) strict top-down dark charcoal/obsidian gothic treasure-vault flagstone floor with deep mortar joints and tiny stray gold coins, for the distant treasure-room abyss v3 floor"
+    },
+    {
+      "id": "src.abyssPileCoinsLarge",
+      "path": "sources/abyss-pile-coins-large-raw.jpg",
+      "sha256": "6592896b69ed0bfa237c7ba6fe69339515f6056ff82e9a755c1ef676923682d8",
+      "description": "Grok Imagine (built-in GenerateImage) isolated irregular mound of gold coins and ruby/emerald gems on black, treasure-room pile prop v3"
+    },
+    {
+      "id": "src.abyssPileChestHoard",
+      "path": "sources/abyss-pile-chest-hoard-raw.jpg",
+      "sha256": "bfa0a7e8e3bd33eebf9263f8ec1c9fc79f96219adf63e8d630633a1f034bb811",
+      "description": "Grok Imagine (built-in GenerateImage) isolated iron-bound gothic treasure chest overflowing with gold, jewels and chains with a coin spill on black, treasure-room pile prop v3"
+    },
+    {
+      "id": "src.abyssPileCrownRelics",
+      "path": "sources/abyss-pile-crown-relics-raw.jpg",
+      "sha256": "c035733990a5e86402773612068c37a91e5a3b1c6812c9596501d3f9d6339843",
+      "description": "Grok Imagine (built-in GenerateImage) isolated heap of gold coins topped with gilded crowns, jeweled rings, candelabra and goblets on black, treasure-room pile prop v3"
     }
   ],
   "steps": [
@@ -4112,6 +4136,129 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "decode.vaultFloor",
+      "op": "decode",
+      "in": [
+        "src.abyssVaultFloor"
+      ],
+      "out": "vaultFloor.dec"
+    },
+    {
+      "id": "seamless.vaultFloor",
+      "op": "seamless",
+      "in": [
+        "vaultFloor.dec"
+      ],
+      "out": "abyssVaultFloor",
+      "params": {
+        "method": "offset-crossfade",
+        "width": 48
+      },
+      "seed": 42
+    },
+    {
+      "id": "decode.pileCoins",
+      "op": "decode",
+      "in": [
+        "src.abyssPileCoinsLarge"
+      ],
+      "out": "pileCoins.dec"
+    },
+    {
+      "id": "cutProp.pileCoins",
+      "op": "cutProp",
+      "in": [
+        "pileCoins.dec"
+      ],
+      "out": "pileCoins.cut",
+      "params": {
+        "tolerance": 10,
+        "feather": 2,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.pileCoins",
+      "op": "trim",
+      "in": [
+        "pileCoins.cut"
+      ],
+      "out": "abyssPileCoinsLarge",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.pileChest",
+      "op": "decode",
+      "in": [
+        "src.abyssPileChestHoard"
+      ],
+      "out": "pileChest.dec"
+    },
+    {
+      "id": "cutProp.pileChest",
+      "op": "cutProp",
+      "in": [
+        "pileChest.dec"
+      ],
+      "out": "pileChest.cut",
+      "params": {
+        "tolerance": 10,
+        "feather": 2,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.pileChest",
+      "op": "trim",
+      "in": [
+        "pileChest.cut"
+      ],
+      "out": "abyssPileChestHoard",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.pileCrown",
+      "op": "decode",
+      "in": [
+        "src.abyssPileCrownRelics"
+      ],
+      "out": "pileCrown.dec"
+    },
+    {
+      "id": "cutProp.pileCrown",
+      "op": "cutProp",
+      "in": [
+        "pileCrown.dec"
+      ],
+      "out": "pileCrown.cut",
+      "params": {
+        "tolerance": 10,
+        "feather": 2,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.pileCrown",
+      "op": "trim",
+      "in": [
+        "pileCrown.cut"
+      ],
+      "out": "abyssPileCrownRelics",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
     }
   ],
   "outputs": [
@@ -5088,6 +5235,26 @@
     {
       "file": "assets/trap-spike-blade.png",
       "from": "trapSpikeBlade",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-vault-floor.png",
+      "from": "abyssVaultFloor",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-pile-coins-large.png",
+      "from": "abyssPileCoinsLarge",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-pile-chest-hoard.png",
+      "from": "abyssPileChestHoard",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-pile-crown-relics.png",
+      "from": "abyssPileCrownRelics",
       "kind": "generated"
     }
   ],
