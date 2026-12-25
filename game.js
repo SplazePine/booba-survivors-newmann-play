@@ -306,13 +306,20 @@ const ART = {
   ironGolem: "./assets/enforcer-iron-golem.png",
   bloodCantor: "./assets/enforcer-blood-cantor.png",
   abyssPit: "./assets/abyss-pit-crater.png",
+  // Scarlet Nave traps (2026-12-25): Grok Imagine spike grates + gargoyle dart emitter + dart bolt, Sprite Maker v1.2 cutProp.
+  trapSpikeIdle: "./assets/trap-spike-idle.png?v=traps1",
+  trapSpikeWarn: "./assets/trap-spike-warn.png?v=traps1",
+  trapSpikeActive: "./assets/trap-spike-active.png?v=traps1",
+  trapDartEmitter: "./assets/trap-dart-emitter.png?v=traps1",
+  trapDartBolt: "./assets/trap-dart-bolt.png?v=traps1",
 };
 let IMG = {};
 // Combat sprites are 500-1100 px sources drawn at 15-200 px. Downscaling them every frame is costly on a software renderer,
 // so each one is baked ONCE at startup into a small offscreen canvas near its largest on-screen size (Sprite System drawSprite).
 const BAKE_H = { thrall: 128, warden: 208, hexer: 184, vowhunter: 164, overlord: 288, matriarch: 360, slashArc: 420, bolt: 64, sigil: 96,
   rune: 420, aura: 420, gemGreen: 48, gemPurple: 48, gemGold: 56, heal: 56, shadow: 128,
-  ironGolem: 280, abyssPit: 320, bloodCantor: 280 };
+  ironGolem: 280, abyssPit: 320, bloodCantor: 280,
+  trapSpikeIdle: 150, trapSpikeWarn: 150, trapSpikeActive: 170, trapDartEmitter: 150, trapDartBolt: 24 };
 // The 1024 px floor tile is drawn at 320 world px, so every frame paid a 1024 -> 320 downscale per tile. Bake it once at 320 px.
 function bakeFloorTile() {
   const img = IMG.floorStoneA;
@@ -566,11 +573,20 @@ const roleRegistry = createRoleRegistry({
 const roles = createRoleController({ rng: E.rng, registry: roleRegistry });
 // ---------- Defense & wave scaling (2026-12-23) ----------
 // Role armor lives in game code: the Enemy Roles registry validates and freezes its own fields and drops unknown keys such
-// as "armor", so per-role armor is kept here (the Iron Golem keeps its 0.45 as before).
+// as "armor", so per-role armor is kept here (the Iron Golem's 0.45 stays as his baseline / fallback).
 const ROLE_ARMOR = Object.freeze({
   fodder: 0, ranged: 0, dasher: 0.20, bruiser: 0.40, miniboss: 0.35, final: 0.35,
   enforcer_iron_golem: 0.45, enforcer_blood_cantor: 0,
 });
+// Iron Golem defense split (2026-12-25): 2x his baseline 0.45 against ranged attacks, weaker against melee.
+//   ranged ("bolt" blood bolts, "dart" trap darts): 0.90 -> takes 10% of the hit, rounded, at least 1.
+//   melee  ("cleave" slash + its Lv 5 shockwave, "sigil" orbiting sigils, "spike" spike grates): 0.20 -> takes 80%, at least 1.
+// Both drop to 0 while armorExposed(e) is true (STAGGER or his 2 s post-stomp EXPOSED window).
+// Unknown / omitted sources fall back to the ROLE_ARMOR baseline.
+const ROLE_ARMOR_BY_TYPE = Object.freeze({
+  enforcer_iron_golem: Object.freeze({ ranged: 0.90, melee: 0.20 }),
+});
+const ATTACK_TYPE_BY_SRC = Object.freeze({ bolt: "ranged", dart: "ranged", cleave: "melee", sigil: "melee", spike: "melee" });
 // Wave HP scaling for every non-Enforcer role (bosses included): 1 + 0.25 * ring, ring = ringIndex().
 // ringIndex() at the Arch-Inquisitor (2:30 = 150 s) is 2 -> 1.50x (220 -> 330 HP);
 // at the Crimson Matriarch (6:00 = 360 s) it is 4 -> 2.00x (1100 -> 2200 HP). Rings top out at 5 (2.25x).
@@ -915,24 +931,34 @@ function popup(x, y, text, color) {
 function banner(text, sec, sub) { combat.banner = text; combat.bannerT = sec || 2.2; combat.bannerSub = sub || null; }
 
 // ---------- Damage to enemies (pure hit feedback: knockback + recoil squash + crimson spark + damage number; never a white flash) ----------
-// Iron Golem armor: 45% damage reduction (always at least 1 damage) unless he is staggered or inside the 2 s exposed
-// window right after his seismic-stomp commit.
+// Iron Golem armor (split 2026-12-25): 90% damage reduction against ranged (bolts, dart traps) and 20% against melee
+// (cleave, cleave shockwave, orbiting sigils, spike traps), always at least 1 damage, unless he is staggered or inside
+// the 2 s exposed window right after his seismic-stomp commit.
 function golemExposed(e) { return e.actor.state === "STAGGER" || e.exposedT > 0; }
-// Generalized role armor: every role's armor from ROLE_ARMOR, dropped to 0 while staggered (poise broken) and, for the
-// Iron Golem, during his 2 s post-stomp EXPOSED window.
-function baseArmorOf(e) { return ROLE_ARMOR[e.role] || 0; }
+// Generalized role armor: every role's armor from ROLE_ARMOR (Iron Golem: from ROLE_ARMOR_BY_TYPE for the attack source
+// src, else his 0.45 baseline), dropped to 0 while staggered (poise broken) and, for the Iron Golem, during his 2 s
+// post-stomp EXPOSED window.
+function baseArmorOf(e, src) {
+  const split = ROLE_ARMOR_BY_TYPE[e.role];
+  if (split && src !== undefined) {
+    const type = ATTACK_TYPE_BY_SRC[src];
+    if (type !== undefined && split[type] !== undefined) return split[type];
+  }
+  return ROLE_ARMOR[e.role] || 0;
+}
 function armorExposed(e) { return e.actor.state === "STAGGER" || (!!e.enforcer && e.enforcer.id === "iron_golem" && e.exposedT > 0); }
-function armorOf(e) {
-  const base = baseArmorOf(e);
+// armorOf(e) with no src stays backward-compatible: baseline armor, or 0 while exposed.
+function armorOf(e, src) {
+  const base = baseArmorOf(e, src);
   if (base <= 0) return 0;
   return armorExposed(e) ? 0 : base;
 }
-function hurtEnemy(e, dmg, kx, ky, src) {
+function hurtEnemy(e, dmg, kx, ky, src, poise) {
   if (e.dead) return false;
   const raw = Math.max(1, Math.round(dmg));
-  const armor = armorOf(e);
+  const armor = armorOf(e, src);
   const dealt = armor > 0 ? Math.max(1, Math.round(raw * (1 - armor))) : raw;
-  const res = roles.takeDamage(e.id, dealt, { knockbackX: kx, knockbackY: ky });
+  const res = roles.takeDamage(e.id, dealt, poise === undefined ? { knockbackX: kx, knockbackY: ky } : { knockbackX: kx, knockbackY: ky, stagger: poise });
   e.hp = res.hp;
   e.hurtT = 0.14;
   if (baseArmorOf(e) > 0) e.armorTagT = ARMOR_TAG_SEC;
@@ -1055,7 +1081,7 @@ function stepSlashes(dt) {
       if (e.dead || w.hits.has(e.id)) continue;
       if (Math.hypot(e.x - wx, (e.y - e.info.h * 0.4) - wy) > w.width * 0.6 + e.r) continue;
       w.hits.add(e.id);
-      hurtEnemy(e, w.dmg, Math.cos(w.ang) * 200, Math.sin(w.ang) * 200, "cleave");
+      hurtEnemy(e, w.dmg, Math.cos(w.ang) * 200, Math.sin(w.ang) * 200, "cleave");   // Lv 5 shockwave originates from the melee cleave
     }
     if (w.dist >= w.maxDist) wavesFx.splice(i, 1);
   }
@@ -1311,6 +1337,7 @@ function stepCombat(dt) {
   stepPickups(dt);
   stepEnforcers(dt);
   stepPits();
+  stepTraps(dt);
   stepFxLite(dt);
   for (let i = popups.length - 1; i >= 0; i--) { popups[i].t += dt; if (popups[i].t > 0.8) popups.splice(i, 1); }
 }
@@ -1376,6 +1403,7 @@ function resetRun() {
   health.heal(999); hero.hp = health.snapshot().hp;
   combat.time = 0; combat.kills = 0; combat.levelQueue = 0; combat.cards = null; combat.heroIframe = 1;
   resetEnforcers();
+  resetTraps();
   stageMap.start && (hero.x = stageMap.start.x, hero.y = stageMap.start.y);
   hero.px = hero.x; hero.py = hero.y;
   mode = "play";
@@ -2203,6 +2231,8 @@ function render(alpha) {
   withTransform(ctx, -Math.round(vx), -Math.round(vy), 0, 1, 1, () => {
     draws += drawFloorCached(vx, vy);
     drawGroundFx();
+    drawSpikeTraps();
+    drawDartSightlines();
     drawTelegraphLayer();
     drawWaves();
     // Layer 2 (ground): soft contact shadows under every stanchion.
@@ -2220,6 +2250,10 @@ function render(alpha) {
       if (!inView(p.x - 60, p.y - POST_H - 20, p.x + 60, p.y + 20, vx, vy, 60)) continue;
       items.push({ kind: "post", p, sy: p.y });
     }
+    for (const tr of dartTraps) {
+      if (!inView(tr.x - 80, tr.y - DART_EMITTER_H - 20, tr.x + 80, tr.y + 20, vx, vy, 60)) continue;
+      items.push({ kind: "dartEmitter", tr, sy: tr.y });
+    }
     items.push({ kind: "hero", sy: hy });
     for (const e of enemies) {
       if (!inView(e.x - 80, e.y - e.info.h - 20, e.x + 80, e.y + 20, vx, vy, 60)) continue;
@@ -2228,12 +2262,14 @@ function render(alpha) {
     for (const it of sortByY(items, (d) => d.sy)) {
       if (it.kind === "rope") drawRope(it.r);
       else if (it.kind === "post") drawPost(it.p);
+      else if (it.kind === "dartEmitter") drawDartEmitter(it.tr);
       else if (it.kind === "enemy") drawEnemy(it.e, it.ex, it.ey);
       else { drawSigils(true); drawHero(hx, hy); drawSigils(false); }
       draws++;
     }
     for (const s of slashes) drawSlashFx(s, a);
     drawBoltList();
+    drawTrapDarts();
     drawFxLite();
   });
   drawPopups(ctx, popupScreen, { font: "bold 14px Georgia, serif", stroke: "#1a0509", rise: 34 });
@@ -2250,6 +2286,239 @@ function render(alpha) {
   }); // end HD transform
   stats.frames++;
   stats.drawCount = draws;
+}
+
+
+// ======================= SCARLET NAVE TRAPS (2026-12-25): looped spike grates + gargoyle dart emitters =======================
+// Deterministic: every phase is a pure function of the sim clock combat.time plus a fixed per-trap phase offset (no RNG, no wall clock).
+// Spike grate loop 4.0 s: idle 2.0 -> warn 0.9 -> active 0.7 -> retract 0.4. Dart emitter loop 4.0 s: idle 2.6 -> warn 0.8 -> fire 0.6.
+// Both trap kinds hurt enemies (through hurtEnemy, so ROLE_ARMOR / poise / STAGGER apply) and Crimson (through hurtHero, so i-frames and god=1 apply).
+const SPIKE_IDLE = 2.0, SPIKE_WARN = 0.9, SPIKE_ACTIVE = 0.7, SPIKE_RETRACT = 0.4;
+const SPIKE_LOOP = SPIKE_IDLE + SPIKE_WARN + SPIKE_ACTIVE + SPIKE_RETRACT;
+const SPIKE_TICK = 0.35;             // re-hit interval while standing inside an active grate
+const SPIKE_ENEMY_DMG = 10, SPIKE_ENEMY_POISE = 4, SPIKE_HERO_DMG = 12;
+const SPIKE_W = 124;                 // drawn grate width (world px); height follows the sprite aspect
+const SPIKE_HIT_RX = 46, SPIKE_HIT_RY = 36;   // damaging footprint inside the stone frame
+const DART_IDLE = 2.6, DART_WARN = 0.8, DART_FIRE = 0.6;
+const DART_LOOP = DART_IDLE + DART_WARN + DART_FIRE;
+const DART_SPEED = 300;              // world px / s, dodgeable (Crimson runs at 230)
+const DART_VOLLEY_GAP = 0.22;        // second dart of a 2-dart volley leaves this long after the first
+const DART_ENEMY_DMG = 12, DART_ENEMY_POISE = 3, DART_HERO_DMG = 10, DART_PIERCE = 2;
+const DART_R = 7;
+const DART_EMITTER_H = 112;          // drawn pedestal height (world px)
+const TRAP_SPAWN_CLEAR = 170;        // no grate footprint within this distance of Crimson's spawn
+
+// Placements (world px). Spike grates sit in floor lanes of the Western Nave, chapels, transepts and the boss den.
+const SPIKE_TRAP_DEFS = [
+  { x: 300,  y: 1700, phase: 0.0 },
+  { x: 700,  y: 1660, phase: 1.0 },
+  { x: 300,  y: 2100, phase: 2.0 },
+  { x: 700,  y: 2100, phase: 3.0 },
+  { x: 1180, y: 640,  phase: 0.5 },
+  { x: 2100, y: 1560, phase: 1.5 },
+  { x: 3300, y: 1300, phase: 2.5 },
+  { x: 1900, y: 2560, phase: 3.5 },
+];
+// Dart emitters stand just inside the velvet-rope line, facing inward across a lane (dir = unit travel direction).
+const DART_TRAP_DEFS = [
+  { x: 160,  y: 1660, dx: 1,  dy: 0, phase: 0.0, volley: 2 },
+  { x: 780,  y: 2120, dx: -1, dy: 0, phase: 2.0, volley: 1 },
+  { x: 1860, y: 200,  dx: 0,  dy: 1, phase: 1.0, volley: 2 },
+  { x: 2620, y: 330,  dx: 0,  dy: 1, phase: 3.0, volley: 1 },
+  { x: 3850, y: 1100, dx: -1, dy: 0, phase: 0.7, volley: 2 },
+  { x: 2680, y: 2840, dx: 0,  dy: -1, phase: 2.6, volley: 1 },
+];
+
+function trapLoopT(t, phase, loop) { let u = (t + phase) % loop; if (u < 0) u += loop; return u; }
+function spikePhaseAt(t, phase) {
+  const u = trapLoopT(t, phase, SPIKE_LOOP);
+  if (u < SPIKE_IDLE) return { phase: "idle", u, left: SPIKE_IDLE - u };
+  if (u < SPIKE_IDLE + SPIKE_WARN) return { phase: "warn", u, left: SPIKE_IDLE + SPIKE_WARN - u };
+  if (u < SPIKE_IDLE + SPIKE_WARN + SPIKE_ACTIVE) return { phase: "active", u, left: SPIKE_IDLE + SPIKE_WARN + SPIKE_ACTIVE - u };
+  return { phase: "retract", u, left: SPIKE_LOOP - u };
+}
+function dartPhaseAt(t, phase) {
+  const u = trapLoopT(t, phase, DART_LOOP);
+  if (u < DART_IDLE) return { phase: "idle", u, left: DART_IDLE - u };
+  if (u < DART_IDLE + DART_WARN) return { phase: "warn", u, left: DART_IDLE + DART_WARN - u };
+  return { phase: "fire", u, left: DART_LOOP - u };
+}
+// Lane end: march from the emitter along its direction until the floor ends (the opposite velvet-rope line), then a little past it.
+function dartLaneEnd(x, y, dx, dy) {
+  let d = 0;
+  while (d < 2400 && isWalkableAt(x + dx * (d + 8), y + dy * (d + 8))) d += 8;
+  return d + 14;
+}
+const spikeTraps = SPIKE_TRAP_DEFS.map((d, i) => ({
+  id: "spike-" + (i + 1), kind: "spike", x: d.x, y: d.y, phase: d.phase,
+  inside: new Map(), heroInside: false, enemyHits: 0, heroHits: 0,
+  spawnDist: Math.hypot(d.x - stageMap.start.x, d.y - stageMap.start.y),
+}));
+const dartTraps = DART_TRAP_DEFS.map((d, i) => {
+  const len = dartLaneEnd(d.x, d.y, d.dx, d.dy);
+  // distance from Crimson's spawn point to the lane segment
+  const sx = stageMap.start.x - d.x, sy = stageMap.start.y - d.y;
+  const along = clamp(sx * d.dx + sy * d.dy, 0, len);
+  const spawnDist = Math.hypot(sx - d.dx * along, sy - d.dy * along);
+  return { id: "dart-" + (i + 1), kind: "dart", x: d.x, y: d.y, dx: d.dx, dy: d.dy, phase: d.phase, volley: d.volley, len, spawnDist,
+    lastU: null, pending: [], fired: 0, enemyHits: 0, heroHits: 0 };
+});
+const trapDarts = [];   // { trap, x, y, px, py, dx, dy, travelled, hitIds:Set, hitHero }
+const trapStats = { enemySpikeHits: 0, heroSpikeHits: 0, enemyDartHits: 0, heroDartHits: 0, dartsFired: 0, dartsExpired: 0 };
+
+function spikeCovers(tr, x, y, r) {
+  const nx = (x - tr.x) / (SPIKE_HIT_RX + r), ny = (y - tr.y) / (SPIKE_HIT_RY + r * 0.6);
+  return nx * nx + ny * ny <= 1;
+}
+function trapHurtEnemy(e, dmg, poise, kx, ky, src) {
+  if (e.dead) return false;
+  hurtEnemy(e, dmg, kx, ky, src, poise);
+  return true;
+}
+function trapHurtHero(dmg, x, y) {
+  const before = hero.hp;
+  hurtHero(dmg, x, y);
+  return hero.hp < before;
+}
+function stepSpikeTraps() {
+  const t = combat.time;
+  for (const tr of spikeTraps) {
+    const ph = spikePhaseAt(t, tr.phase);
+    if (ph.phase !== "active") { tr.inside.clear(); tr.heroInside = false; continue; }
+    const activeT = ph.u - (SPIKE_IDLE + SPIKE_WARN);   // seconds since the spikes came up
+    const seen = new Set();
+    for (const e of enemies) {
+      if (e.dead) continue;
+      if (!spikeCovers(tr, e.x, e.y, e.r * 0.5)) continue;
+      seen.add(e.id);
+      const next = tr.inside.get(e.id);
+      if (next === undefined || activeT >= next) {
+        if (trapHurtEnemy(e, SPIKE_ENEMY_DMG, SPIKE_ENEMY_POISE, 0, 0, "spike")) { tr.enemyHits++; trapStats.enemySpikeHits++; }   // melee-type trap
+        tr.inside.set(e.id, (next === undefined ? activeT : next) + SPIKE_TICK);
+      }
+    }
+    for (const id of [...tr.inside.keys()]) if (!seen.has(id)) tr.inside.delete(id);
+    const heroIn = spikeCovers(tr, hero.x, hero.y, HERO_RADIUS * 0.5);
+    if (heroIn) {
+      if (!tr.heroInside || activeT >= (tr.heroNext || 0)) {
+        if (trapHurtHero(SPIKE_HERO_DMG, tr.x, tr.y)) { tr.heroHits++; trapStats.heroSpikeHits++; }
+        tr.heroNext = (tr.heroInside ? (tr.heroNext || 0) : activeT) + SPIKE_TICK;
+      }
+    }
+    tr.heroInside = heroIn;
+  }
+}
+function launchDart(tr) {
+  const nx = -tr.dy, ny = tr.dx;
+  trapDarts.push({ trap: tr, x: tr.x + tr.dx * 26, y: tr.y + tr.dy * 26, px: tr.x, py: tr.y, dx: tr.dx, dy: tr.dy, travelled: 0, hitIds: new Set(), hitHero: false, side: 0 });
+  tr.fired++; trapStats.dartsFired++;
+}
+function stepDartTraps(dt) {
+  const t = combat.time;
+  for (const tr of dartTraps) {
+    const ph = dartPhaseAt(t, tr.phase);
+    // Fire exactly when the loop crosses from warn into fire (handles dt steps and stays deterministic).
+    if (tr.lastU !== null && ph.phase === "fire" && (tr.prevPhase === "warn" || ph.u < tr.lastU)) {
+      launchDart(tr);
+      if (tr.volley > 1) tr.pending.push(DART_VOLLEY_GAP);
+    }
+    tr.lastU = ph.u; tr.prevPhase = ph.phase;
+    for (let i = tr.pending.length - 1; i >= 0; i--) { tr.pending[i] -= dt; if (tr.pending[i] <= 0) { launchDart(tr); tr.pending.splice(i, 1); } }
+  }
+  for (let i = trapDarts.length - 1; i >= 0; i--) {
+    const d = trapDarts[i];
+    d.px = d.x; d.py = d.y;
+    const step = DART_SPEED * dt;
+    d.x += d.dx * step; d.y += d.dy * step; d.travelled += step;
+    let gone = d.travelled >= d.trap.len || !isWalkableAt(d.x, d.y);
+    if (!gone) {
+      for (const e of enemies) {
+        if (e.dead || d.hitIds.has(e.id)) continue;
+        if (Math.hypot(d.x - e.x, d.y - e.y) < DART_R + e.r) {
+          d.hitIds.add(e.id);
+          if (trapHurtEnemy(e, DART_ENEMY_DMG, DART_ENEMY_POISE, d.dx * 90, d.dy * 90, "dart")) { d.trap.enemyHits++; trapStats.enemyDartHits++; }   // ranged-type trap
+          if (d.hitIds.size >= DART_PIERCE) { gone = true; break; }
+        }
+      }
+    }
+    if (!gone && !d.hitHero && Math.hypot(d.x - hero.x, d.y - hero.y) < DART_R + HERO_RADIUS) {
+      d.hitHero = true;
+      if (trapHurtHero(DART_HERO_DMG, d.x, d.y)) { d.trap.heroHits++; trapStats.heroDartHits++; }
+      gone = true;
+    }
+    if (gone) { trapDarts.splice(i, 1); trapStats.dartsExpired++; }
+  }
+}
+function stepTraps(dt) { stepSpikeTraps(); stepDartTraps(dt); }
+function resetTraps() {
+  trapDarts.length = 0;
+  for (const tr of spikeTraps) { tr.inside.clear(); tr.heroInside = false; }
+  for (const tr of dartTraps) { tr.lastU = null; tr.prevPhase = null; tr.pending.length = 0; }
+}
+
+// ---------- Trap drawing (Sprite System helpers only) ----------
+function drawSpikeTraps() {
+  const t = combat.time;
+  for (const tr of spikeTraps) {
+    const ph = spikePhaseAt(t, tr.phase);
+    const key = ph.phase === "active" ? "trapSpikeActive" : (ph.phase === "warn" || ph.phase === "retract") ? "trapSpikeWarn" : "trapSpikeIdle";
+    const img = IMG[key];
+    if (!img) continue;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    drawDecal(ctx, img, tr.x, tr.y, SPIKE_W, SPIKE_W * ih / iw, 1, 0);
+    if (ph.phase === "warn") {
+      // Subtle crimson telegraph ring that tightens as the spikes rise.
+      const k = 1 - ph.left / SPIKE_WARN;
+      drawEllipseStroke(ctx, tr.x, tr.y, SPIKE_HIT_RX + 10 - k * 6, SPIKE_HIT_RY + 8 - k * 5, { color: "#ff2a4a", width: 2.5, alpha: 0.35 + 0.45 * k });
+    }
+  }
+}
+function drawDartSightlines() {
+  const t = combat.time;
+  for (const tr of dartTraps) {
+    const ph = dartPhaseAt(t, tr.phase);
+    if (ph.phase !== "warn") continue;
+    const k = 1 - ph.left / DART_WARN;
+    const ang = Math.atan2(tr.dy, tr.dx);
+    const x0 = tr.x + tr.dx * 24, y0 = tr.y - 40 + tr.dy * 24;
+    withTransform(ctx, x0, y0, ang, 1, 1, () => {
+      drawRect(ctx, 0, -1.5, tr.len - 24, 3, "#ff2a4a", 0.16 + 0.22 * k);
+    });
+    // Ruby nozzle glow.
+    drawEllipseStroke(ctx, x0, y0, 9 + 3 * k, 9 + 3 * k, { color: "#ff3a5a", width: 3, alpha: 0.45 + 0.45 * k });
+  }
+}
+function drawDartEmitter(tr) {
+  const img = IMG.trapDartEmitter;
+  if (!img) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const w = DART_EMITTER_H * iw / ih;
+  // Sprite faces right: mirror for leftward lanes; vertical lanes keep it upright facing the camera side.
+  const flip = tr.dx < 0;
+  drawSprite(ctx, img, tr.x, tr.y, { w, h: DART_EMITTER_H, anchorY: 1, flipX: flip });
+}
+function drawTrapDarts() {
+  const img = IMG.trapDartBolt;
+  if (!img) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  for (const d of trapDarts) {
+    const w = 58, h = w * ih / iw;
+    drawSprite(ctx, img, d.x, d.y - 26, { w, h, angle: Math.atan2(d.dy, d.dx) });
+  }
+}
+function trapsReport() {
+  const t = combat.time;
+  return {
+    time: +t.toFixed(3),
+    spawn: { x: stageMap.start.x, y: stageMap.start.y },
+    spikeLoop: { idle: SPIKE_IDLE, warn: SPIKE_WARN, active: SPIKE_ACTIVE, retract: SPIKE_RETRACT, total: SPIKE_LOOP, tick: SPIKE_TICK, enemyDamage: SPIKE_ENEMY_DMG, enemyPoise: SPIKE_ENEMY_POISE, heroDamage: SPIKE_HERO_DMG },
+    dartLoop: { idle: DART_IDLE, warn: DART_WARN, fire: DART_FIRE, total: DART_LOOP, speed: DART_SPEED, pierce: DART_PIERCE, enemyDamage: DART_ENEMY_DMG, enemyPoise: DART_ENEMY_POISE, heroDamage: DART_HERO_DMG },
+    spikes: spikeTraps.map((tr) => { const p = spikePhaseAt(t, tr.phase); return { id: tr.id, x: tr.x, y: tr.y, phaseOffset: tr.phase, phase: p.phase, phaseLeft: +p.left.toFixed(3), loopT: +p.u.toFixed(3), spawnDist: +tr.spawnDist.toFixed(1), walkable: isWalkableAt(tr.x, tr.y), enemyHits: tr.enemyHits, heroHits: tr.heroHits }; }),
+    darts: dartTraps.map((tr) => { const p = dartPhaseAt(t, tr.phase); return { id: tr.id, x: tr.x, y: tr.y, dx: tr.dx, dy: tr.dy, laneLen: tr.len, volley: tr.volley, phaseOffset: tr.phase, phase: p.phase, phaseLeft: +p.left.toFixed(3), loopT: +p.u.toFixed(3), spawnLineDist: +tr.spawnDist.toFixed(1), walkable: isWalkableAt(tr.x, tr.y), fired: tr.fired, enemyHits: tr.enemyHits, heroHits: tr.heroHits }; }),
+    activeDarts: trapDarts.map((d) => ({ trap: d.trap.id, x: +d.x.toFixed(1), y: +d.y.toFixed(1), dx: d.dx, dy: d.dy, travelled: +d.travelled.toFixed(1), enemiesHit: d.hitIds.size })),
+    hits: { ...trapStats },
+    god: GOD,
+  };
 }
 
 // ======================= Boot =======================
@@ -2401,7 +2670,7 @@ if (typeof window !== "undefined") {
       };
     },
     // Debug-only: deal damage to one enemy by id through the normal hurtEnemy path (armor, suppression, popups included).
-    hurtEnemyById(id, dmg) { const e = enemies.find((q) => q.id === String(id) && !q.dead); if (!e) return null; const before = e.hp; hurtEnemy(e, Number(dmg) || 1, 0, 0, "cleave"); return { before, after: e.hp, dealt: before - e.hp, dead: e.dead }; },
+    hurtEnemyById(id, dmg, src) { const e = enemies.find((q) => q.id === String(id) && !q.dead); if (!e) return null; const before = e.hp; hurtEnemy(e, Number(dmg) || 1, 0, 0, src === undefined ? "cleave" : String(src)); return { before, after: e.hp, dealt: before - e.hp, dead: e.dead, src: src === undefined ? "cleave" : String(src) }; },
     setEnemyHp(id, hp) { const e = enemies.find((q) => q.id === String(id) && !q.dead); if (!e) return null; const cur = e.hp; if (Number(hp) < cur) return window.__booba.hurtEnemyById(id, cur - Number(hp)); healEnemy(e, Number(hp) - cur); return { before: cur, after: e.hp }; },
     spawnEnforcer(id) { const d = ENFORCER_DEFS[String(id)] || enforcerByParam(id) || ENFORCER_DEFS.iron_golem; const e = spawnEnforcer(d.id, { again: true }); return e ? e.id : null; },
     // Read-only defense snapshot: role base stats, crowd cap, wave multiplier, repeat Enforcer counters, live enemies.
@@ -2411,20 +2680,21 @@ if (typeof window !== "undefined") {
       const dn = swarm.densityNow();
       const floorCap = combat.time < 45 ? 14 : combat.time < 110 ? 22 : 0;
       return {
-        roles: Object.fromEntries(roleRegistry.ids().map((id) => { const r = roleRegistry.get(id); return [id, { hp: r.hp, poise: r.poise, armor: ROLE_ARMOR[id] || 0, speed: r.speed, projectileSpeed: (r.attacks.find((a) => a.projectileSpeed !== undefined) || {}).projectileSpeed ?? null }]; })),
+        roles: Object.fromEntries(roleRegistry.ids().map((id) => { const r = roleRegistry.get(id); return [id, { hp: r.hp, poise: r.poise, armor: ROLE_ARMOR[id] || 0, ...(ROLE_ARMOR_BY_TYPE[id] ? { armorRanged: ROLE_ARMOR_BY_TYPE[id].ranged, armorMelee: ROLE_ARMOR_BY_TYPE[id].melee } : {}), speed: r.speed, projectileSpeed: (r.attacks.find((a) => a.projectileSpeed !== undefined) || {}).projectileSpeed ?? null }]; })),
         activeCap: ACTIVE_CAP, currentCap: Math.min(ACTIVE_CAP, Math.max(floorCap, dn.maxActive + 2)),
         activeNonBoss: live.filter((e) => !e.isBoss).length,
         time: +combat.time.toFixed(2), ring, wave: ring + 1, waveMultiplier: waveHpScale(ring), waveStep: WAVE_HP_STEP,
         repeatStep: REPEAT_ENFORCER_HP_STEP,
         swarmCounts: swarm.counts(enemies.filter((e) => !e.dead && !e.isBoss), ring), density: { maxActive: dn.maxActive, threatBudget: dn.threatBudget, roleCaps: dn.roleCaps }, swarmCounters: swarm.counters(),
         enforcerSpawns: Object.fromEntries(Object.entries(enforcerState).map(([k, v]) => [k, v.spawnCount])),
-        enemies: live.map((e) => ({ id: e.id, role: e.role, hp: e.hp, maxHp: e.maxHp, baseHp: roleRegistry.get(e.role).hp, scale: +e.hpScale.toFixed(3), appearance: e.appearance, armor: armorOf(e), baseArmor: baseArmorOf(e), exposed: baseArmorOf(e) > 0 ? armorExposed(e) : null, state: e.actor.state, poise: e.actor.poise, armorTagT: +e.armorTagT.toFixed(2) })),
+        enemies: live.map((e) => ({ id: e.id, role: e.role, hp: e.hp, maxHp: e.maxHp, baseHp: roleRegistry.get(e.role).hp, scale: +e.hpScale.toFixed(3), appearance: e.appearance, armor: armorOf(e), baseArmor: baseArmorOf(e), ...(ROLE_ARMOR_BY_TYPE[e.role] ? { armorRanged: armorOf(e, "bolt"), armorMelee: armorOf(e, "cleave") } : {}), exposed: baseArmorOf(e) > 0 ? armorExposed(e) : null, state: e.actor.state, poise: e.actor.poise, armorTagT: +e.armorTagT.toFixed(2) })),
       };
     },
     // Debug-only: jump the combat clock (wave / ring) so later-wave scaling can be inspected without waiting.
     debugSetTime(t) { combat.time = Math.max(0, Number(t) || 0); return { time: combat.time, ring: ringIndex(), waveMultiplier: waveHpScale(ringIndex()) }; },
     pitSpotOk(x, y) { return pitSpotOk(Number(x), Number(y)); },
     placePitAt(x, y) { const p = placePit(Number(x), Number(y)); return p ? { x: p.x, y: p.y, open: p.open } : null; },
+    traps() { return trapsReport(); },
     moveHeroTo(x, y) {
       const r = stageMap.resolveCircleCollision(Number(x), Number(y), HERO_RADIUS);
       hero.x = r.x; hero.y = r.y;

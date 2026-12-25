@@ -84,3 +84,15 @@
 - **Sprite Maker fractional crop / non-integer resize:** `crop` takes integer boxes only (recipe crop windows were rounded to the nearest pixel), and `resize` supports `nearest` or whole-number `box` downscale only. The Fleet Feet (`haste`) HD frame stays at its native 497x360 crop and is drawn into the 4:3 card window.
 - **Asset cache-busting:** image URLs in `game.js` had no `?v=` query, so browsers could keep stale PNGs after an art swap. The 13 re-cut files now load with `?v=hd2` (and `index.html` loads `game.js?v=hd2`). A standard asset cache-bust convention in the engine loader would help.
 - **`engine-map.guard.json` audio version label:** the map lists part 11 Audio as `audio-system` 1.2, while `vendor/audio-system.js` is byte-identical to book `audio-system-v1.3-20261220`. Coverage still passes (`book-identical=32`); the label is just out of date. Left unchanged in this pass.
+
+---
+
+## Trap pass: looped spike grates + gargoyle dart emitters (2026-12-25)
+- **Native timed trap / hazard cycles:** the engine has no trap, hazard, or looped phase-timer helper (engine-lookup: "hazard" 0, "projectile" 0, "emitter" 0, "grate" 0; "trap" only matches Smart Critters turn intents). Scarlet Nave spike grates (idle / warn / active / retract) and dart emitters (idle / warn / fire) are driven in `game.js` from the sim clock `combat.time` plus fixed phase offsets. A native `createHazardCycle({ phases, offset })` plus lane/area hazard hit queries would make timed traps reusable.
+- **Hazard telegraphs:** Enemy Roles `drawTelegraphs` only draws role attack telegraphs. Spike warning rings use Sprite System `drawEllipseStroke`, and the dart sightline uses a thin `drawRect` rotated with `withTransform`. A small hazard-telegraph helper (ground ring, lane sightline, pulse by warning progress) would standardize these.
+- **Trap projectile lanes:** there is no engine lane-projectile helper. Dart flight, pierce counts and expiry at the opposite velvet-rope line are stepped in `game.js`, with hits resolved against enemy feet / Crimson's foot point through the existing `hurtEnemy` / `hurtHero` paths.
+
+---
+
+## Iron Golem defense split: ranged vs melee armor (2026-12-25)
+- **Typed armor (melee vs ranged) in Enemy Roles v1:** Enemy Roles v1 has no armor field at all (the registry drops unknown keys such as `armor`), and no per-damage-type defense. Role armor lives in `game.js` (`ROLE_ARMOR`), and the Iron Golem's split (ranged `bolt` / `dart` 0.90, melee `cleave` / `sigil` / `spike` 0.20, both 0 while staggered or exposed) is a game-side `ROLE_ARMOR_BY_TYPE` lookup keyed by the `hurtEnemy` source tag. A native role armor model with optional damage-type multipliers (for example `armor: { base, ranged, melee }`) and exposed/stagger overrides would let the engine own typed defenses.

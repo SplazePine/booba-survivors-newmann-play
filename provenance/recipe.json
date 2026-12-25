@@ -1,7 +1,7 @@
 {
   "format": "sprite-maker-recipe/1",
   "name": "booba-survivors-assets",
-  "note": "Booba Survivors assets: hero adopted from Splaze's crimson-blade-v4-nobg.png; enemies and bosses cut via Critter Maker v1.2; static props, pickups and VFX cut from their raw sources via Sprite Maker v1.2 cutProp; all processed via Sprite Maker v1.2. Section 4 art pass: 7 level-up card portraits generated with Grok Imagine (grok-imagine-image), cropped and box-resized to 432x324 via Sprite Maker v1.2. v2 (Splaze: bigger booba) regenerated all 7 portraits. Section 4 animated cards: the 7 still card portraits were replaced by 7 animated strips extracted from Grok Imagine Video (grok-imagine-video) loops, adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame. Chapter II Vespera art pack: hero sprite, animated profile strip and 6 animated ice weapon/evolution card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Stage 2 Glacial Cloister: ice floor, crystal obelisk, frost lantern, frost-rune seal and 3 animated Vespera ice passive card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Chapter II Frostspire Conclave roster: 6 enemy/boss sprites (Rime-Husk Thrall, Glacial Golem, Mirror-Seer, Shardslayer, High Cryo-Warden, The Mirror Queen) generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp + trim and adopted via Sprite Maker v1.2. Stage 3 Overgrown Conservatory: moss-veined glasshouse floor, briar pillar, spore lantern and World-Root seal generated with Grok Imagine image generation (built-in generator after the xAI API returned a 403 credit limit), cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. Chapter III Blighted Order roster: 6 enemy/boss sprites (Blight-Spore Husk, Ironbark Hulk, Venom-Bloom Acolyte, Razor-Mantis Stalker, High Rot-Alchemist, The Rot-Mother) generated with built-in image generator, cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. v1.9 polish: Crimson Scarlet Nave dedicated gothic wall, breakable barricade and pillar tiles generated with the built-in image generator and processed via Sprite Maker v1.2. Velvet stanchions (Splaze picked Option 3: antique gold gothic museum stanchions + sagging crimson velvet ropes): 3 Grok Imagine sprites on pure black (built-in generator) cut via Sprite Maker v1.2 cutProp (black background, tolerance 6, feather 6, interior holes kept) + trim; rope-only spans cropped from the horizontal and vertical segment sources via Sprite Maker crop + cutProp so each post is placed once with no double-post seams. Conservatory pack/receipt/lock adopt steps marked text:true so the recipe replays. Enforcer pass: Iron Golem Enforcer and shattered abyss pit crater generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp on pure black (exterior-only flood, cleanHoles false so the pit's black shaft stays opaque) + trim and adopted via Sprite Maker v1.2.",
+  "note": "Booba Survivors assets: hero adopted from Splaze's crimson-blade-v4-nobg.png; enemies and bosses cut via Critter Maker v1.2; static props, pickups and VFX cut from their raw sources via Sprite Maker v1.2 cutProp; all processed via Sprite Maker v1.2. Section 4 art pass: 7 level-up card portraits generated with Grok Imagine (grok-imagine-image), cropped and box-resized to 432x324 via Sprite Maker v1.2. v2 (Splaze: bigger booba) regenerated all 7 portraits. Section 4 animated cards: the 7 still card portraits were replaced by 7 animated strips extracted from Grok Imagine Video (grok-imagine-video) loops, adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame. Chapter II Vespera art pack: hero sprite, animated profile strip and 6 animated ice weapon/evolution card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Stage 2 Glacial Cloister: ice floor, crystal obelisk, frost lantern, frost-rune seal and 3 animated Vespera ice passive card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Chapter II Frostspire Conclave roster: 6 enemy/boss sprites (Rime-Husk Thrall, Glacial Golem, Mirror-Seer, Shardslayer, High Cryo-Warden, The Mirror Queen) generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp + trim and adopted via Sprite Maker v1.2. Stage 3 Overgrown Conservatory: moss-veined glasshouse floor, briar pillar, spore lantern and World-Root seal generated with Grok Imagine image generation (built-in generator after the xAI API returned a 403 credit limit), cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. Chapter III Blighted Order roster: 6 enemy/boss sprites (Blight-Spore Husk, Ironbark Hulk, Venom-Bloom Acolyte, Razor-Mantis Stalker, High Rot-Alchemist, The Rot-Mother) generated with built-in image generator, cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. v1.9 polish: Crimson Scarlet Nave dedicated gothic wall, breakable barricade and pillar tiles generated with the built-in image generator and processed via Sprite Maker v1.2. Velvet stanchions (Splaze picked Option 3: antique gold gothic museum stanchions + sagging crimson velvet ropes): 3 Grok Imagine sprites on pure black (built-in generator) cut via Sprite Maker v1.2 cutProp (black background, tolerance 6, feather 6, interior holes kept) + trim; rope-only spans cropped from the horizontal and vertical segment sources via Sprite Maker crop + cutProp so each post is placed once with no double-post seams. Conservatory pack/receipt/lock adopt steps marked text:true so the recipe replays. Enforcer pass: Iron Golem Enforcer and shattered abyss pit crater generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp on pure black (exterior-only flood, cleanHoles false so the pit's black shaft stays opaque) + trim and adopted via Sprite Maker v1.2. Trap pass (2026-12-25): 5 Scarlet Nave trap sprites (spike grate idle / warn / active, gargoyle dart emitter, gothic dart bolt) generated with Grok Imagine (built-in GenerateImage) and cut out via Sprite Maker v1.2 cutProp + trim.",
   "sources": [
     {
       "id": "src.hero",
@@ -161,25 +161,25 @@
     {
       "id": "src.covenantThrall",
       "path": "sources/covenant-thrall.png",
-      "description": "Blood Thrall (fodder) \u2014 compact hunched Scarlet Covenant cultist acolyte",
+      "description": "Blood Thrall (fodder) — compact hunched Scarlet Covenant cultist acolyte",
       "sha256": "f86f3678f214d4eec8b4bdc6313f94c358f83561b95ca9fa57d51e68e9e604ee"
     },
     {
       "id": "src.covenantWarden",
       "path": "sources/covenant-warden.png",
-      "description": "Sanctum Warden (bruiser) \u2014 hulking broad-shouldered Scarlet Covenant cathedral knight",
+      "description": "Sanctum Warden (bruiser) — hulking broad-shouldered Scarlet Covenant cathedral knight",
       "sha256": "5db2e6260b37438d47a587e2ae0d0377bc4f30841c8f7af88a449ace12bb05c4"
     },
     {
       "id": "src.covenantHexer",
       "path": "sources/covenant-hexer.png",
-      "description": "Choir Hexer (ranged) \u2014 veiled levitating Scarlet Covenant blood-priestess",
+      "description": "Choir Hexer (ranged) — veiled levitating Scarlet Covenant blood-priestess",
       "sha256": "3f20324216b754bf839cf1a3127dba38efe3aec19367f29e1fbf02d25db769f3"
     },
     {
       "id": "src.covenantVowhunter",
       "path": "sources/covenant-vowhunter.png",
-      "description": "Vow-Hunter (dasher) \u2014 sleek hooded Scarlet Covenant inquisitor assassin",
+      "description": "Vow-Hunter (dasher) — sleek hooded Scarlet Covenant inquisitor assassin",
       "sha256": "690387991ee75310269f16c5c0a6b7c503b3115317b9e1bcc996c9d8de7a0cb9"
     },
     {
@@ -1003,6 +1003,36 @@
       "path": "sources/enforcer-blood-cantor-raw.jpg",
       "sha256": "5cf53c64d948142e982f2936f0b05ce00762c9f5e7174b630de4a630df9b7a5b",
       "description": "Grok Imagine Blood Cantor Enforcer (Healing Enforcer), dark iron armor with crimson robes, emerald-glowing eyes and chalice with swirling emerald and crimson wisps, pure black background"
+    },
+    {
+      "id": "src.trapSpikeIdle",
+      "path": "sources/trap-spike-idle-raw.jpg",
+      "sha256": "e821e17f76d81360ef387a89c4f52b3820f1685e7f0d53609cf96be858d6339a",
+      "description": "Grok Imagine recessed gothic floor spike-trap grate, idle (empty slots), dark forged iron and weathered slate with crimson-bronze trim, pure black background"
+    },
+    {
+      "id": "src.trapSpikeWarn",
+      "path": "sources/trap-spike-warn-raw.jpg",
+      "sha256": "80f00c796b4d234461d299f9ea72223bc099f2173118a9c1fc7ac4968a2e0f2f",
+      "description": "Grok Imagine recessed gothic floor spike-trap grate, warning (ruby-glinting spike tips peeking), pure black background"
+    },
+    {
+      "id": "src.trapSpikeActive",
+      "path": "sources/trap-spike-active-raw.jpg",
+      "sha256": "6b83c871c070759420963ad15ff38229a277d04e8f6eb81201fcae3598629bdd",
+      "description": "Grok Imagine recessed gothic floor spike-trap grate, active (forged steel spikes with dark crimson tips thrust upward), pure black background"
+    },
+    {
+      "id": "src.trapDartEmitter",
+      "path": "sources/trap-dart-emitter-raw.jpg",
+      "sha256": "987779a233fdb4e78db0c273142b242aeb32d9aebd04955d2c1d2cc0f0d46b2b",
+      "description": "Grok Imagine antique bronze gothic gargoyle-head dart launcher pedestal with ruby eye, facing right, pure black background"
+    },
+    {
+      "id": "src.trapDartBolt",
+      "path": "sources/trap-dart-bolt-raw.jpg",
+      "sha256": "e4e472550631330b89491a02ff05fe9f718186acb88a52d50b4986e343d912c2",
+      "description": "Grok Imagine forged iron gothic crossbow dart with crimson fletching and glowing ruby tip, pointing right, pure black background"
     }
   ],
   "steps": [
@@ -3563,6 +3593,176 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "decode.trapSpikeIdle",
+      "op": "decode",
+      "in": [
+        "src.trapSpikeIdle"
+      ],
+      "out": "trapSpikeIdle.dec"
+    },
+    {
+      "id": "cutProp.trapSpikeIdle",
+      "op": "cutProp",
+      "in": [
+        "trapSpikeIdle.dec"
+      ],
+      "out": "trapSpikeIdle.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.trapSpikeIdle",
+      "op": "trim",
+      "in": [
+        "trapSpikeIdle.cut"
+      ],
+      "out": "trapSpikeIdle",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.trapSpikeWarn",
+      "op": "decode",
+      "in": [
+        "src.trapSpikeWarn"
+      ],
+      "out": "trapSpikeWarn.dec"
+    },
+    {
+      "id": "cutProp.trapSpikeWarn",
+      "op": "cutProp",
+      "in": [
+        "trapSpikeWarn.dec"
+      ],
+      "out": "trapSpikeWarn.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.trapSpikeWarn",
+      "op": "trim",
+      "in": [
+        "trapSpikeWarn.cut"
+      ],
+      "out": "trapSpikeWarn",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.trapSpikeActive",
+      "op": "decode",
+      "in": [
+        "src.trapSpikeActive"
+      ],
+      "out": "trapSpikeActive.dec"
+    },
+    {
+      "id": "cutProp.trapSpikeActive",
+      "op": "cutProp",
+      "in": [
+        "trapSpikeActive.dec"
+      ],
+      "out": "trapSpikeActive.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.trapSpikeActive",
+      "op": "trim",
+      "in": [
+        "trapSpikeActive.cut"
+      ],
+      "out": "trapSpikeActive",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.trapDartEmitter",
+      "op": "decode",
+      "in": [
+        "src.trapDartEmitter"
+      ],
+      "out": "trapDartEmitter.dec"
+    },
+    {
+      "id": "cutProp.trapDartEmitter",
+      "op": "cutProp",
+      "in": [
+        "trapDartEmitter.dec"
+      ],
+      "out": "trapDartEmitter.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.trapDartEmitter",
+      "op": "trim",
+      "in": [
+        "trapDartEmitter.cut"
+      ],
+      "out": "trapDartEmitter",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.trapDartBolt",
+      "op": "decode",
+      "in": [
+        "src.trapDartBolt"
+      ],
+      "out": "trapDartBolt.dec"
+    },
+    {
+      "id": "cutProp.trapDartBolt",
+      "op": "cutProp",
+      "in": [
+        "trapDartBolt.dec"
+      ],
+      "out": "trapDartBolt.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.trapDartBolt",
+      "op": "trim",
+      "in": [
+        "trapDartBolt.cut"
+      ],
+      "out": "trapDartBolt",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
     }
   ],
   "outputs": [
@@ -4469,6 +4669,31 @@
     {
       "file": "assets/enforcer-blood-cantor.png",
       "from": "bloodcantor",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/trap-spike-idle.png",
+      "from": "trapSpikeIdle",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/trap-spike-warn.png",
+      "from": "trapSpikeWarn",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/trap-spike-active.png",
+      "from": "trapSpikeActive",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/trap-dart-emitter.png",
+      "from": "trapDartEmitter",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/trap-dart-bolt.png",
+      "from": "trapDartBolt",
       "kind": "generated"
     }
   ],
