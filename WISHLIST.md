@@ -96,3 +96,11 @@
 
 ## Iron Golem defense split: ranged vs melee armor (2026-12-25)
 - **Typed armor (melee vs ranged) in Enemy Roles v1:** Enemy Roles v1 has no armor field at all (the registry drops unknown keys such as `armor`), and no per-damage-type defense. Role armor lives in `game.js` (`ROLE_ARMOR`), and the Iron Golem's split (ranged `bolt` / `dart` 0.90, melee `cleave` / `sigil` / `spike` 0.20, both 0 while staggered or exposed) is a game-side `ROLE_ARMOR_BY_TYPE` lookup keyed by the `hurtEnemy` source tag. A native role armor model with optional damage-type multipliers (for example `armor: { base, ranged, melee }`) and exposed/stagger overrides would let the engine own typed defenses.
+
+---
+
+## Gold abyss pass: parallax treasure pit under Scarlet Nave (2026-12-25)
+- **Parallax background layer:** the engine has no parallax / background-layer helper (no camera-relative scroll factor for a layer behind the floor). The gold hoard is tiled in `game.js` with Sprite System `drawSprite`, shifted by `cam * (1 - 0.6)` inside the world transform so it scrolls at 0.6x camera speed. A native `drawParallaxLayer(img, cam, factor, tile)` would make depth layers reusable.
+- **Transparent offscreen clear:** Sprite System `clearFrame` always paints an opaque colour, and there is no transparent-clear helper. To let the abyss show through non-walkable cells, the cached stone floor is cleared by resetting `floorCache.width = floorCache.width` (which wipes the backing store to transparent) before redrawing. A `clearFrameTransparent(ctx)` (or `clearFrame(..., { transparent: true })`) would avoid relying on that canvas side effect.
+- **Automatic edge / drop-lip generation:** there is no helper that walks a tile mask and emits edge strips where walkable cells meet void. The carved stone underside lip (south 24 px, sides 9 px, north 6 px) and its drop-shadow bands are assembled in `game.js` by scanning `floorCell` neighbours and merging runs, drawing the Grok Imagine ledge strip with `drawSpriteFrame` / a rotated `drawSprite`.
+- **Abyss masking for effects:** glints and motes are kept off the stone floor only by draw order (drawn before the opaque cached floor). A mask / clip-to-region helper for background effects would let effects be confined to the abyss explicitly, including inside open craters.

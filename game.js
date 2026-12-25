@@ -7,7 +7,7 @@
 // with Sprite System draw helpers: draw=0, no ctx filter, no getImageData, no WebGL.
 import {
   createEngine, clamp, lerp, norm,
-  clearFrame, drawTiledFloor, drawSprite, drawSpriteFrame, drawDecal, drawRect, drawStrokeRect, nameTag,
+  clearFrame, drawTiledFloor, hash01, drawSprite, drawSpriteFrame, drawDecal, drawRect, drawStrokeRect, nameTag,
   withTransform, sortByY, bobOffset, loadAssets, getCanvas2D, drawBar, drawArcStroke, drawPopups, drawEllipseStroke,
   createSurvivorsMap,
   // Combat (2026-12-23): every combat system below is an engine helper from the same front door.
@@ -305,7 +305,11 @@ const ART = {
   // Enforcers (2026-12-23): Iron Golem + the shattered abyss pit he pounds into the floor (Grok Imagine, Sprite Maker v1.2 cutProp).
   ironGolem: "./assets/enforcer-iron-golem.png",
   bloodCantor: "./assets/enforcer-blood-cantor.png",
-  abyssPit: "./assets/abyss-pit-crater.png",
+  // Gold abyss (2026-12-25): the crater shaft now shows dimmed gold, a goblet and a sword deep below (Grok Imagine edit, Sprite Maker cutProp).
+  abyssPit: "./assets/abyss-pit-crater-gold.png?v=goldabyss1",
+  // Gold abyss (2026-12-25): seamless Grok Imagine treasure hoard + carved slate underside ledge (Sprite Maker v1.2 seamless / crop).
+  abyssGoldHoard: "./assets/abyss-gold-hoard.png?v=goldabyss1",
+  abyssStoneLedge: "./assets/abyss-stone-ledge.png?v=goldabyss1",
   // Scarlet Nave traps (2026-12-25): Grok Imagine spike grates + gargoyle dart emitter + dart bolt, Sprite Maker v1.2 cutProp.
   trapSpikeIdle: "./assets/trap-spike-idle.png?v=traps1",
   trapSpikeWarn: "./assets/trap-spike-warn.png?v=traps1",
@@ -2060,7 +2064,9 @@ function bakeFloorCache(vx, vy) {
   const g = getCanvas2D(floorCache);
   const ox = Math.round(vx) - FLOOR_PAD, oy = Math.round(vy) - FLOOR_PAD;
   const lw = VIEW_W + FLOOR_PAD * 2, lh = VIEW_H + FLOOR_PAD * 2; // logical cache size; the backing store is HD x larger
-  clearFrame(g, floorCache.width, floorCache.height, VOID);
+  // Transparent clear: resetting the canvas width wipes the backing store to transparent (no engine transparent-clear helper exists),
+  // so the parallax gold abyss drawn underneath shows through every non-walkable cell.
+  floorCache.width = floorCache.width;
   withTransform(g, 0, 0, 0, floorCache.width / lw, floorCache.height / lh, () => {
     withTransform(g, -ox, -oy, 0, 1, 1, () => { drawFloorDirect(ox, oy, lw, lh, g); });
   });
@@ -2076,27 +2082,240 @@ function drawFloorCached(vx, vy) {
 }
 
 function drawFloorDirect(vx, vy, vw = VIEW_W, vh = VIEW_H, tc = ctx) {
-  // Layer 1: seamless stone floor tiles across the whole stage footprint ...
-  let draws = drawTiledFloor(tc, IMG.floorStoneA, vx, vy, vw, vh, FLOOR_TILE, MAP_W, MAP_H) || 0;
-  // ... then the non-walkable cells (outside rooms and corridors) are covered with the solid dark void.
-  const gx0 = Math.max(0, Math.floor((vx - 2) / CS)), gx1 = Math.min(COLS - 1, Math.floor((vx + vw + 2) / CS));
-  const gy0 = Math.max(0, Math.floor((vy - 2) / CS)), gy1 = Math.min(ROWS - 1, Math.floor((vy + vh + 2) / CS));
-  let covered = 0;
-  // Merge horizontal runs of void cells into single rects to keep the draw count low.
-  for (let gy = gy0; gy <= gy1; gy++) {
-    let runStart = -1;
-    for (let gx = gx0; gx <= gx1 + 1; gx++) {
-      const voidCell = gx <= gx1 && !floorCell(gx, gy);
-      if (voidCell && runStart < 0) runStart = gx;
-      if (!voidCell && runStart >= 0) {
-        drawRect(tc, runStart * CS, gy * CS, (gx - runStart) * CS, CS, VOID);
-        covered += gx - runStart; draws++;
-        runStart = -1;
+  // Layer 1: ONLY the walkable stone sanctuary floor. Each walkable 40 px cell takes its matching piece of the seamless
+  // 320 px stone tile (8 x 8 cells per repeat), so the tiling stays aligned in world coordinates. Non-walkable cells stay
+  // transparent, letting the parallax gold hoard underneath show through as the abyss.
+  let draws = 0;
+  const tile = IMG.floorStoneA;
+  const gx0 = Math.floor((vx - 2) / CS) - 1, gx1 = Math.floor((vx + vw + 2) / CS) + 1;
+  const gy0 = Math.floor((vy - 2) / CS) - 1, gy1 = Math.floor((vy + vh + 2) / CS) + 1;
+  let floorDrawn = 0;
+  if (tile) {
+    const tw = tile.naturalWidth || tile.width, th = tile.naturalHeight || tile.height;
+    const per = Math.round(FLOOR_TILE / CS); // cells per tile repeat (8)
+    const fw = tw / per, fh = th / per;
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        if (!floorCell(gx, gy)) continue;
+        const cx = ((gx % per) + per) % per, cy = ((gy % per) + per) % per;
+        drawSpriteFrame(tc, tile, cy * per + cx, fw, fh, gx * CS, gy * CS, { w: CS, h: CS, anchorX: 0, anchorY: 0, cols: per });
+        draws++; floorDrawn++;
       }
     }
   }
-  stats.voidCellsDrawn = covered;
+  stats.floorCells = floorDrawn;
+  // Carved stone underside drop-lip + soft drop shadow wherever a walkable cell meets the void.
+  draws += drawAbyssEdges(gx0, gx1, gy0, gy1, tc);
+  stats.voidCellsDrawn = 0;
   return draws;
+}
+
+// ======================= Gold treasure abyss under Scarlet Nave (2026-12-25) =======================
+// Layer 0: seamless Grok Imagine hoard (coins, goblets, armor, crowns, swords) scrolling at 0.6x camera speed (parallax),
+// Layer 0b: warm dark-amber depth haze, Layer 0c: deterministic coin glints + rising warm motes. All drawn BEFORE the
+// cached stone floor (transparent outside walkable cells), so they only ever show in the abyss and inside open craters.
+const ABYSS_PARALLAX = 0.6;
+const HOARD_TILE = 600;             // world px per hoard repeat: coins, goblets, armor and swords read clearly
+const LEDGE_SOUTH_H = 24;          // south-facing vertical stone thickness (world px)
+const LEDGE_SIDE_W = 9;            // east / west rim thickness
+const LEDGE_NORTH_H = 6;           // north rim thickness
+const abyssStats = { hoardDraws: 0, hoardTiles: 0, glints: 0, motes: 0, edgeDraws: 0, ledgeRuns: { south: 0, north: 0, west: 0, east: 0 } };
+
+// Bake the big hoard + ledge sources once near their on-screen HD size so each frame is a cheap 1:1 blit.
+function bakeAbyssArt() {
+  if (typeof document === "undefined") return;
+  const bake = (key, wWorld, hWorld) => {
+    const src = HD_SRC[key] || IMG[key];
+    if (!src) return;
+    const w = Math.max(1, Math.round(wWorld * HD)), h = Math.max(1, Math.round(hWorld * HD));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = getCanvas2D(c);
+    drawSprite(g, src, w / 2, h / 2, { w, h });
+    IMG[key] = c;
+  };
+  bake("abyssGoldHoard", HOARD_TILE, HOARD_TILE);
+  const ledge = HD_SRC.abyssStoneLedge || IMG.abyssStoneLedge;
+  if (ledge) {
+    const lw = ledge.naturalWidth || ledge.width, lh = ledge.naturalHeight || ledge.height;
+    bake("abyssStoneLedge", 320, 320 * lh / lw);
+  }
+  floorCache = null;
+}
+hdCaches.push(() => { bakeAbyssArt(); });
+
+function drawGoldAbyss(vx, vy) {
+  const img = IMG.abyssGoldHoard;
+  let draws = 0, tiles = 0;
+  const rx = Math.round(vx), ry = Math.round(vy);
+  if (img) {
+    // Drawn inside the world transform (screen = world - cam). Shifting the pattern by cam * (1 - 0.6) makes it slide
+    // across the screen at 0.6x the floor's speed, so the hoard reads as lying far below the sanctuary.
+    const ox = rx * (1 - ABYSS_PARALLAX), oy = ry * (1 - ABYSS_PARALLAX);
+    const T = HOARD_TILE;
+    const x0 = Math.floor((rx - ox) / T) * T + ox, y0 = Math.floor((ry - oy) / T) * T + oy;
+    for (let y = y0; y < ry + VIEW_H; y += T) {
+      for (let x = x0; x < rx + VIEW_W; x += T) {
+        drawSprite(ctx, img, x, y, { w: T, h: T, anchorX: 0, anchorY: 0 });
+        tiles++;
+      }
+    }
+    draws++;
+  } else {
+    drawRect(ctx, rx, ry, VIEW_W, VIEW_H, VOID);
+    draws++;
+  }
+  // Depth haze: warm dark umber, then a second deeper pass, so the hoard sits far below and combat stays readable.
+  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#1c0e06", 0.46);
+  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#0a0503", 0.22);
+  draws += 2;
+  draws += drawAbyssGlints(rx, ry, ox0(rx), oy0(ry));
+  abyssStats.hoardDraws = draws;
+  abyssStats.hoardTiles = tiles;
+  return draws;
+}
+function ox0(rx) { return rx * (1 - ABYSS_PARALLAX); }
+function oy0(ry) { return ry * (1 - ABYSS_PARALLAX); }
+
+// Deterministic glints and motes, anchored to the parallax hoard and driven by the sim clock (combat.time).
+const GLINT_CELL = 120, MOTE_CELL = 170;
+function drawAbyssGlints(rx, ry, ox, oy) {
+  const t = combat.time;
+  let draws = 0, glints = 0, motes = 0;
+  // Parallax-space view origin
+  const px0 = rx - ox, py0 = ry - oy;
+  const cx0 = Math.floor(px0 / GLINT_CELL) - 1, cx1 = Math.floor((px0 + VIEW_W) / GLINT_CELL) + 1;
+  const cy0 = Math.floor(py0 / GLINT_CELL) - 1, cy1 = Math.floor((py0 + VIEW_H) / GLINT_CELL) + 1;
+  for (let cy = cy0; cy <= cy1; cy++) {
+    for (let cx = cx0; cx <= cx1; cx++) {
+      if (hash01(cx, cy, 11) < 0.45) continue; // only some cells carry a glint
+      const gx = cx * GLINT_CELL + hash01(cx, cy, 12) * GLINT_CELL + ox;
+      const gy = cy * GLINT_CELL + hash01(cx, cy, 13) * GLINT_CELL + oy;
+      const phase = hash01(cx, cy, 14) * Math.PI * 2;
+      const speed = 1.1 + hash01(cx, cy, 15) * 1.3;
+      const tw = Math.sin(t * speed + phase);
+      const a = Math.max(0, tw) ** 3 * 0.85;
+      if (a < 0.04) continue;
+      const s = 2.2 + 2.4 * a;
+      drawRect(ctx, gx - s, gy - 0.6, s * 2, 1.2, "#ffe6a0", a);
+      drawRect(ctx, gx - 0.6, gy - s, 1.2, s * 2, "#fff3c8", a);
+      draws += 2; glints++;
+    }
+  }
+  const mx0 = Math.floor(px0 / MOTE_CELL) - 1, mx1 = Math.floor((px0 + VIEW_W) / MOTE_CELL) + 1;
+  const my0 = Math.floor(py0 / MOTE_CELL) - 1, my1 = Math.floor((py0 + VIEW_H) / MOTE_CELL) + 1;
+  for (let cy = my0; cy <= my1; cy++) {
+    for (let cx = mx0; cx <= mx1; cx++) {
+      const bx = cx * MOTE_CELL + hash01(cx, cy, 21) * MOTE_CELL;
+      const by = cy * MOTE_CELL + hash01(cx, cy, 22) * MOTE_CELL;
+      const rise = (t * (6 + hash01(cx, cy, 23) * 6) + hash01(cx, cy, 24) * MOTE_CELL) % MOTE_CELL;
+      const sway = Math.sin(t * 0.7 + hash01(cx, cy, 25) * 6.28) * 5;
+      const x = bx + sway + ox, y = by - rise + oy;
+      if (x < rx - 4 || x > rx + VIEW_W + 4 || y < ry - 4 || y > ry + VIEW_H + 4) continue;
+      const a = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.3 + hash01(cx, cy, 26) * 6.28));
+      drawRect(ctx, x, y, 2, 2, "#f2c46a", a);
+      draws++; motes++;
+    }
+  }
+  abyssStats.glints = glints;
+  abyssStats.motes = motes;
+  return draws;
+}
+
+// Edge lips are baked into floorCache with the stone floor. Runs of consecutive edge cells merge into one strip.
+function drawLedgeStrip(tc, x, y, w, h, flipY) {
+  const img = IMG.abyssStoneLedge;
+  if (!img || w <= 0 || h <= 0) return 0;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  // Repeat the ledge texture horizontally at its natural aspect for the drawn height.
+  const segW = Math.max(8, h * iw / ih * (flipY ? 1 : 1));
+  let n = 0;
+  const period = 320; // ledge baked 320 world px wide
+  for (let sx = x; sx < x + w - 0.01; sx += period) {
+    const sw = Math.min(period, x + w - sx);
+    const srcW = iw * sw / period;
+    drawSpriteFrame(tc, img, 0, srcW, ih, sx, flipY ? y + h : y, { w: sw, h, anchorX: 0, anchorY: flipY ? 1 : 0, scaleY: flipY ? -1 : 1 });
+    n++;
+  }
+  return n;
+}
+
+function drawAbyssEdges(gx0, gx1, gy0, gy1, tc) {
+  let draws = 0;
+  const runs = { south: 0, north: 0, west: 0, east: 0 };
+  // South-facing edges: walkable cell with void below. Shadow first (under the lip), then the carved stone face.
+  for (let gy = gy0; gy <= gy1; gy++) {
+    let rs = -1;
+    for (let gx = gx0; gx <= gx1 + 1; gx++) {
+      const edge = gx <= gx1 && floorCell(gx, gy) && !floorCell(gx, gy + 1);
+      if (edge && rs < 0) rs = gx;
+      if (!edge && rs >= 0) {
+        const x = rs * CS, w = (gx - rs) * CS, y = (gy + 1) * CS;
+        drawRect(tc, x - 2, y + LEDGE_SOUTH_H - 2, w + 4, 16, "#050302", 0.34);
+        drawRect(tc, x - 1, y + LEDGE_SOUTH_H - 1, w + 2, 9, "#050302", 0.34);
+        drawRect(tc, x, y + LEDGE_SOUTH_H, w, 4, "#050302", 0.3);
+        draws += 3 + drawLedgeStrip(tc, x, y, w, LEDGE_SOUTH_H, false);
+        runs.south++; rs = -1;
+      }
+    }
+  }
+  // North-facing edges: thin rim above the floor edge.
+  for (let gy = gy0; gy <= gy1; gy++) {
+    let rs = -1;
+    for (let gx = gx0; gx <= gx1 + 1; gx++) {
+      const edge = gx <= gx1 && floorCell(gx, gy) && !floorCell(gx, gy - 1);
+      if (edge && rs < 0) rs = gx;
+      if (!edge && rs >= 0) {
+        const x = rs * CS, w = (gx - rs) * CS, y = gy * CS - LEDGE_NORTH_H;
+        drawRect(tc, x, y - 4, w, 4, "#050302", 0.3);
+        draws += 1 + drawLedgeStrip(tc, x, y, w, LEDGE_NORTH_H, true);
+        runs.north++; rs = -1;
+      }
+    }
+  }
+  // West / east edges: thin vertical stone rims.
+  for (let gx = gx0; gx <= gx1; gx++) {
+    for (const side of ["west", "east"]) {
+      let rs = -1;
+      for (let gy = gy0; gy <= gy1 + 1; gy++) {
+        const edge = gy <= gy1 && floorCell(gx, gy) && !floorCell(side === "west" ? gx - 1 : gx + 1, gy);
+        if (edge && rs < 0) rs = gy;
+        if (!edge && rs >= 0) {
+          const y = rs * CS, h = (gy - rs) * CS;
+          if (side === "west") {
+            const x = gx * CS - LEDGE_SIDE_W;
+            drawRect(tc, x - 4, y, 4, h, "#050302", 0.3);
+            draws += 1 + drawSideLedge(tc, x, y, LEDGE_SIDE_W, h);
+          } else {
+            const x = (gx + 1) * CS;
+            drawRect(tc, x + LEDGE_SIDE_W, y, 4, h, "#050302", 0.3);
+            draws += 1 + drawSideLedge(tc, x, y, LEDGE_SIDE_W, h);
+          }
+          runs[side]++; rs = -1;
+        }
+      }
+    }
+  }
+  abyssStats.edgeDraws = draws;
+  abyssStats.ledgeRuns = runs;
+  return draws;
+}
+
+// Side rim: the ledge texture turned on its side (lip facing outward), repeated vertically.
+function drawSideLedge(tc, x, y, w, h) {
+  const img = IMG.abyssStoneLedge;
+  if (!img || w <= 0 || h <= 0) return 0;
+  let n = 0;
+  const period = 320;
+  for (let sy = y; sy < y + h - 0.01; sy += period) {
+    const sh = Math.min(period, y + h - sy);
+    // Rotate 90 degrees: draw the strip centred so its length runs vertically.
+    withTransform(tc, x + w / 2, sy + sh / 2, Math.PI / 2, 1, 1, () => {
+      drawSprite(tc, img, 0, 0, { w: sh, h: w });
+    });
+    n++;
+  }
+  return n;
 }
 
 function drawPostShadows(vx, vy) {
@@ -2229,6 +2448,7 @@ function render(alpha) {
   withTransform(ctx, 0, 0, 0, HD, HD, () => {
   drawRect(ctx, 0, 0, VIEW_W, VIEW_H, VOID); // full backing clear at HD (clearFrame only covers the 1x corner)
   withTransform(ctx, -Math.round(vx), -Math.round(vy), 0, 1, 1, () => {
+    draws += drawGoldAbyss(vx, vy);
     draws += drawFloorCached(vx, vy);
     drawGroundFx();
     drawSpikeTraps();
@@ -2530,6 +2750,7 @@ loadAssets(ART).then((imgs) => {
   bakeMinimap();
   bakeFloorTile();
   bakeCombatSprites();
+  bakeAbyssArt();
   rebuildSigils();
   if (WEAPON_LV_PARAM !== null && Number.isFinite(Number(WEAPON_LV_PARAM))) applyForcedTier(Number(WEAPON_LV_PARAM));
   cam.jumpTo(hero.x, hero.y - HERO_H * 0.35);
@@ -2591,6 +2812,20 @@ function rangeReport() {
 }
 if (typeof window !== "undefined") {
   window.__booba = {
+    abyss() {
+      return {
+        parallax: ABYSS_PARALLAX, hoardTile: HOARD_TILE, hoardDraws: abyssStats.hoardDraws, hoardTiles: abyssStats.hoardTiles,
+        floorBakes, floorCacheTransparent: true, floorCells: stats.floorCells,
+        glints: abyssStats.glints, motes: abyssStats.motes, edgeDraws: abyssStats.edgeDraws, ledgeRuns: { ...abyssStats.ledgeRuns },
+        ledge: { south: LEDGE_SOUTH_H, side: LEDGE_SIDE_W, north: LEDGE_NORTH_H },
+        assets: {
+          hoard: IMG.abyssGoldHoard ? { w: IMG.abyssGoldHoard.naturalWidth || IMG.abyssGoldHoard.width, h: IMG.abyssGoldHoard.naturalHeight || IMG.abyssGoldHoard.height } : null,
+          ledge: IMG.abyssStoneLedge ? { w: IMG.abyssStoneLedge.naturalWidth || IMG.abyssStoneLedge.width, h: IMG.abyssStoneLedge.naturalHeight || IMG.abyssStoneLedge.height } : null,
+          crater: IMG.abyssPit ? { w: IMG.abyssPit.naturalWidth || IMG.abyssPit.width, h: IMG.abyssPit.naturalHeight || IMG.abyssPit.height } : null,
+        },
+        camera: { x: cam.x, y: cam.y },
+      };
+    },
     music() { return music.debug(); },
     snapshot() {
       const st = loop.stats || {};
