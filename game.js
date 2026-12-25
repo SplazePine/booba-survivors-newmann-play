@@ -232,6 +232,39 @@ const E = createEngine({
 });
 const { ctx, input, camera: cam, loop, canvas } = E;
 
+// ======================= HD rendering (?v=hd1, 2026-12-24) =======================
+// The logical view stays exactly 960x540 (gameplay, hitboxes, camera, minimap and UI layout unchanged). Only the canvas
+// backing store grows to the real device pixels the canvas covers on screen: at least 2x (1920x1080) and up to 3x
+// (2880x1620) on Retina / 1440p / 4K screens. Every frame the engine's clearFrame resets the transform, so the world and UI
+// are drawn inside one engine withTransform scaled by HD, and text, sprites and cached surfaces are rasterised at HD pixels.
+const HD_MIN = 2, HD_MAX = 3;
+let HD = 1;            // backing px per logical px (canvas.width / VIEW_W)
+let hdDirty = false;   // set when HD changes; caches are re-baked at the start of the next render
+let hdSized = false;   // true once the backing store was sized at least once
+const hdCaches = [];   // re-bake hooks for offscreen caches
+function hdTargetScale() {
+  if (typeof window === "undefined" || !canvas) return 1;
+  const dpr = Number(window.devicePixelRatio) > 0 ? Number(window.devicePixelRatio) : 1;
+  const rc = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+  const cssW = rc && rc.width > 0 ? rc.width : (window.innerWidth || VIEW_W);
+  const want = (cssW * dpr) / VIEW_W;
+  // Snap up to quarter steps so tiny layout jitter never re-bakes, never below the real pixel need.
+  return clamp(Math.ceil(want * 4 - 1e-6) / 4, HD_MIN, HD_MAX);
+}
+function applyHdScale(force) {
+  if (!canvas || typeof document === "undefined") return;
+  const s = hdTargetScale();
+  const w = Math.round(VIEW_W * s), h = Math.round(VIEW_H * s);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const nh = canvas.width / VIEW_W;
+  hdSized = true;
+  if (force || Math.abs(nh - HD) > 1e-9) { HD = nh; hdDirty = true; }
+}
+function rebakeHdCaches() {
+  hdDirty = false;
+  for (const fn of hdCaches) fn();
+}
+
 const ART = {
   floorStoneA: "./assets/floor-stone-a.png",
   stanchionVelvetPost: "./assets/stanchion-velvet-post.png",
@@ -243,8 +276,8 @@ const ART = {
   warden: "./assets/covenant-warden.png",
   hexer: "./assets/covenant-hexer.png",
   vowhunter: "./assets/covenant-vowhunter.png",
-  overlord: "./assets/boss-overlord.png",
-  matriarch: "./assets/boss-matriarch.png",
+  overlord: "./assets/boss-overlord.png?v=hd2",
+  matriarch: "./assets/boss-matriarch.png?v=hd2",
   slashArc: "./assets/slash-arc.png",
   bolt: "./assets/scarlet-bolt.png",
   sigil: "./assets/blood-sigil.png",
@@ -257,18 +290,18 @@ const ART = {
   iconCleave: "./assets/icon-cleave-2x.png",
   iconSigil: "./assets/icon-sigil-2x.png",
   // Bouncy animated card strips restored (2026-12-23): Grok Imagine Video strips, 12 unique 288x216 frames each, drawn only on the level-up cards.
-  cardCleave: "./assets/card-cleave-strip.png",
-  cardSigil: "./assets/card-sigil-strip.png",
-  cardBolt: "./assets/card-bolt-strip.png",
-  cardHaste: "./assets/card-haste-strip.png",
-  cardHeart: "./assets/card-heart-strip.png",
-  cardMagnet: "./assets/card-magnet-strip.png",
-  cardElixir: "./assets/card-elixir-strip.png",
-  cardEvoNova: "./assets/card-evo-nova-strip.png",
-  cardEvoHalo: "./assets/card-evo-halo-strip.png",
-  cardEvoBarrage: "./assets/card-evo-barrage-strip.png",
+  cardCleave: "./assets/card-cleave-strip.png?v=hd2",
+  cardSigil: "./assets/card-sigil-strip.png?v=hd2",
+  cardBolt: "./assets/card-bolt-strip.png?v=hd2",
+  cardHaste: "./assets/card-haste-strip.png?v=hd2",
+  cardHeart: "./assets/card-heart-strip.png?v=hd2",
+  cardMagnet: "./assets/card-magnet-strip.png?v=hd2",
+  cardElixir: "./assets/card-elixir-strip.png?v=hd2",
+  cardEvoNova: "./assets/card-evo-nova-strip.png?v=hd2",
+  cardEvoHalo: "./assets/card-evo-halo-strip.png?v=hd2",
+  cardEvoBarrage: "./assets/card-evo-barrage-strip.png?v=hd2",
   // Crimson's animated bouncy showcase portrait, 12 frames of 240x320, shown on the level-up screen.
-  waifuCrimson: "./assets/waifu-crimson-select.png",
+  waifuCrimson: "./assets/waifu-crimson-select.png?v=hd2",
   // Enforcers (2026-12-23): Iron Golem + the shattered abyss pit he pounds into the floor (Grok Imagine, Sprite Maker v1.2 cutProp).
   ironGolem: "./assets/enforcer-iron-golem.png",
   bloodCantor: "./assets/enforcer-blood-cantor.png",
@@ -284,19 +317,25 @@ const BAKE_H = { thrall: 128, warden: 208, hexer: 184, vowhunter: 164, overlord:
 function bakeFloorTile() {
   const img = IMG.floorStoneA;
   if (!img || typeof document === "undefined") return;
+  const src = HD_SRC.floorStoneA || img;
+  const px = Math.round(FLOOR_TILE * HD);
   const c = document.createElement("canvas");
-  c.width = FLOOR_TILE; c.height = FLOOR_TILE;
+  c.width = px; c.height = px;
   const g = getCanvas2D(c);
-  drawSprite(g, img, FLOOR_TILE / 2, FLOOR_TILE / 2, { w: FLOOR_TILE, h: FLOOR_TILE });
+  withTransform(g, 0, 0, 0, px / FLOOR_TILE, px / FLOOR_TILE, () => {
+    drawSprite(g, src, FLOOR_TILE / 2, FLOOR_TILE / 2, { w: FLOOR_TILE, h: FLOOR_TILE });
+  });
   IMG.floorStoneA = c;
+  floorCache = null; // the floor chunk cache holds the old tile bake
 }
 function bakeCombatSprites() {
   if (typeof document === "undefined") return;
-  for (const [k, h] of Object.entries(BAKE_H)) {
-    const img = IMG[k];
+  for (const [k, h0] of Object.entries(BAKE_H)) {
+    const img = HD_SRC[k] || IMG[k];
     if (!img) continue;
+    const h = Math.round(h0 * HD); // baked at HD pixels so crowds stay crisp on 1080p+ screens
     const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-    if (ih <= h) continue;
+    if (ih <= h) { IMG[k] = img; continue; }
     const w = Math.max(1, Math.round(h * iw / ih));
     const c = document.createElement("canvas");
     c.width = w; c.height = h;
@@ -305,6 +344,10 @@ function bakeCombatSprites() {
     IMG[k] = c;
   }
 }
+// Original decoded images, kept so the HD bakes can be redone from the source pixels when the backing scale changes.
+const HD_SRC = {};
+function keepHdSources() { for (const k of Object.keys(IMG)) if (!(k in HD_SRC)) HD_SRC[k] = IMG[k]; }
+hdCaches.push(() => { bakeFloorTile(); bakeCombatSprites(); });
 
 // ======================= State =======================
 const hero = {
@@ -1551,7 +1594,14 @@ function drawOverlayPanel(title, lines, color) {
 // Animated card strips: 12 unique frames of 288x216. Ping-pong 0..11,10..1 (22 steps) at 12 FPS.
 // Visual only: a render-only counter advanced once per drawn frame (never read by the simulation), so determinism is unchanged.
 // render() runs every displayed frame even while mode === "levelup", so the cards and portrait keep bouncing while the game waits.
-const CARD_STRIP_FW = 288, CARD_STRIP_FH = 216, CARD_STRIP_N = 12;
+const CARD_STRIP_N = 12;
+// HD re-cut (2026-12-25): frame size is read from the strip itself (width / 12 frames), so re-cut HD strips of any
+// resolution slice correctly. Card windows keep the 4:3 layout of the original 288x216 frames.
+const CARD_LAYOUT_ASPECT = 216 / 288;
+function cardStripFrame(art) {
+  if (!art) return { fw: 288, fh: 216 };
+  return { fw: (art.naturalWidth || art.width) / CARD_STRIP_N, fh: art.naturalHeight || art.height };
+}
 const CARD_RENDERS_PER_STEP = 5; // ~60 rendered frames per second / 12 animation steps per second
 const CARD_PINGPONG_LEN = CARD_STRIP_N * 2 - 2;
 let cardRenderCount = 0;
@@ -1559,7 +1609,12 @@ function cardAnimFrame() {
   const step = Math.floor(cardRenderCount / CARD_RENDERS_PER_STEP) % CARD_PINGPONG_LEN;
   return step < CARD_STRIP_N ? step : CARD_PINGPONG_LEN - step;
 }
-const WAIFU_STRIP_FW = 240, WAIFU_STRIP_FH = 320;
+// Portrait window keeps the 3:4 layout of the original 240x320 frames; the source frame size comes from the strip.
+const WAIFU_LAYOUT_ASPECT = 320 / 240;
+function waifuStripFrame(art) {
+  if (!art) return { fw: 240, fh: 320 };
+  return { fw: (art.naturalWidth || art.width) / CARD_STRIP_N, fh: art.naturalHeight || art.height };
+}
 const CARD_ART = Object.freeze({ cleave: "cardCleave", sigil: "cardSigil", bolt: "cardBolt", haste: "cardHaste", heart: "cardHeart", magnet: "cardMagnet",
   elixir: "cardElixir", sanguine_nova: "cardEvoNova", covenant_halo: "cardEvoHalo", crimson_barrage: "cardEvoBarrage" });
 // Level-up layout on the 960x540 view: Crimson's animated portrait in a gold frame on the left, the 3 animated cards beside it.
@@ -1572,10 +1627,10 @@ function drawLevelUpPortrait() {
   drawStrokeRect(ctx, p.x, p.y, p.w, p.h, { color: "#8a6a2e", width: 2 });
   drawStrokeRect(ctx, p.x + 4, p.y + 4, p.w - 8, p.h - 8, { color: "rgba(201, 162, 74, 0.45)", width: 1 });
   const art = IMG.waifuCrimson;
-  const aw = 162, ah = Math.round(aw * WAIFU_STRIP_FH / WAIFU_STRIP_FW); // 162x216, same 3:4 frame aspect
+  const aw = 162, ah = Math.round(aw * WAIFU_LAYOUT_ASPECT); // 162x216, same 3:4 frame aspect
   const ax = p.x + (p.w - aw) / 2, ay = p.y + 8;
   drawRect(ctx, ax, ay, aw, ah, "#0c0307");
-  if (art) drawSpriteFrame(ctx, art, cardAnimFrame(), WAIFU_STRIP_FW, WAIFU_STRIP_FH, ax + aw / 2, ay + ah / 2, { w: aw, h: ah });
+  if (art) { const wf = waifuStripFrame(art); drawSpriteFrame(ctx, art, cardAnimFrame(), wf.fw, wf.fh, ax + aw / 2, ay + ah / 2, { w: aw, h: ah }); }
   drawStrokeRect(ctx, ax - 1, ay - 1, aw + 2, ah + 2, { color: "#c9a24a", width: 2 });
   nameTag(ctx, p.x + p.w / 2, p.y + 252, "CRIMSON", "#f2d49b", { font: "bold 15px Georgia, serif" });
   nameTag(ctx, p.x + p.w / 2, p.y + 276, "LEVEL " + xpSys.snapshot().level, "#e8c36a", { font: "11px Georgia, serif" });
@@ -1599,10 +1654,10 @@ function drawLevelUpCards() {
     const info = CARD_INFO[id] || { name: String(c.name || id).toUpperCase(), icon: "gemGreen" };
     // Animated strip for this card (every Crimson weapon / passive / evolution / elixir card has one); static icon only if a strip failed to load.
     const art = IMG[CARD_ART[id]] || (c.kind === "fallback" ? IMG.cardElixir : null);
-    const aw = cw - 16, ah = Math.round(aw * CARD_STRIP_FH / CARD_STRIP_FW); // 224x168, same 4:3 frame aspect
+    const aw = cw - 16, ah = Math.round(aw * CARD_LAYOUT_ASPECT); // 224x168, same 4:3 frame aspect
     const ax = x + 8, ay = y + 8;
     drawRect(ctx, ax, ay, aw, ah, "#0c0307");
-    if (art) drawSpriteFrame(ctx, art, frame, CARD_STRIP_FW, CARD_STRIP_FH, ax + aw / 2, ay + ah / 2, { w: aw, h: ah });
+    if (art) { const cf = cardStripFrame(art); drawSpriteFrame(ctx, art, frame, cf.fw, cf.fh, ax + aw / 2, ay + ah / 2, { w: aw, h: ah }); }
     else {
       const icon = IMG[info.icon];
       if (icon) {
@@ -1967,23 +2022,28 @@ function inView(x0, y0, x1, y1, vx, vy, pad) {
 // 160 px margin, and each frame blits just the visible window (one drawSprite). Re-baked only when the camera nears the margin.
 const FLOOR_PAD = 160;
 let floorCache = null, floorCacheX = 0, floorCacheY = 0, floorBakes = 0;
+hdCaches.push(() => { floorCache = null; });
 function bakeFloorCache(vx, vy) {
   if (typeof document === "undefined") return;
   if (!floorCache) {
     floorCache = document.createElement("canvas");
-    floorCache.width = VIEW_W + FLOOR_PAD * 2; floorCache.height = VIEW_H + FLOOR_PAD * 2;
+    floorCache.width = Math.round((VIEW_W + FLOOR_PAD * 2) * HD); floorCache.height = Math.round((VIEW_H + FLOOR_PAD * 2) * HD);
   }
   const g = getCanvas2D(floorCache);
   const ox = Math.round(vx) - FLOOR_PAD, oy = Math.round(vy) - FLOOR_PAD;
+  const lw = VIEW_W + FLOOR_PAD * 2, lh = VIEW_H + FLOOR_PAD * 2; // logical cache size; the backing store is HD x larger
   clearFrame(g, floorCache.width, floorCache.height, VOID);
-  withTransform(g, -ox, -oy, 0, 1, 1, () => { drawFloorDirect(ox, oy, floorCache.width, floorCache.height, g); });
+  withTransform(g, 0, 0, 0, floorCache.width / lw, floorCache.height / lh, () => {
+    withTransform(g, -ox, -oy, 0, 1, 1, () => { drawFloorDirect(ox, oy, lw, lh, g); });
+  });
   floorCacheX = ox; floorCacheY = oy; floorBakes++;
 }
 function drawFloorCached(vx, vy) {
   const rx = Math.round(vx), ry = Math.round(vy);
-  if (!floorCache || rx < floorCacheX || ry < floorCacheY || rx + VIEW_W > floorCacheX + floorCache.width || ry + VIEW_H > floorCacheY + floorCache.height) bakeFloorCache(vx, vy);
+  const lw = VIEW_W + FLOOR_PAD * 2, lh = VIEW_H + FLOOR_PAD * 2;
+  if (!floorCache || rx < floorCacheX || ry < floorCacheY || rx + VIEW_W > floorCacheX + lw || ry + VIEW_H > floorCacheY + lh) bakeFloorCache(vx, vy);
   if (!floorCache) return drawFloorDirect(vx, vy, VIEW_W, VIEW_H);
-  drawSprite(ctx, floorCache, floorCacheX, floorCacheY, { anchorX: 0, anchorY: 0 });
+  drawSprite(ctx, floorCache, floorCacheX, floorCacheY, { anchorX: 0, anchorY: 0, w: lw, h: lh });
   return 1;
 }
 
@@ -2074,16 +2134,19 @@ const MM_X = VIEW_W - MM_W - 14, MM_Y = 14;
 // offscreen canvas; each frame draws that one cached image, then Crimson's live dot. Keeps the minimap near zero cost.
 const MM_PAD = 4;
 let minimapCache = null;
+hdCaches.push(() => bakeMinimap());
 function bakeMinimap() {
   if (typeof document === "undefined") return;
   const c = document.createElement("canvas");
-  c.width = MM_W + MM_PAD * 2; c.height = MM_H + MM_PAD * 2;
+  c.width = Math.round((MM_W + MM_PAD * 2) * HD); c.height = Math.round((MM_H + MM_PAD * 2) * HD);
   const g = getCanvas2D(c);
-  stageMap.drawMinimap(g, { x: MM_PAD, y: MM_PAD, w: MM_W, h: MM_H, revealAll: true });
+  withTransform(g, 0, 0, 0, c.width / (MM_W + MM_PAD * 2), c.height / (MM_H + MM_PAD * 2), () => {
+    stageMap.drawMinimap(g, { x: MM_PAD, y: MM_PAD, w: MM_W, h: MM_H, revealAll: true });
+  });
   minimapCache = c;
 }
 function drawMinimapHud(hx, hy) {
-  if (minimapCache) drawSprite(ctx, minimapCache, MM_X - MM_PAD, MM_Y - MM_PAD, { anchorX: 0, anchorY: 0 });
+  if (minimapCache) drawSprite(ctx, minimapCache, MM_X - MM_PAD, MM_Y - MM_PAD, { anchorX: 0, anchorY: 0, w: MM_W + MM_PAD * 2, h: MM_H + MM_PAD * 2 });
   else stageMap.drawMinimap(ctx, { x: MM_X, y: MM_Y, w: MM_W, h: MM_H, revealAll: true });
   // Crimson's live position dot (same placement the engine minimap uses for playerPos).
   const dx = MM_X + (hx / MAP_W) * MM_W, dy = MM_Y + (hy / MAP_H) * MM_H;
@@ -2131,8 +2194,12 @@ function render(alpha) {
   const cx = lerp(prevCamX, cam.x, a), cy = lerp(prevCamY, cam.y, a);
   const vx = cx - VIEW_W / 2, vy = cy - VIEW_H / 2;
 
-  clearFrame(ctx, VIEW_W, VIEW_H, VOID);
+  if (!hdSized) applyHdScale(true);
+  if (hdDirty) rebakeHdCaches();
+  clearFrame(ctx, VIEW_W, VIEW_H, VOID); // resets the transform to identity
   let draws = 0;
+  withTransform(ctx, 0, 0, 0, HD, HD, () => {
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, VOID); // full backing clear at HD (clearFrame only covers the 1x corner)
   withTransform(ctx, -Math.round(vx), -Math.round(vy), 0, 1, 1, () => {
     draws += drawFloorCached(vx, vy);
     drawGroundFx();
@@ -2180,6 +2247,7 @@ function render(alpha) {
   if (mode === "levelup") drawLevelUpCards();
   else if (mode === "pause") drawOverlayPanel("PAUSED", ["PRESS P OR ESC TO RESUME"], "#ffd166");
   else if (mode === "over") drawOverlayPanel(combat.deathCause === "abyss" ? "FELL INTO THE ABYSS" : "CRIMSON HAS FALLEN", ["KILLS " + combat.kills + "   LEVEL " + xpSys.snapshot().level, "PRESS R OR ENTER TO RETRY"], "#ff5a6e");
+  }); // end HD transform
   stats.frames++;
   stats.drawCount = draws;
 }
@@ -2187,6 +2255,9 @@ function render(alpha) {
 // ======================= Boot =======================
 loadAssets(ART).then((imgs) => {
   IMG = imgs;
+  keepHdSources();
+  applyHdScale(true);
+  hdDirty = false;
   bakeMinimap();
   bakeFloorTile();
   bakeCombatSprites();
@@ -2209,6 +2280,7 @@ function fitCanvas() {
   const s = Math.max(0.05, Math.min(ww / VIEW_W, wh / VIEW_H));
   canvas.style.width = (VIEW_W * s) + "px";
   canvas.style.height = (VIEW_H * s) + "px";
+  applyHdScale(false); // HD backing store follows the displayed size x devicePixelRatio
 }
 if (typeof window !== "undefined" && canvas) {
   fitCanvas();
