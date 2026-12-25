@@ -1,7 +1,7 @@
 {
   "format": "sprite-maker-recipe/1",
   "name": "booba-survivors-assets",
-  "note": "Booba Survivors assets: hero adopted from Splaze's crimson-blade-v4-nobg.png; enemies and bosses cut via Critter Maker v1.2; static props, pickups and VFX cut from their raw sources via Sprite Maker v1.2 cutProp; all processed via Sprite Maker v1.2. Section 4 art pass: 7 level-up card portraits generated with Grok Imagine (grok-imagine-image), cropped and box-resized to 432x324 via Sprite Maker v1.2. v2 (Splaze: bigger booba) regenerated all 7 portraits. Section 4 animated cards: the 7 still card portraits were replaced by 7 animated strips extracted from Grok Imagine Video (grok-imagine-video) loops, adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame. Chapter II Vespera art pack: hero sprite, animated profile strip and 6 animated ice weapon/evolution card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Stage 2 Glacial Cloister: ice floor, crystal obelisk, frost lantern, frost-rune seal and 3 animated Vespera ice passive card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Chapter II Frostspire Conclave roster: 6 enemy/boss sprites (Rime-Husk Thrall, Glacial Golem, Mirror-Seer, Shardslayer, High Cryo-Warden, The Mirror Queen) generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp + trim and adopted via Sprite Maker v1.2. Stage 3 Overgrown Conservatory: moss-veined glasshouse floor, briar pillar, spore lantern and World-Root seal generated with Grok Imagine image generation (built-in generator after the xAI API returned a 403 credit limit), cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. Chapter III Blighted Order roster: 6 enemy/boss sprites (Blight-Spore Husk, Ironbark Hulk, Venom-Bloom Acolyte, Razor-Mantis Stalker, High Rot-Alchemist, The Rot-Mother) generated with built-in image generator, cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. v1.9 polish: Crimson Scarlet Nave dedicated gothic wall, breakable barricade and pillar tiles generated with the built-in image generator and processed via Sprite Maker v1.2. Velvet stanchions (Splaze picked Option 3: antique gold gothic museum stanchions + sagging crimson velvet ropes): 3 Grok Imagine sprites on pure black (built-in generator) cut via Sprite Maker v1.2 cutProp (black background, tolerance 6, feather 6, interior holes kept) + trim; rope-only spans cropped from the horizontal and vertical segment sources via Sprite Maker crop + cutProp so each post is placed once with no double-post seams. Conservatory pack/receipt/lock adopt steps marked text:true so the recipe replays. Enforcer pass: Iron Golem Enforcer and shattered abyss pit crater generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp on pure black (exterior-only flood, cleanHoles false so the pit's black shaft stays opaque) + trim and adopted via Sprite Maker v1.2. Trap pass (2026-12-25): 5 Scarlet Nave trap sprites (spike grate idle / warn / active, gargoyle dart emitter, gothic dart bolt) generated with Grok Imagine (built-in GenerateImage) and cut out via Sprite Maker v1.2 cutProp + trim. Gold abyss pass (2026-12-25): parallax gold treasure hoard tile generated with Grok Imagine (built-in GenerateImage) and made seamless via Sprite Maker v1.2 seamless offset-crossfade; Iron Golem crater with gold peeking below generated with Grok Imagine as an edit of the crater source and cut via cutProp + trim; carved slate stone underside ledge generated with Grok Imagine and cropped via Sprite Maker crop. Gold abyss v2 depth pass (2026-12-25): high-altitude coin-sea base (offset-crossfade seamless) plus three cut treasure landmark clusters. Long-spike pass (2026-12-25): a Grok Imagine row of long dark iron spikes with crimson tips (built-in GenerateImage) cut via Sprite Maker v1.2 cutProp + trim; game.js draws it in two rows rising out of the stationary idle grate while a spike trap is active. One long spike is cropped from that row via Sprite Maker crop + cutProp + trim and drawn as individual tall blades.",
+  "note": "Booba Survivors assets: hero adopted from Splaze's crimson-blade-v4-nobg.png; enemies and bosses cut via Critter Maker v1.2; static props, pickups and VFX cut from their raw sources via Sprite Maker v1.2 cutProp; all processed via Sprite Maker v1.2. Section 4 art pass: 7 level-up card portraits generated with Grok Imagine (grok-imagine-image), cropped and box-resized to 432x324 via Sprite Maker v1.2. v2 (Splaze: bigger booba) regenerated all 7 portraits. Section 4 animated cards: the 7 still card portraits were replaced by 7 animated strips extracted from Grok Imagine Video (grok-imagine-video) loops, adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame. Chapter II Vespera art pack: hero sprite, animated profile strip and 6 animated ice weapon/evolution card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Stage 2 Glacial Cloister: ice floor, crystal obelisk, frost lantern, frost-rune seal and 3 animated Vespera ice passive card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Chapter II Frostspire Conclave roster: 6 enemy/boss sprites (Rime-Husk Thrall, Glacial Golem, Mirror-Seer, Shardslayer, High Cryo-Warden, The Mirror Queen) generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp + trim and adopted via Sprite Maker v1.2. Stage 3 Overgrown Conservatory: moss-veined glasshouse floor, briar pillar, spore lantern and World-Root seal generated with Grok Imagine image generation (built-in generator after the xAI API returned a 403 credit limit), cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. Chapter III Blighted Order roster: 6 enemy/boss sprites (Blight-Spore Husk, Ironbark Hulk, Venom-Bloom Acolyte, Razor-Mantis Stalker, High Rot-Alchemist, The Rot-Mother) generated with built-in image generator, cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. v1.9 polish: Crimson Scarlet Nave dedicated gothic wall, breakable barricade and pillar tiles generated with the built-in image generator and processed via Sprite Maker v1.2. Velvet stanchions (Splaze picked Option 3: antique gold gothic museum stanchions + sagging crimson velvet ropes): 3 Grok Imagine sprites on pure black (built-in generator) cut via Sprite Maker v1.2 cutProp (black background, tolerance 6, feather 6, interior holes kept) + trim; rope-only spans cropped from the horizontal and vertical segment sources via Sprite Maker crop + cutProp so each post is placed once with no double-post seams. Conservatory pack/receipt/lock adopt steps marked text:true so the recipe replays. Enforcer pass: Iron Golem Enforcer and shattered abyss pit crater generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp on pure black (exterior-only flood, cleanHoles false so the pit's black shaft stays opaque) + trim and adopted via Sprite Maker v1.2. Trap pass (2026-12-25): 5 Scarlet Nave trap sprites (spike grate idle / warn / active, gargoyle dart emitter, gothic dart bolt) generated with Grok Imagine (built-in GenerateImage) and cut out via Sprite Maker v1.2 cutProp + trim. Gold abyss pass (2026-12-25): parallax gold treasure hoard tile generated with Grok Imagine (built-in GenerateImage) and made seamless via Sprite Maker v1.2 seamless offset-crossfade; Iron Golem crater with gold peeking below generated with Grok Imagine as an edit of the crater source and cut via cutProp + trim; carved slate stone underside ledge generated with Grok Imagine and cropped via Sprite Maker crop. Gold abyss v2 depth pass (2026-12-25): high-altitude coin-sea base (offset-crossfade seamless) plus three cut treasure landmark clusters. Long-spike pass (2026-12-25): a Grok Imagine row of long dark iron spikes with crimson tips (built-in GenerateImage) cut via Sprite Maker v1.2 cutProp + trim; game.js draws it in two rows rising out of the stationary idle grate while a spike trap is active. One long spike is cropped from that row via Sprite Maker crop + cutProp + trim and drawn as individual tall blades. Simps pass (2026-12-25): captive Simp and freed Simp companion sprites generated with Grok Imagine (built-in GenerateImage) on flat white, cut via Sprite Maker v1.2 cutProp + trim + defringe; two animated Simp choice card strips (Consume, Let Them Simp) extracted from Grok Imagine Video loops (12 frames of 480x360, 5760x360) and adopted via Sprite Maker v1.2.",
   "sources": [
     {
       "id": "src.hero",
@@ -1111,6 +1111,30 @@
       "path": "sources/abyss-pile-crown-relics-raw.jpg",
       "sha256": "c035733990a5e86402773612068c37a91e5a3b1c6812c9596501d3f9d6339843",
       "description": "Grok Imagine (built-in GenerateImage) isolated heap of gold coins topped with gilded crowns, jeweled rings, candelabra and goblets on black, treasure-room pile prop v3"
+    },
+    {
+      "id": "src.simpCaptive",
+      "path": "sources/simp-captive-raw.jpg",
+      "sha256": "346901c995bbef91248ce18c293128fbd2a450e81eabc741399468fb6eb04ad3",
+      "description": "Grok Imagine (built-in GenerateImage) captive Simp kneeling in chains, gothic crimson dress, on flat white, cut via Sprite Maker v1.2 cutProp + trim + defringe (white rim cleanup)"
+    },
+    {
+      "id": "src.simpAlly",
+      "path": "sources/simp-ally-raw.jpg",
+      "sha256": "975db1843106d02d105bc1b138a5f2e3a9b104d9fd61f19f2e7d6177f5b2f656",
+      "description": "Grok Imagine (built-in GenerateImage) freed devoted Simp companion standing, gothic crimson dress, on flat white, cut via Sprite Maker v1.2 cutProp + trim + defringe (white rim cleanup)"
+    },
+    {
+      "id": "src.cardstrip.simpConsume",
+      "path": "sources/card-simp-consume-strip-raw.png",
+      "sha256": "0ec7d15800109535c6be1c2baacaaeff492f42aac49c172a19a8253a07c64728",
+      "note": "Grok Imagine Video loop of the Simp CONSUME choice card (keyframe provenance/sources/card-simp-consume-raw.jpg), 12 frames extracted at full video resolution and packed into one 5760x360 horizontal strip (12 x 480x360), lossless RGBA; adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame"
+    },
+    {
+      "id": "src.cardstrip.simpAlly",
+      "path": "sources/card-simp-ally-strip-raw.png",
+      "sha256": "307ea7bfe2899cad6fd7f397420e37aaaa61bb1bbfab05041228eedba26b8842",
+      "note": "Grok Imagine Video loop of the LET THEM SIMP choice card (keyframe provenance/sources/card-simp-ally-raw.jpg), 12 frames extracted at full video resolution and packed into one 5760x360 horizontal strip (12 x 480x360), lossless RGBA; adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame"
     }
   ],
   "steps": [
@@ -4259,6 +4283,122 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "cutProp.simpCaptive",
+      "op": "cutProp",
+      "in": [
+        "src.simpCaptive"
+      ],
+      "out": "simpCaptive.rgba",
+      "params": {
+        "tolerance": 50,
+        "feather": 16,
+        "despill": true,
+        "cleanHoles": true,
+        "minSpeckPx": 48
+      }
+    },
+    {
+      "id": "trim.simpCaptive",
+      "op": "trim",
+      "in": [
+        "simpCaptive.rgba"
+      ],
+      "out": "simpCaptive.trim",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "defringe.simpCaptive",
+      "op": "defringe",
+      "in": [
+        "simpCaptive.trim"
+      ],
+      "out": "simpCaptive",
+      "params": {
+        "tolerance": 100,
+        "distance": 190,
+        "ref": [
+          255,
+          255,
+          255
+        ],
+        "rim": 3,
+        "connectivity": 8
+      }
+    },
+    {
+      "id": "cutProp.simpAlly",
+      "op": "cutProp",
+      "in": [
+        "src.simpAlly"
+      ],
+      "out": "simpAlly.rgba",
+      "params": {
+        "tolerance": 50,
+        "feather": 16,
+        "despill": true,
+        "cleanHoles": true,
+        "minSpeckPx": 48
+      }
+    },
+    {
+      "id": "trim.simpAlly",
+      "op": "trim",
+      "in": [
+        "simpAlly.rgba"
+      ],
+      "out": "simpAlly.trim",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "defringe.simpAlly",
+      "op": "defringe",
+      "in": [
+        "simpAlly.trim"
+      ],
+      "out": "simpAlly",
+      "params": {
+        "tolerance": 100,
+        "distance": 190,
+        "ref": [
+          255,
+          255,
+          255
+        ],
+        "rim": 3,
+        "connectivity": 8
+      }
+    },
+    {
+      "id": "adopt.cardstrip.simpConsume",
+      "op": "adopt",
+      "in": [
+        "src.cardstrip.simpConsume"
+      ],
+      "out": "card-simp-consume-strip",
+      "params": {
+        "expectWidth": 5760,
+        "expectHeight": 360
+      }
+    },
+    {
+      "id": "adopt.cardstrip.simpAlly",
+      "op": "adopt",
+      "in": [
+        "src.cardstrip.simpAlly"
+      ],
+      "out": "card-simp-ally-strip",
+      "params": {
+        "expectWidth": 5760,
+        "expectHeight": 360
+      }
     }
   ],
   "outputs": [
@@ -5256,6 +5396,26 @@
       "file": "assets/abyss-pile-crown-relics.png",
       "from": "abyssPileCrownRelics",
       "kind": "generated"
+    },
+    {
+      "file": "assets/simp-captive.png",
+      "from": "simpCaptive",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/simp-ally.png",
+      "from": "simpAlly",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/card-simp-consume-strip.png",
+      "from": "card-simp-consume-strip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/card-simp-ally-strip.png",
+      "from": "card-simp-ally-strip",
+      "kind": "declared-source"
     }
   ],
   "listing": {

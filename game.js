@@ -40,7 +40,8 @@ const params = new URLSearchParams(location.search);
 const SEED = Number(params.get("seed") || 42);
 
 // ======================= Stage layout: Survivors Map v1.4, Scarlet Nave (same settings as the pre-strip build) =======================
-const MAP_W = 4000, MAP_H = 3200;
+// Stage expansion (2026-12-25): Scarlet Nave grown from 4000x3200 to 5400x4320 (~35% larger per side, ~1.82x area).
+const MAP_W = 5400, MAP_H = 4320;
 const stageMap = createSurvivorsMap({
   preset: "classic-dungeon",
   seed: SEED + 101,
@@ -223,6 +224,7 @@ const E = createEngine({
     "action tier5 Digit5",
     "action tier6 Digit6",
     "action retry KeyR Enter",
+    "action revive KeyE",
     "action confirm Space Enter",
   ].join("\n"),
   // No camera bounds: near an edge the camera keeps following Crimson, so the full stanchions, ropes and the void past them stay in view.
@@ -302,6 +304,12 @@ const ART = {
   cardEvoBarrage: "./assets/card-evo-barrage-strip.png?v=hd2",
   // Crimson's animated bouncy showcase portrait, 12 frames of 240x320, shown on the level-up screen.
   waifuCrimson: "./assets/waifu-crimson-select.png?v=hd2",
+  // Simps (2026-12-25): captive + freed companion sprites (Grok Imagine, Sprite Maker v1.2 cutProp + trim + defringe) and two
+  // animated 12-frame choice card strips (Grok Imagine Video), drawn with drawSpriteFrame ping-pong like the level-up cards.
+  simpCaptive: "./assets/simp-captive.png?v=stagesimps1",
+  simpAlly: "./assets/simp-ally.png?v=stagesimps1",
+  cardSimpConsume: "./assets/card-simp-consume-strip.png?v=stagesimps1",
+  cardSimpAlly: "./assets/card-simp-ally-strip.png?v=stagesimps1",
   // Enforcers (2026-12-23): Iron Golem + the shattered abyss pit he pounds into the floor (Grok Imagine, Sprite Maker v1.2 cutProp).
   ironGolem: "./assets/enforcer-iron-golem.png",
   bloodCantor: "./assets/enforcer-blood-cantor.png",
@@ -706,6 +714,12 @@ const WP_CONFIG_CRIMSON = {
 const wp = createWeaponProgression(WP_CONFIG_CRIMSON);
 const xpSys = createXp({});
 const health = createHealth({ maxHp: 20, iframeSec: 0.7 });
+// Death choice (2026-12-25): starter snapshots so RETRY RUN can rebuild a truly fresh run. health.heal() refuses to heal
+// the dead (progression-system createHealth: "The dead cannot be healed"), so a retry after death used to restart at 0 HP.
+// hydrate() sets HP directly and revives, so the fresh run restores these exact starter states.
+const START_HEALTH = health.serialize();
+const START_XP = xpSys.serialize();
+const START_WP = wp.serialize();
 // Lightweight pooled spark / ring effects (Spatial Grid v1 createPool). The Effects System v2 particles looked right but its
 // per-particle lighter-blend "spark" shape and anti-aliased ring strokes cost ~30-50 ms per frame in software-rendered Chrome
 // during dense combat, so the same crimson sparks, death embers and shockwave rings are drawn as tiny pooled rects / ellipse strokes.
@@ -802,6 +816,7 @@ const combat = {
   levelQueue: 0, cards: null, banner: null, bannerT: 0,
   attackEvents: { slam: 0, shot: 0, lunge: 0, elite: 0, telegraphs: 0, heroHits: 0, pitPound: 0, stomp: 0, hymn: 0, siphon: 0, siphonHits: 0 }, cantorHeals: [], lastSiphonDrain: 0,
   bannerSub: null, deathCause: null,
+  revivesUsed: 0,
   forcedTier: 0, paused: false,
 };
 hero.hp = 20; hero.maxHp = 20;
@@ -970,6 +985,7 @@ function armorOf(e, src) {
 }
 function hurtEnemy(e, dmg, kx, ky, src, poise) {
   if (e.dead) return false;
+  if (simpBuffActive("fury") && SIMP_WEAPON_SRC.has(src)) dmg = dmg * SIMP_FURY_MUL;   // Simp companion FURY: +35% weapon damage
   const raw = Math.max(1, Math.round(dmg));
   const armor = armorOf(e, src);
   const dealt = armor > 0 ? Math.max(1, Math.round(raw * (1 - armor))) : raw;
@@ -1005,6 +1021,7 @@ function dropHeal(x, y) { if (heals.length < 8) heals.push({ x, y, vx: 0, vy: 0,
 
 function hurtHero(dmg, fromX, fromY) {
   if (GOD || mode !== "play" || combat.heroIframe > 0) return;
+  if (simpBuffActive("shield")) dmg = Math.max(1, Math.round(dmg * SIMP_SHIELD_MUL));   // Simp companion SHIELD: -40% incoming, at least 1
   const r = health.damage(Math.max(1, Math.round(dmg)));
   if (r && r.applied === false) return;
   const hs = health.snapshot();
@@ -1275,7 +1292,7 @@ function stepEnemies(dt) {
 
 // ---------- Pickups + leveling ----------
 function stepPickups(dt) {
-  const pull = 110 * (1 + wp.getPassiveLevel("magnet") * 0.15);
+  const pull = 110 * (1 + wp.getPassiveLevel("magnet") * 0.15) * (simpBuffActive("magnet") ? SIMP_MAGNET_MUL : 1);   // Simp companion MAGNET: 2.2x pull
   magneticPickup({ x: hero.x, y: hero.y - 20 }, gems, { pullRadius: pull, collectRadius: 22, dt, accel: 900, maxSpeed: 520, removeCollected: false,
     onCollect: (g) => { const r = xpSys.collectGem(g.xp); for (let i = 0; i < r.levelUps.length; i++) combat.levelQueue++; } });
   for (let i = gems.length - 1; i >= 0; i--) if (gems[i].collected) gems.splice(i, 1);
@@ -1376,6 +1393,8 @@ function trackLevelUpPointer() {
   if (p.justDown) luPointer.downMode = mode;
   if (p.justUp) {
     if (luPointer.downMode === "levelup" && mode === "levelup") luPointer.clicked = { x: p.x, y: p.y };
+    if (luPointer.downMode === "over" && mode === "over") deathPointer.clicked = { x: p.x, y: p.y };
+    if (luPointer.downMode === "simp" && mode === "simp") simpPointer.clicked = { x: p.x, y: p.y };
     luPointer.downMode = null;
   }
 }
@@ -1405,24 +1424,195 @@ function stepCombatInput() {
     else if (input.pressed("pick3")) pickCard(2);
     return;
   }
-  if (mode === "over") { if (input.pressed("retry")) resetRun(); return; }
+  if (mode === "simp") {
+    if (simpPointer.clicked) {
+      const c = simpPointer.clicked; simpPointer.clicked = null;
+      const hit = simpChoiceAt(c.x, c.y);
+      if (hit === 0 || hit === 1) { chooseSimp(hit); return; }
+    }
+    if (input.pressed("pick1")) { chooseSimp(0); return; }
+    if (input.pressed("pick2")) { chooseSimp(1); return; }
+    return;
+  }
+  simpPointer.clicked = null;
+  if (mode === "over") {
+    if (deathPointer.clicked) {
+      const c = deathPointer.clicked; deathPointer.clicked = null;
+      const hit = deathChoiceAt(c.x, c.y);
+      if (hit === 0) { retryRun(); return; }
+      if (hit === 1 && bloodPactAvailable()) { bloodPactRevive(); return; }
+    }
+    if (input.pressed("pick1") || input.pressed("retry")) { retryRun(); return; }
+    if ((input.pressed("pick2") || input.pressed("revive")) && bloodPactAvailable()) { bloodPactRevive(); return; }
+    return;
+  }
+  deathPointer.clicked = null;
   if (input.pressed("pause") && (mode === "play" || mode === "pause")) mode = mode === "play" ? "pause" : "play";
   if (DEBUG_TIERS && mode === "play") {
     for (let n = 1; n <= 3; n++) if (input.pressed("pick" + n)) applyForcedTier(n);
     for (let n = 4; n <= 6; n++) if (input.pressed("tier" + n)) applyForcedTier(n);
   }
 }
-function resetRun() {
+function resetRun() { retryRun(); }
+
+// ---------- Death choice (2026-12-25): RETRY RUN (fresh run) or BLOOD PACT - REVIVE (once per run) ----------
+const deathPointer = { clicked: null };
+const simpPointer = { clicked: null };
+const REVIVES_PER_RUN = 1;
+const REVIVE_IFRAMES = 2.2, RETRY_IFRAMES = 1.0;
+const REVIVE_PULSE_R = 230;
+function bloodPactAvailable() { return (combat.revivesUsed || 0) < REVIVES_PER_RUN; }
+// Restore Crimson to full HP even when she is dead. health.heal() ignores the dead, so set the state through hydrate().
+function restoreFullHealth(fresh) {
+  if (fresh) {
+    health.hydrate(Object.assign({}, START_HEALTH, { stats: undefined }));
+  } else {
+    const cur = health.serialize();
+    health.hydrate(Object.assign({}, cur, { hp: cur.maxHp }));
+  }
+  const hs = health.snapshot();
+  hero.maxHp = hs.maxHp; hero.hp = hs.hp;
+}
+function clearRunEntities() {
   for (const e of enemies) roles.remove(e.id);
   enemies.length = 0; eShots.length = 0; slashes.length = 0; cBolts.length = 0; gems.length = 0; heals.length = 0; popups.length = 0; wavesFx.length = 0;
-  health.heal(999); hero.hp = health.snapshot().hp;
-  combat.time = 0; combat.kills = 0; combat.levelQueue = 0; combat.cards = null; combat.heroIframe = 1;
+  sparks.length = 0; rings.length = 0;
+}
+// RETRY RUN: a completely fresh run. Starter health (20/20), Lv 1, starter weapon kit, counters / waves / revives reset.
+function retryRun() {
+  clearRunEntities();
+  restoreFullHealth(true);
+  xpSys.hydrate(Object.assign({}, START_XP));
+  wp.hydrate(JSON.parse(JSON.stringify(START_WP)));
+  waves.reset();   // wave schedule + its seeded spawn RNG back to the opening burst
+  statsCache.clear();
+  combat.forcedTier = 0;
+  if (WEAPON_LV_PARAM !== null && Number.isFinite(Number(WEAPON_LV_PARAM))) applyForcedTier(Number(WEAPON_LV_PARAM));
+  rebuildSigils();
+  combat.time = 0; combat.kills = 0; combat.spawned = 0; combat.wave = 1; combat.spawnOffWalkable = 0;
+  combat.eliteSpawned = false; combat.finalSpawned = false; combat.victory = false;
+  combat.levelQueue = 0; combat.cards = null; combat.heroIframe = RETRY_IFRAMES; combat.heroHurtT = 0;
+  combat.cleaveT = 0.35; combat.boltT = 1.2; combat.swingSide = 1;
+  combat.banner = null; combat.bannerT = 0; combat.bannerSub = null;
+  combat.cantorHeals = []; combat.lastSiphonDrain = 0;
+  combat.revivesUsed = 0;
   resetEnforcers();
   resetTraps();
-  stageMap.start && (hero.x = stageMap.start.x, hero.y = stageMap.start.y);
-  hero.px = hero.x; hero.py = hero.y;
+  resetSimps();
+  if (stageMap.start) { hero.x = stageMap.start.x; hero.y = stageMap.start.y; }
+  hero.px = hero.x; hero.py = hero.y; hero.vx = 0; hero.vy = 0; hero.moving = false;
+  cam.jumpTo(hero.x, hero.y - HERO_H * 0.35);
+  luPointer.clicked = null; deathPointer.clicked = null; simpPointer.clicked = null;
   mode = "play";
 }
+// A revive spot is safe when it is walkable floor, clear of every open pit (lip included) and off every spike grate.
+function reviveSpotSafe(x, y) {
+  if (!isWalkableAt(x, y) || stageMap.getSDF(x, y) < HERO_RADIUS + 2) return false;
+  for (const p of pits) if (p.open && Math.hypot(x - p.x, y - p.y) < PIT_OUTER_R + HERO_RADIUS) return false;
+  for (const tr of spikeTraps) if (spikeCovers(tr, x, y, HERO_RADIUS + 6)) return false;
+  return true;
+}
+function rescueHeroToSafeSpot() {
+  if (reviveSpotSafe(hero.x, hero.y)) return false;
+  for (let rad = 24; rad <= 640; rad += 16) {
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2 - Math.PI / 2;
+      const x = hero.x + Math.cos(a) * rad, y = hero.y + Math.sin(a) * rad;
+      if (!reviveSpotSafe(x, y)) continue;
+      const rr = stageMap.resolveCircleCollision(x, y, HERO_RADIUS);
+      if (Math.hypot(rr.x - x, rr.y - y) > 0.5 || !reviveSpotSafe(rr.x, rr.y)) continue;
+      hero.x = rr.x; hero.y = rr.y;
+      return true;
+    }
+  }
+  if (stageMap.start) { hero.x = stageMap.start.x; hero.y = stageMap.start.y; }
+  return true;
+}
+// BLOOD PACT - REVIVE: continue the current run at full HP, keeping level, XP, weapons, kills and the wave timer.
+function bloodPactRevive() {
+  if (!bloodPactAvailable()) return false;
+  combat.revivesUsed = (combat.revivesUsed || 0) + 1;
+  restoreFullHealth(false);
+  rescueHeroToSafeSpot();
+  hero.px = hero.x; hero.py = hero.y; hero.vx = 0; hero.vy = 0; hero.moving = false;
+  combat.heroIframe = REVIVE_IFRAMES; combat.heroHurtT = 0;
+  combat.levelQueue = 0; combat.cards = null;
+  // Radial clear pulse: push nearby enemies away and wipe enemy / trap projectiles so she is not hit again at once.
+  eShots.length = 0; trapDarts.length = 0;
+  for (const e of enemies) {
+    if (e.dead) continue;
+    let dx = e.x - hero.x, dy = e.y - hero.y, d = Math.hypot(dx, dy);
+    if (d > REVIVE_PULSE_R) continue;
+    if (d < 0.001) { dx = 1; dy = 0; d = 1; }
+    const push = 120 + (1 - d / REVIVE_PULSE_R) * 90;
+    const sl = stageMap.resolveCircleCollision(e.x + (dx / d) * push, e.y + (dy / d) * push, e.r);
+    e.x = sl.x; e.y = sl.y; e.px = e.x; e.py = e.y; e.contactCd = Math.max(e.contactCd || 0, 1.0);
+    if (e.actor && e.actor.setPosition) e.actor.setPosition(e.x, e.y);
+  }
+  ringFx(hero.x, hero.y, 16, REVIVE_PULSE_R, 0.55, "#ff3a6a", 4);
+  ringFx(hero.x, hero.y, 8, REVIVE_PULSE_R * 0.6, 0.4, "#e8c36a", 2);
+  sparkBurst(hero.x, hero.y - HERO_H * 0.5, 18, ["#ff3a6a", "#e8c36a", "#a30f2c"], { speed: 160, life: 0.6 });
+  popup(hero.x, hero.y - HERO_H - 8, "BLOOD PACT", "#ff8aa0");
+  cam.jumpTo(hero.x, hero.y - HERO_H * 0.35);
+  luPointer.clicked = null; deathPointer.clicked = null;
+  mode = "play";
+  return true;
+}
+// Death-choice layout on the 960x540 view: two gothic cards side by side under the run summary.
+const DC_CARD = Object.freeze({ x0: 150, y: 206, w: 318, h: 262, gap: 24 });
+function deathCardRect(i) { return { x: DC_CARD.x0 + i * (DC_CARD.w + DC_CARD.gap), y: DC_CARD.y, w: DC_CARD.w, h: DC_CARD.h }; }
+function deathChoiceAt(x, y) {
+  for (let i = 0; i < 2; i++) { const r = deathCardRect(i); if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i; }
+  return -1;
+}
+function fmtRunTime(t) { const s = Math.max(0, Math.floor(t)); const m = Math.floor(s / 60), r = s % 60; return m + ":" + (r < 10 ? "0" : "") + r; }
+function drawDeathChoiceCard(i, ptr) {
+  const r = deathCardRect(i), x = r.x, y = r.y, cw = r.w, ch = r.h, cx = x + cw / 2;
+  const spent = i === 1 && !bloodPactAvailable();
+  const hover = !spent && ptr.active && deathChoiceAt(ptr.x, ptr.y) === i;
+  drawRect(ctx, x, y, cw, ch, spent ? "rgba(12, 8, 10, 0.96)" : (i === 1 ? "rgba(40, 9, 21, 0.97)" : "rgba(16, 6, 11, 0.96)"));
+  drawStrokeRect(ctx, x, y, cw, ch, { color: spent ? "#4a4046" : (hover ? "#fff0b8" : (i === 1 ? "#c9a24a" : "#8a6a2e")), width: hover ? 3 : 2 });
+  drawStrokeRect(ctx, x + 5, y + 5, cw - 10, ch - 10, { color: spent ? "rgba(90, 80, 86, 0.5)" : "rgba(201, 162, 74, 0.45)", width: 1 });
+  // Key badge
+  const bx = cx, by = y + 44;
+  drawRect(ctx, bx - 20, by - 20, 40, 40, spent ? "rgba(30, 26, 28, 0.9)" : "rgba(70, 12, 26, 0.95)");
+  drawStrokeRect(ctx, bx - 20, by - 20, 40, 40, { color: spent ? "#5a5056" : "#e8c36a", width: 2 });
+  nameTag(ctx, bx, by, String(i + 1), spent ? "#8a8086" : "#ffe9b0", { font: "bold 24px Georgia, serif" });
+  if (i === 0) {
+    nameTag(ctx, cx, y + 98, "RETRY RUN", "#ffd166", { font: "bold 26px Georgia, serif" });
+    nameTag(ctx, cx, y + 132, "START A FRESH RUN", "#f2d49b", { font: "bold 14px Georgia, serif" });
+    nameTag(ctx, cx, y + 158, "FULL HP  -  LEVEL 1  -  STARTER KIT", "#d8bfa0", { font: "13px Georgia, serif" });
+    nameTag(ctx, cx, y + 222, "PRESS [1] OR [R]  -  OR CLICK", "#e8c36a", { font: "bold 13px Georgia, serif" });
+  } else if (!spent) {
+    nameTag(ctx, cx, y + 98, "BLOOD PACT", "#ff5a6e", { font: "bold 26px Georgia, serif" });
+    nameTag(ctx, cx, y + 124, "REVIVE", "#ff8aa0", { font: "bold 18px Georgia, serif" });
+    nameTag(ctx, cx, y + 156, "1 PER RUN  -  KEEPS LEVEL & WEAPONS", "#f2d49b", { font: "bold 13px Georgia, serif" });
+    nameTag(ctx, cx, y + 180, "FULL HP  -  2.2s WARD  -  CLEARING PULSE", "#d8bfa0", { font: "12px Georgia, serif" });
+    nameTag(ctx, cx, y + 222, "PRESS [2] OR [E]  -  OR CLICK", "#e8c36a", { font: "bold 13px Georgia, serif" });
+  } else {
+    nameTag(ctx, cx, y + 98, "BLOOD PACT", "#7a7076", { font: "bold 26px Georgia, serif" });
+    nameTag(ctx, cx, y + 130, "PACT SPENT", "#a89aa0", { font: "bold 20px Georgia, serif" });
+    nameTag(ctx, cx, y + 160, "ALREADY USED THIS RUN", "#8a8086", { font: "13px Georgia, serif" });
+    nameTag(ctx, cx, y + 222, "CHOOSE RETRY RUN", "#8a8086", { font: "bold 13px Georgia, serif" });
+  }
+}
+function drawDeathChoice() {
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(6, 2, 5, 0.72)");
+  const px = 110, py = 44, pw = 740, ph = 456;
+  drawRect(ctx, px, py, pw, ph, "rgba(14, 5, 10, 0.96)");
+  drawStrokeRect(ctx, px, py, pw, ph, { color: "#8a6a2e", width: 2 });
+  drawStrokeRect(ctx, px + 5, py + 5, pw - 10, ph - 10, { color: "rgba(201, 162, 74, 0.4)", width: 1 });
+  const abyss = combat.deathCause === "abyss";
+  nameTag(ctx, VIEW_W / 2, py + 44, abyss ? "FELL INTO THE ABYSS" : "CRIMSON HAS FALLEN", "#ff5a6e", { font: "bold 32px Georgia, serif" });
+  const xs = xpSys.snapshot();
+  nameTag(ctx, VIEW_W / 2, py + 86, "TIME " + fmtRunTime(combat.time) + "     LEVEL " + xs.level + "     KILLS " + combat.kills, "#f2d49b", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 114, "CAUSE OF DEATH: " + (abyss ? "THE ABYSS" : "FALLEN IN BATTLE"), "#d8bfa0", { font: "13px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 140, "CHOOSE YOUR FATE", "#e8c36a", { font: "bold 13px Georgia, serif" });
+  const ptr = levelUpPointer();
+  drawDeathChoiceCard(0, ptr);
+  drawDeathChoiceCard(1, ptr);
+}
+
 
 // ---------- Combat drawing ----------
 function drawTelegraphLayer() {
@@ -2028,19 +2218,21 @@ function drawPits() {
   }
 }
 
+
 // ======================= Simulation (fixed step) =======================
 function step(dt) {
   tick++;
   music.update(mode, dt);
   stepCombatInput();
-  if (mode === "pause" || mode === "levelup" || mode === "over") return;
+  if (mode === "pause" || mode === "levelup" || mode === "over" || mode === "simp") return;
   hero.px = hero.x; hero.py = hero.y;
   prevCamX = cam.x; prevCamY = cam.y;
 
   const mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
   const my = (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
   const dir = norm(mx, my);
-  const tvx = dir.x * HERO_SPEED, tvy = dir.y * HERO_SPEED;
+  const simpSpeed = HERO_SPEED * (simpBuffActive("haste") ? SIMP_HASTE_MUL : 1);   // Simp companion HASTE: +25% move speed
+  const tvx = dir.x * simpSpeed, tvy = dir.y * simpSpeed;
   const moving = dir.len > 0;
   const k = 1 - Math.exp(-(moving ? 18 : 24) * dt);
   hero.vx = lerp(hero.vx, tvx, k);
@@ -2058,6 +2250,7 @@ function step(dt) {
   hero.moving = moving;
   if (moving) hero.walkT += dt;
   stepCombat(dt);
+  stepSimps(dt);
 
   cam.follow(hero.x, hero.y - HERO_H * 0.35);
   cam.pan(dt, 0, 0);
@@ -2563,6 +2756,10 @@ function render(alpha) {
       items.push({ kind: "dartEmitter", tr, sy: tr.y });
     }
     items.push({ kind: "hero", sy: hy });
+    drawCaptiveSimps(vx, vy);
+    if (simpState.ally && inView(simpState.ally.x - 80, simpState.ally.y - SIMP_ALLY_H - 20, simpState.ally.x + 80, simpState.ally.y + 20, vx, vy, 60)) {
+      items.push({ kind: "simpAlly", sy: simpState.ally.y, ax: lerp(simpState.ally.px, simpState.ally.x, a), ay: lerp(simpState.ally.py, simpState.ally.y, a) });
+    }
     for (const e of enemies) {
       if (!inView(e.x - 80, e.y - e.info.h - 20, e.x + 80, e.y + 20, vx, vy, 60)) continue;
       items.push({ kind: "enemy", e, ex: lerp(e.px, e.x, a), ey: lerp(e.py, e.y, a), sy: e.y });
@@ -2572,6 +2769,7 @@ function render(alpha) {
       else if (it.kind === "post") drawPost(it.p);
       else if (it.kind === "dartEmitter") drawDartEmitter(it.tr);
       else if (it.kind === "enemy") drawEnemy(it.e, it.ex, it.ey);
+      else if (it.kind === "simpAlly") drawSimpAlly(it, it.ax, it.ay);
       else { drawSigils(true); drawHero(hx, hy); drawSigils(false); }
       draws++;
     }
@@ -2586,11 +2784,14 @@ function render(alpha) {
   drawMinimapHud(hx, hy);
   drawPitDots();
   drawEnemyDots();
+  drawSimpDots();
   drawCombatHud();
+  if (mode !== "over") drawSimpHud();
   drawMusicButton();
   if (mode === "levelup") drawLevelUpCards();
   else if (mode === "pause") drawOverlayPanel("PAUSED", ["PRESS P OR ESC TO RESUME"], "#ffd166");
-  else if (mode === "over") drawOverlayPanel(combat.deathCause === "abyss" ? "FELL INTO THE ABYSS" : "CRIMSON HAS FALLEN", ["KILLS " + combat.kills + "   LEVEL " + xpSys.snapshot().level, "PRESS R OR ENTER TO RETRY"], "#ff5a6e");
+  else if (mode === "over") drawDeathChoice();
+  else if (mode === "simp") drawSimpChoice();
   }); // end HD transform
   stats.frames++;
   stats.drawCount = draws;
@@ -2616,26 +2817,72 @@ const DART_R = 7;
 const DART_EMITTER_H = 112;          // drawn pedestal height (world px)
 const TRAP_SPAWN_CLEAR = 170;        // no grate footprint within this distance of Crimson's spawn
 
-// Placements (world px). Spike grates sit in floor lanes of the Western Nave, chapels, transepts and the boss den.
-const SPIKE_TRAP_DEFS = [
-  { x: 300,  y: 1700, phase: 0.0 },
-  { x: 700,  y: 1660, phase: 1.0 },
-  { x: 300,  y: 2100, phase: 2.0 },
-  { x: 700,  y: 2100, phase: 3.0 },
-  { x: 1180, y: 640,  phase: 0.5 },
-  { x: 2100, y: 1560, phase: 1.5 },
-  { x: 3300, y: 1300, phase: 2.5 },
-  { x: 1900, y: 2560, phase: 3.5 },
+// Placements (room-relative offsets from each chamber centre, world px), so the traps follow their chambers when the stage grows.
+// Stage expansion (2026-12-25, 5400x4320): the 8 spike grates + 6 dart emitters of the 4000x3200 nave keep their chamber-relative
+// spots, plus 2 spike grates (Southwest Chapel, Southeast Chapel) and 2 dart emitters (Southwest Chapel, Northeast Chapel) so the
+// bigger floor stays evenly trapped: 10 spike grates / 8 dart emitters. Each spot is snapped to safe floor at boot if needed.
+const SPIKE_TRAP_REL = [
+  { room: "start", ox: -150, oy: -189, phase: 0.0 },
+  { room: "pocket_hatchery", ox: 130, oy: 278, phase: 1.0 },
+  { room: "start", ox: -150, oy: 211, phase: 2.0 },
+  { room: "start", ox: 250, oy: 211, phase: 3.0 },
+  { room: "c_nw", ox: -15, oy: 76, phase: 0.5 },
+  { room: "c_mid_c", ox: -7, oy: -73, phase: 1.5 },
+  { room: "boss_den", ox: -50, oy: -101, phase: 2.5 },
+  { room: "c_mid_s", ox: -255, oy: -62, phase: 3.5 },
+  { room: "c_sw", ox: 40, oy: -120, phase: 0.8 },
+  { room: "c_se", ox: -60, oy: 90, phase: 2.2 },
 ];
 // Dart emitters stand just inside the velvet-rope line, facing inward across a lane (dir = unit travel direction).
-const DART_TRAP_DEFS = [
-  { x: 160,  y: 1660, dx: 1,  dy: 0, phase: 0.0, volley: 2 },
-  { x: 780,  y: 2120, dx: -1, dy: 0, phase: 2.0, volley: 1 },
-  { x: 1860, y: 200,  dx: 0,  dy: 1, phase: 1.0, volley: 2 },
-  { x: 2620, y: 330,  dx: 0,  dy: 1, phase: 3.0, volley: 1 },
-  { x: 3850, y: 1100, dx: -1, dy: 0, phase: 0.7, volley: 2 },
-  { x: 2680, y: 2840, dx: 0,  dy: -1, phase: 2.6, volley: 1 },
+const DART_TRAP_REL = [
+  { room: "start", ox: -290, oy: -229, dx: 1, dy: 0, phase: 0.0, volley: 2 },
+  { room: "start", ox: 330, oy: 231, dx: -1, dy: 0, phase: 2.0, volley: 1 },
+  { room: "c_mid_n", ox: -320, oy: -321, dx: 0, dy: 1, phase: 1.0, volley: 2 },
+  { room: "c_ne", ox: -276, oy: -268, dx: 0, dy: 1, phase: 3.0, volley: 1 },
+  { room: "boss_den", ox: 500, oy: -301, dx: -1, dy: 0, phase: 0.7, volley: 2 },
+  { room: "pocket_vault", ox: 200, oy: 88, dx: 0, dy: -1, phase: 2.6, volley: 1 },
+  { room: "c_sw", ox: -380, oy: -220, dx: 1, dy: 0, phase: 1.6, volley: 2 },
+  { room: "c_ne", ox: 440, oy: 160, dx: -1, dy: 0, phase: 0.3, volley: 1 },
 ];
+function chamberById(id) { return chambers.find((c) => c.id === id) || null; }
+// A spike grate spot is good when its whole footprint is walkable floor with wall clearance and it is not on Crimson's spawn.
+function spikeSpotOk(x, y) {
+  if (Math.hypot(x - stageMap.start.x, y - stageMap.start.y) < TRAP_SPAWN_CLEAR) return false;
+  for (const [ox, oy] of [[0, 0], [-SPIKE_HIT_RX, 0], [SPIKE_HIT_RX, 0], [0, -SPIKE_HIT_RY], [0, SPIKE_HIT_RY], [-SPIKE_HIT_RX, -SPIKE_HIT_RY], [SPIKE_HIT_RX, SPIKE_HIT_RY], [-SPIKE_HIT_RX, SPIKE_HIT_RY], [SPIKE_HIT_RX, -SPIKE_HIT_RY]]) {
+    if (!isWalkableAt(x + ox, y + oy)) return false;
+  }
+  return stageMap.getSDF(x, y) >= SPIKE_HIT_RY + 8;
+}
+// A dart emitter spot is good when it stands on floor and its lane runs inward across open floor for a useful distance.
+function dartSpotOk(x, y, dx, dy) {
+  if (!isWalkableAt(x, y) || stageMap.getSDF(x, y) < 6) return false;
+  let run = 0;
+  for (let d = 8; d <= 320; d += 8) { if (!isWalkableAt(x + dx * d, y + dy * d)) break; run = d; }
+  return run >= 240;
+}
+function snapSpot(x, y, ok, maxR) {
+  if (ok(x, y)) return { x, y };
+  for (let rad = 12; rad <= (maxR || 260); rad += 12) {
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const px = Math.round(x + Math.cos(a) * rad), py = Math.round(y + Math.sin(a) * rad);
+      if (ok(px, py)) return { x: px, y: py };
+    }
+  }
+  return { x, y };
+}
+const SPIKE_TRAP_DEFS = SPIKE_TRAP_REL.map((d) => {
+  const c = chamberById(d.room);
+  const x0 = Math.round((c ? c.x : 0) + d.ox), y0 = Math.round((c ? c.y : 0) + d.oy);
+  const p = snapSpot(x0, y0, spikeSpotOk, 300);
+  return { x: p.x, y: p.y, phase: d.phase, room: d.room, moved: Math.round(Math.hypot(p.x - x0, p.y - y0)) };
+});
+const DART_TRAP_DEFS = DART_TRAP_REL.map((d) => {
+  const c = chamberById(d.room);
+  const x0 = Math.round((c ? c.x : 0) + d.ox), y0 = Math.round((c ? c.y : 0) + d.oy);
+  const p = snapSpot(x0, y0, (x, y) => dartSpotOk(x, y, d.dx, d.dy), 320);
+  return { x: p.x, y: p.y, dx: d.dx, dy: d.dy, phase: d.phase, volley: d.volley, room: d.room, moved: Math.round(Math.hypot(p.x - x0, p.y - y0)) };
+});
 
 function trapLoopT(t, phase, loop) { let u = (t + phase) % loop; if (u < 0) u += loop; return u; }
 function spikePhaseAt(t, phase) {
@@ -2673,6 +2920,218 @@ const dartTraps = DART_TRAP_DEFS.map((d, i) => {
 });
 const trapDarts = [];   // { trap, x, y, px, py, dx, dy, travelled, hitIds:Set, hitHero }
 const trapStats = { enemySpikeHits: 0, heroSpikeHits: 0, enemyDartHits: 0, heroDartHits: 0, dartsFired: 0, dartsExpired: 0 };
+
+// ======================= CAPTIVE SIMPS (2026-12-25) =======================
+// Splaze: "lets make the stages a bit bigger, and add the simps. We need animated cards in the same art style." / "the simps dont bounce tho".
+// Four captive Simps wait in four non-start chambers. Walking up to one pauses the run (mode = "simp") and offers two animated
+// gothic cards: CONSUME (+8 HP, or +1 max HP when already full) or LET THEM SIMP (a devoted companion follows Crimson for 15 s
+// and grants that Simp's buff: FURY / HASTE / MAGNET / SHIELD). Sprites are drawn raw (no bob, no tint, no halo).
+const SIMP_BUFFS = Object.freeze({
+  fury:   { id: "fury",   name: "FURY",   card: "15S COMPANION - FURY (+35% DMG)",       hud: "FURY +35% DMG" },
+  haste:  { id: "haste",  name: "HASTE",  card: "15S COMPANION - HASTE (+25% SPEED)",    hud: "HASTE +25% SPEED" },
+  magnet: { id: "magnet", name: "MAGNET", card: "15S COMPANION - MAGNET (2.2X PULL)",    hud: "MAGNET 2.2X PULL" },
+  shield: { id: "shield", name: "SHIELD", card: "15S COMPANION - SHIELD (-40% DMG)",     hud: "SHIELD -40% DMG" },
+});
+const SIMP_DEFS = [
+  { id: "simp-haste",  room: "c_mid_n", ox: 0,    oy: 120,  buff: "haste" },
+  { id: "simp-fury",   room: "c_mid_s", ox: 0,    oy: -130, buff: "fury" },
+  { id: "simp-magnet", room: "c_nw",    ox: 150,  oy: -40,  buff: "magnet" },
+  { id: "simp-shield", room: "c_se",    ox: -140, oy: -60,  buff: "shield" },
+];
+const SIMP_RESCUE_R = 62;
+const SIMP_LABEL_R = 190;
+const SIMP_COMPANION_SEC = 15;
+const SIMP_CAPTIVE_H = 92, SIMP_ALLY_H = 96;
+const SIMP_FURY_MUL = 1.35, SIMP_HASTE_MUL = 1.25, SIMP_MAGNET_MUL = 2.2, SIMP_SHIELD_MUL = 0.6;
+const SIMP_WEAPON_SRC = new Set(["cleave", "bolt", "sigil"]);
+function simpSpotOk(x, y) {
+  if (!isWalkableAt(x, y) || stageMap.getSDF(x, y) < 48) return false;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    if (!isWalkableAt(x + Math.cos(a) * 44, y + Math.sin(a) * 44)) return false;
+  }
+  for (const d of DOORWAY_ARCHES) if (Math.hypot(x - d.x, y - d.y) < 120) return false;
+  for (const tr of SPIKE_TRAP_DEFS) if (Math.hypot(x - tr.x, y - tr.y) < 110) return false;
+  for (const tr of DART_TRAP_DEFS) if (Math.hypot(x - tr.x, y - tr.y) < 90) return false;
+  return true;
+}
+const captiveSimps = SIMP_DEFS.map((d) => {
+  const c = chamberById(d.room);
+  const x0 = Math.round((c ? c.x : 0) + d.ox), y0 = Math.round((c ? c.y : 0) + d.oy);
+  const p = snapSpot(x0, y0, simpSpotOk, 320);
+  return { id: d.id, room: d.room, buff: d.buff, x: p.x, y: p.y, freed: false, fate: null, walkable: isWalkableAt(p.x, p.y) };
+});
+const simpState = { active: null, ally: null, consumed: 0, freedCount: 0, lastChoice: null };
+function simpBuffActive(id) { return !!(simpState.ally && simpState.ally.buff === id && simpState.ally.t > 0); }
+function resetSimps() {
+  for (const s of captiveSimps) { s.freed = false; s.fate = null; }
+  simpState.active = null; simpState.ally = null; simpState.consumed = 0; simpState.freedCount = 0; simpState.lastChoice = null;
+}
+function openSimpChoice(s) {
+  simpState.active = s;
+  hero.vx = 0; hero.vy = 0; hero.moving = false;
+  luPointer.clicked = null;
+  mode = "simp";
+}
+function stepSimps(dt) {
+  const ally = simpState.ally;
+  if (ally) {
+    ally.t -= dt;
+    ally.px = ally.x; ally.py = ally.y;
+    // Follow slightly behind Crimson (opposite her facing), on walkable floor.
+    const tx = hero.x - hero.facing * 58, ty = hero.y + 22;
+    const dx = tx - ally.x, dy = ty - ally.y, d = Math.hypot(dx, dy);
+    ally.moving = d > 6;
+    if (d > 6) {
+      const sp = Math.min(d, Math.max(HERO_SPEED * 1.15, d * 3.2) * dt);
+      const res = stageMap.resolveCircleCollision(ally.x + (dx / d) * sp, ally.y + (dy / d) * sp, 12);
+      if (isWalkableAt(res.x, res.y)) { ally.x = res.x; ally.y = res.y; }
+      if (dx < -2) ally.facing = -1; else if (dx > 2) ally.facing = 1;
+    }
+    if (d > 520) { ally.x = tx; ally.y = ty; ally.px = tx; ally.py = ty; }   // catch up if left far behind through a corridor
+    if (ally.t <= 0) {
+      sparkBurst(ally.x, ally.y - SIMP_ALLY_H * 0.5, 16, ["#ff3a6a", "#e8c36a", "#ff9ec4"], { speed: 140, life: 0.6 });
+      popup(ally.x, ally.y - SIMP_ALLY_H - 6, "SIMP DEPARTS", "#ff9ec4");
+      simpState.ally = null;
+    }
+  }
+  if (mode !== "play") return;
+  for (const s of captiveSimps) {
+    if (s.freed) continue;
+    if (Math.hypot(hero.x - s.x, hero.y - s.y) <= SIMP_RESCUE_R) { openSimpChoice(s); return; }
+  }
+}
+function chooseSimp(i) {
+  const s = simpState.active;
+  if (mode !== "simp" || !s) return;
+  s.freed = true;
+  simpState.freedCount++;
+  if (i === 0) {
+    s.fate = "consumed"; simpState.consumed++;
+    const before = health.snapshot();
+    let text;
+    if (before.hp >= before.maxHp) {
+      health.addMaxHp(1); health.heal(1);
+      hero.maxHp = health.snapshot().maxHp;
+      text = "+1 MAX HP";
+    } else {
+      health.heal(8);
+      text = "+8 HP";
+    }
+    hero.hp = health.snapshot().hp;
+    popup(hero.x, hero.y - HERO_H - 8, text, "#ff8aa0");
+    sparkBurst(s.x, s.y - SIMP_CAPTIVE_H * 0.5, 18, ["#ff3a6a", "#c8102e", "#ff9ec4"], { speed: 150, life: 0.6 });
+    ringFx(s.x, s.y, 10, 70, 0.45, "#ff3a6a", 3);
+    simpState.lastChoice = { simp: s.id, choice: "consume", text };
+  } else {
+    s.fate = "ally";
+    const b = SIMP_BUFFS[s.buff];
+    const ax = hero.x - hero.facing * 58, ay = hero.y + 22;
+    simpState.ally = { buff: s.buff, simp: s.id, t: SIMP_COMPANION_SEC, x: ax, y: ay, px: ax, py: ay, facing: hero.facing, moving: false };
+    popup(hero.x, hero.y - HERO_H - 8, "SIMP: " + b.name, "#ff9ec4");
+    sparkBurst(ax, ay - SIMP_ALLY_H * 0.5, 14, ["#ff9ec4", "#e8c36a", "#ff3a6a"], { speed: 130, life: 0.55 });
+    simpState.lastChoice = { simp: s.id, choice: "ally", buff: s.buff };
+  }
+  simpState.active = null;
+  luPointer.clicked = null;
+  mode = "play";
+}
+// Simp choice layout: two gothic cards side by side, same frame style as the level-up cards.
+const SC_CARD = Object.freeze({ x0: 176, y: 104, w: 290, h: 344, gap: 28 });
+function simpCardRect(i) { return { x: SC_CARD.x0 + i * (SC_CARD.w + SC_CARD.gap), y: SC_CARD.y, w: SC_CARD.w, h: SC_CARD.h }; }
+function simpChoiceAt(x, y) {
+  for (let i = 0; i < 2; i++) { const r = simpCardRect(i); if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i; }
+  return -1;
+}
+function drawCaptiveSimps(vx, vy) {
+  for (const s of captiveSimps) {
+    if (s.freed) continue;
+    if (!inView(s.x - 80, s.y - SIMP_CAPTIVE_H - 40, s.x + 80, s.y + 30, vx, vy, 60)) continue;
+    const dist = Math.hypot(hero.x - s.x, hero.y - s.y);
+    // Subtle pulsing crimson-gold floor ring.
+    const pulse = 0.5 + 0.5 * Math.sin(combat.time * 3.2 + s.x * 0.01);
+    drawEllipseStroke(ctx, s.x, s.y + 2, 40 + pulse * 5, 17 + pulse * 2, { color: "#c9a24a", width: 2, alpha: 0.45 + 0.3 * pulse });
+    drawEllipseStroke(ctx, s.x, s.y + 2, 32 + pulse * 3, 13 + pulse * 1.5, { color: "#c8102e", width: 1.5, alpha: 0.4 + 0.3 * (1 - pulse) });
+    if (IMG.shadow) drawDecal(ctx, IMG.shadow, s.x, s.y + 2, 54, 20, 0.45);
+    const img = IMG.simpCaptive;
+    if (img) {
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      drawSprite(ctx, img, s.x, s.y, { w: SIMP_CAPTIVE_H * iw / ih, h: SIMP_CAPTIVE_H, anchorY: 1 });
+    }
+    if (dist <= SIMP_LABEL_R) {
+      const k = clamp((SIMP_LABEL_R - dist) / 40, 0, 1);
+      nameTag(ctx, s.x, s.y - SIMP_CAPTIVE_H - 14, "SIMP", "#ffb3cc", { font: "bold 12px Georgia, serif", alpha: k });
+    }
+  }
+}
+function drawSimpAlly(a, ex, ey) {
+  const ally = simpState.ally;
+  if (!ally) return;
+  if (IMG.shadow) drawDecal(ctx, IMG.shadow, ex, ey + 2, 50, 18, 0.45);
+  drawEllipseStroke(ctx, ex, ey + 2, 30, 12, { color: "#ff9ec4", width: 1.5, alpha: 0.55 });
+  const img = IMG.simpAlly;
+  if (img) {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const fade = ally.t < 1.2 ? 0.45 + 0.55 * (ally.t / 1.2) : 1;
+    drawSprite(ctx, img, ex, ey, { w: SIMP_ALLY_H * iw / ih, h: SIMP_ALLY_H, anchorY: 1, flipX: ally.facing < 0, alpha: fade });
+  }
+}
+function drawSimpHud() {
+  const ally = simpState.ally;
+  if (!ally) return;
+  const b = SIMP_BUFFS[ally.buff];
+  const x = 12, y = 70, w = 236, h = 24;
+  drawRect(ctx, x, y, w, h, "rgba(30, 6, 18, 0.84)");
+  drawStrokeRect(ctx, x, y, w, h, { color: "#c9557a", width: 1.2 });
+  drawBar(ctx, x + 6, y + h - 5, w - 12, 3, clamp(ally.t / SIMP_COMPANION_SEC, 0, 1), { bg: "rgba(40, 10, 22, 0.9)", fill: "#ff7aa8" });
+  nameTag(ctx, x + w / 2, y + 10, "SIMP: " + b.name + " " + Math.max(0, ally.t).toFixed(1) + "s", "#ffd0e0", { font: "bold 11px Georgia, serif" });
+}
+function drawSimpDots() {
+  for (const s of captiveSimps) {
+    if (s.freed) continue;
+    const dx = MM_X + (s.x / MAP_W) * MM_W, dy = MM_Y + (s.y / MAP_H) * MM_H;
+    drawRect(ctx, dx - 3.5, dy - 3.5, 7, 7, "#ff7ab8");
+    drawStrokeRect(ctx, dx - 4.5, dy - 4.5, 9, 9, { color: "#ffe0ee", width: 1 });
+  }
+}
+function drawSimpChoice() {
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(6, 2, 5, 0.6)");
+  nameTag(ctx, VIEW_W / 2, 56, "CAPTIVE SIMP FREED", "#ffd166", { font: "bold 26px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 84, "CHOOSE THEIR FATE", "#d8bfa0", { font: "bold 13px Georgia, serif" });
+  const s = simpState.active;
+  const b = s ? SIMP_BUFFS[s.buff] : SIMP_BUFFS.fury;
+  const ptr = levelUpPointer();
+  const frame = cardAnimFrame();
+  const hoverIdx = ptr.active ? simpChoiceAt(ptr.x, ptr.y) : -1;
+  for (let i = 0; i < 2; i++) {
+    const r = simpCardRect(i), x = r.x, y = r.y, cw = r.w, ch = r.h;
+    const hover = hoverIdx === i;
+    drawRect(ctx, x, y, cw, ch, i === 0 ? "rgba(40, 9, 21, 0.97)" : "rgba(16, 6, 11, 0.96)");
+    drawStrokeRect(ctx, x, y, cw, ch, { color: hover ? "#fff0b8" : "#8a6a2e", width: hover ? 3 : 2 });
+    drawStrokeRect(ctx, x + 4, y + 4, cw - 8, ch - 8, { color: "rgba(201, 162, 74, 0.45)", width: 1 });
+    const art = i === 0 ? IMG.cardSimpConsume : IMG.cardSimpAlly;
+    const aw = cw - 16, ah = Math.round(aw * CARD_LAYOUT_ASPECT);
+    const ax = x + 8, ay = y + 8;
+    drawRect(ctx, ax, ay, aw, ah, "#0c0307");
+    if (art) { const cf = cardStripFrame(art); drawSpriteFrame(ctx, art, frame, cf.fw, cf.fh, ax + aw / 2, ay + ah / 2, { w: aw, h: ah }); }
+    drawStrokeRect(ctx, ax - 1, ay - 1, aw + 2, ah + 2, { color: hover ? "#fff0b8" : "#c9a24a", width: 2 });
+    drawRect(ctx, x + 12, y + 12, 26, 22, i === 0 ? "#6e1026" : "#360d1c");
+    drawStrokeRect(ctx, x + 12, y + 12, 26, 22, { color: "#c9a24a", width: 1.5 });
+    nameTag(ctx, x + 25, y + 23, String(i + 1), "#ffe8b0", { font: "bold 13px Georgia, serif" });
+    const ty = ay + ah;
+    nameTag(ctx, x + cw / 2, ty + 28, i === 0 ? "CONSUME" : "LET THEM SIMP", "#f2d49b", { font: "bold 17px Georgia, serif" });
+    drawRect(ctx, x + 16, ty + 44, cw - 32, 1, "rgba(201,162,74,0.45)");
+    if (i === 0) {
+      nameTag(ctx, x + cw / 2, ty + 64, "+8 HP INSTANT HEAL", "#e8c36a", { font: "bold 12px Georgia, serif" });
+      nameTag(ctx, x + cw / 2, ty + 80, "(+1 MAX HP IF FULL)", "#e8c36a", { font: "11px Georgia, serif" });
+    } else {
+      nameTag(ctx, x + cw / 2, ty + 64, "15S COMPANION", "#e8c36a", { font: "bold 12px Georgia, serif" });
+      nameTag(ctx, x + cw / 2, ty + 80, b.name + "  " + b.hud.slice(b.name.length).trim(), "#ffb3cc", { font: "bold 11px Georgia, serif" });
+    }
+    nameTag(ctx, x + cw / 2, y + ch - 18, "PRESS " + (i + 1) + " OR CLICK", "#ff8aa0", { font: "bold 12px Georgia, serif" });
+  }
+}
+
 
 function spikeCovers(tr, x, y, r) {
   const nx = (x - tr.x) / (SPIKE_HIT_RX + r), ny = (y - tr.y) / (SPIKE_HIT_RY + r * 0.6);
@@ -2942,6 +3401,24 @@ if (typeof window !== "undefined") {
       };
     },
     music() { return music.debug(); },
+    simps() {
+      return {
+        mode, mapW: MAP_W, mapH: MAP_H, cols: COLS, rows: ROWS,
+        captives: captiveSimps.map((s) => ({ id: s.id, room: s.room, buff: s.buff, x: s.x, y: s.y, freed: s.freed, fate: s.fate, walkable: isWalkableAt(s.x, s.y), sdf: +stageMap.getSDF(s.x, s.y).toFixed(1), onSpike: spikeTraps.some((tr) => spikeCovers(tr, s.x, s.y, 20)), room2: (roomAt(s.x, s.y) || {}).id })),
+        active: simpState.active ? simpState.active.id : null,
+        ally: simpState.ally ? { buff: simpState.ally.buff, t: +simpState.ally.t.toFixed(2), x: +simpState.ally.x.toFixed(1), y: +simpState.ally.y.toFixed(1), walkable: isWalkableAt(simpState.ally.x, simpState.ally.y) } : null,
+        consumed: simpState.consumed, freedCount: simpState.freedCount, lastChoice: simpState.lastChoice,
+        cardFrame: cardAnimFrame(), cardRenderCount,
+        cards: [simpCardRect(0), simpCardRect(1)],
+        strips: { captive: IMG.simpCaptive ? [IMG.simpCaptive.naturalWidth || IMG.simpCaptive.width, IMG.simpCaptive.naturalHeight || IMG.simpCaptive.height] : null, ally: IMG.simpAlly ? [IMG.simpAlly.naturalWidth || IMG.simpAlly.width, IMG.simpAlly.naturalHeight || IMG.simpAlly.height] : null, consume: IMG.cardSimpConsume ? [IMG.cardSimpConsume.naturalWidth || IMG.cardSimpConsume.width, IMG.cardSimpConsume.naturalHeight || IMG.cardSimpConsume.height] : null, allyCard: IMG.cardSimpAlly ? [IMG.cardSimpAlly.naturalWidth || IMG.cardSimpAlly.width, IMG.cardSimpAlly.naturalHeight || IMG.cardSimpAlly.height] : null },
+        heroSpeedMul: simpBuffActive("haste") ? SIMP_HASTE_MUL : 1,
+        buffs: { fury: simpBuffActive("fury"), haste: simpBuffActive("haste"), magnet: simpBuffActive("magnet"), shield: simpBuffActive("shield") },
+        pullRadius: +(110 * (1 + wp.getPassiveLevel("magnet") * 0.15) * (simpBuffActive("magnet") ? SIMP_MAGNET_MUL : 1)).toFixed(2),
+        heroHp: hero.hp, heroMaxHp: hero.maxHp, health: health.snapshot(),
+      };
+    },
+    trapDefs() { return { spikes: SPIKE_TRAP_DEFS.map((d) => ({ ...d, walkable: isWalkableAt(d.x, d.y), room2: (roomAt(d.x, d.y) || {}).id })), darts: DART_TRAP_DEFS.map((d) => ({ ...d, walkable: isWalkableAt(d.x, d.y), room2: (roomAt(d.x, d.y) || {}).id, len: dartLaneEnd(d.x, d.y, d.dx, d.dy) })) }; },
+    placeHero(x, y) { hero.x = x; hero.y = y; hero.px = x; hero.py = y; hero.vx = 0; hero.vy = 0; cam.jumpTo(x, y - HERO_H * 0.35); return { x: hero.x, y: hero.y, walkable: isWalkableAt(x, y) }; },
     snapshot() {
       const st = loop.stats || {};
       const room = roomAt(hero.x, hero.y);
@@ -3004,6 +3481,8 @@ if (typeof window !== "undefined") {
     spawnEnemyAt(role, x, y) { const e = spawnEnemy(String(role), Number(x), Number(y), String(role) === "final" ? "final" : undefined); return e.id; },
     giveXp(n) { const r = xpSys.gain(Math.max(0, Math.round(n))); for (let i = 0; i < r.levelUps.length; i++) combat.levelQueue++; if (combat.levelQueue > 0 && !combat.cards && mode === "play") openLevelUp(); return xpSys.snapshot(); },
     setTier(n) { applyForcedTier(Number(n)); return tierOf("cleave"); },
+    // Debug only: damage Crimson through the normal hurtHero path (ignores nothing except the caller's timing).
+    debugHurtHero(dmg) { combat.heroIframe = 0; hurtHero(Number(dmg) || 1, hero.x, hero.y); return { hp: hero.hp, mode }; },
     hurtAll(dmg) { for (const e of enemies.slice()) if (!e.dead) hurtEnemy(e, Number(dmg) || 1, 0, 0, "cleave"); return combat.kills; },
     enforcers() {
       return {
@@ -3015,7 +3494,10 @@ if (typeof window !== "undefined") {
         cantorHeals: combat.cantorHeals.slice(), lastSiphonDrain: combat.lastSiphonDrain, gems: gems.map((g) => ({ xp: g.xp, x: +g.x.toFixed(0), y: +g.y.toFixed(0) })),
         pits: pits.map((p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), killR: p.killR, open: p.open, moved: p.moved, spotOk: pitSpotOk(p.x, p.y), sdf: +stageMap.getSDF(p.x, p.y).toFixed(1) })),
         openPits: pits.filter((p) => p.open).length, pitCollapsed, maxPits: MAX_ENFORCER_PITS,
-        deathCause: combat.deathCause, banner: combat.bannerT > 0 ? combat.banner : null, bannerSub: combat.bannerT > 0 ? combat.bannerSub : null,
+        deathCause: combat.deathCause, revivesUsed: combat.revivesUsed, bloodPactAvailable: bloodPactAvailable(), heroIframe: +combat.heroIframe.toFixed(2),
+        health: (() => { const h = health.snapshot(); return { hp: h.hp, maxHp: h.maxHp, alive: h.alive }; })(),
+        deathCards: [0, 1].map(deathCardRect), xp: xpSys.snapshot().xp,
+        banner: combat.bannerT > 0 ? combat.banner : null, bannerSub: combat.bannerT > 0 ? combat.bannerSub : null,
         god: GOD,
       };
     },
