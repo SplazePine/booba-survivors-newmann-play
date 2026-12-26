@@ -1239,6 +1239,24 @@
       "id": "src.abyssCloisterArch",
       "path": "sources/abyss-cloister-arch-raw.jpg",
       "sha256": "1219d3db3bc8e858cdb0de02a1a3b334cd17b08fcb173d9ba3ec76022ebc7111"
+    },
+    {
+      "id": "src.fxGlacialLance",
+      "path": "sources/fx-glacial-lance-raw.jpg",
+      "sha256": "4debe54b0021d5143a2ba2f022363302834ff21b3d199646aaba699c26d0672e",
+      "description": "Grok Imagine Vespera Glacial Lance horizontal gothic sapphire-and-silver ice spear on pure magenta background"
+    },
+    {
+      "id": "src.fxFrostbiteShard",
+      "path": "sources/fx-frostbite-shard-raw.jpg",
+      "sha256": "07b804bb35de74521a0d4f39a066c86e1df6ffdc7275cdd6b489ac45f305a773",
+      "description": "Grok Imagine Vespera Frostbite Ring ornate silver gothic sapphire crystal mirror shard on pure magenta background"
+    },
+    {
+      "id": "src.fxShatterNova",
+      "path": "sources/fx-shatter-nova-raw.jpg",
+      "sha256": "e0201340324a4a66f3f632d89b0f00f9afc5c27bbc6844b0199553c45d5f6579",
+      "description": "Grok Imagine Vespera Shatter Nova hollow radial glacial ice-crystal and silver cryo-rune shockwave ring on pure magenta background"
     }
   ],
   "steps": [
@@ -4978,6 +4996,108 @@
         "width": 48
       },
       "seed": 42
+    },
+    {
+      "id": "decode.fxGlacialLance",
+      "op": "decode",
+      "in": [
+        "src.fxGlacialLance"
+      ],
+      "out": "fxGlacialLance.dec"
+    },
+    {
+      "id": "cutProp.fxGlacialLance",
+      "op": "cutProp",
+      "in": [
+        "fxGlacialLance.dec"
+      ],
+      "out": "fxGlacialLance.cut",
+      "params": {
+        "tolerance": 56,
+        "feather": 32,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.fxGlacialLance",
+      "op": "trim",
+      "in": [
+        "fxGlacialLance.cut"
+      ],
+      "out": "fxGlacialLance",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.fxFrostbiteShard",
+      "op": "decode",
+      "in": [
+        "src.fxFrostbiteShard"
+      ],
+      "out": "fxFrostbiteShard.dec"
+    },
+    {
+      "id": "cutProp.fxFrostbiteShard",
+      "op": "cutProp",
+      "in": [
+        "fxFrostbiteShard.dec"
+      ],
+      "out": "fxFrostbiteShard.cut",
+      "params": {
+        "tolerance": 56,
+        "feather": 32,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.fxFrostbiteShard",
+      "op": "trim",
+      "in": [
+        "fxFrostbiteShard.cut"
+      ],
+      "out": "fxFrostbiteShard",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.fxShatterNova",
+      "op": "decode",
+      "in": [
+        "src.fxShatterNova"
+      ],
+      "out": "fxShatterNova.dec"
+    },
+    {
+      "id": "cutProp.fxShatterNova",
+      "op": "cutProp",
+      "in": [
+        "fxShatterNova.dec"
+      ],
+      "out": "fxShatterNova.cut",
+      "params": {
+        "tolerance": 56,
+        "feather": 32,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.fxShatterNova",
+      "op": "trim",
+      "in": [
+        "fxShatterNova.cut"
+      ],
+      "out": "fxShatterNova",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
     }
   ],
   "outputs": [
@@ -6089,6 +6209,21 @@
     {
       "file": "assets/abyss-cloister-bg.png",
       "from": "abyssCloisterBg",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/fx-glacial-lance.png",
+      "from": "fxGlacialLance",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/fx-frostbite-shard.png",
+      "from": "fxFrostbiteShard",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/fx-shatter-nova.png",
+      "from": "fxShatterNova",
       "kind": "generated"
     }
   ],
