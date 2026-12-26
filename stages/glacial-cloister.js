@@ -8,6 +8,8 @@
 // Step 3 (2026-12-26): 4 Frostspire Conclave creatures (Rime-Husk Thrall, Glacial Golem, Mirror-Seer, Shardslayer),
 // Mirror-Seer Frost Orb, live wave combat + frost telegraphs, XP/elixir drops, Vespera's gothic level-up choice cards,
 // and Death Screen (Retry Run vs Frost Pact Revive).
+// Step 4 (2026-12-26): Frost-Spike Grates (idle / cyan warn / erupted crystal-ice spikes / retract), frost gargoyle
+// Icicle-Dart emitters with cyan sightlines, and 4 frostbound captive Simps with the CONSUME / LET THEM SIMP choice.
 
 const DR = (id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respawnSec) => ({
   id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respawnSec,
@@ -35,7 +37,11 @@ export const GLACIAL_CLOISTER = Object.freeze({
     sconceSpacingCells: 5,
     floorTileSize: 320,
     bossDenLabel: "SANCTUM OF THE FROST GORGON",
-    poiLabels: Object.freeze({}),
+    poiLabels: Object.freeze({
+      poi_shrine_north: "FROSTBOUND SIMP (HASTE)",
+      poi_shrine_south: "FROSTBOUND SIMP (FURY)",
+      shrine: "FROSTBOUND SIMP",
+    }),
     roomNames: Object.freeze({
       start: "FROZEN CLOISTER (START)",
       c_nw: "NORTHWEST RIME CHAPEL",
@@ -124,6 +130,16 @@ export const GLACIAL_CLOISTER = Object.freeze({
     cardEvoCataclysm: "./assets/card-evo-cataclysm-strip.png",
     cardEvoCrown: "./assets/card-evo-crown-strip.png",
     cardEvoWinter: "./assets/card-evo-winter-strip.png",
+    // Step 4: Glacial Cloister frost traps + frostbound captive Simps
+    frostSpikeIdle: "./assets/frost-spike-idle.png?v=cloistertraps1",
+    frostSpikeWarn: "./assets/frost-spike-warn.png?v=cloistertraps1",
+    frostSpikeBlade: "./assets/frost-spike-blade.png?v=cloistertraps1",
+    frostDartEmitter: "./assets/frost-dart-emitter.png?v=cloistertraps1",
+    frostDartBolt: "./assets/frost-dart-bolt.png?v=cloistertraps1",
+    frostSimpCaptive: "./assets/frost-simp-captive.png?v=cloistertraps1",
+    frostSimpAlly: "./assets/frost-simp-ally.png?v=cloistertraps1",
+    cardFrostSimpConsume: "./assets/card-frost-simp-consume-strip.png?v=cloistertraps1",
+    cardFrostSimpAlly: "./assets/card-frost-simp-ally-strip.png?v=cloistertraps1",
   }),
 
   bakeHeights: Object.freeze({
@@ -141,6 +157,10 @@ export const GLACIAL_CLOISTER = Object.freeze({
     gemPurple: 40,
     gemGold: 44,
     healChalice: 48,
+    frostSpikeIdle: 150,
+    frostSpikeWarn: 150,
+    frostDartEmitter: 150,
+    frostDartBolt: 24,
   }),
 
   // Step 1a: Frozen Cathedral Chasm abyss (Concept 1)
@@ -360,7 +380,53 @@ export const GLACIAL_CLOISTER = Object.freeze({
   // Remaining placeholder slots to light up in upcoming steps:
   enforcers: null,  // Next: Stage 2 Enforcers
   boss: null,       // Next: Stage 2 Glacial Gorgon + Hybrid Gate
-  traps: null,      // Next: Stage 2 environmental traps
-  simps: null,      // Next: Stage 2 captive simps
+  // Step 4 (2026-12-26): Frost-Spike Grates + frost gargoyle Icicle-Dart emitters, same declarative schema,
+  // chamber-relative placements, phase loops, damage and cooldowns as Stage 1's spike grates and dart emitters.
+  traps: Object.freeze({
+    spikeRel: Object.freeze([
+      { room: "start", ox: -150, oy: -189, phase: 0.0 },
+      { room: "pocket_hatchery", ox: 130, oy: 278, phase: 1.0 },
+      { room: "start", ox: -150, oy: 211, phase: 2.0 },
+      { room: "start", ox: 250, oy: 211, phase: 3.0 },
+      { room: "c_nw", ox: -15, oy: 76, phase: 0.5 },
+      { room: "c_mid_c", ox: -7, oy: -73, phase: 1.5 },
+      { room: "boss_den", ox: -50, oy: -101, phase: 2.5 },
+      { room: "c_mid_s", ox: -255, oy: -62, phase: 3.5 },
+      { room: "c_sw", ox: 40, oy: -120, phase: 0.8 },
+      { room: "c_se", ox: -60, oy: 90, phase: 2.2 },
+    ]),
+    dartRel: Object.freeze([
+      { room: "start", ox: -290, oy: -229, dx: 1, dy: 0, phase: 0.0, volley: 2 },
+      { room: "start", ox: 330, oy: 231, dx: -1, dy: 0, phase: 2.0, volley: 1 },
+      { room: "c_mid_n", ox: -320, oy: -321, dx: 0, dy: 1, phase: 1.0, volley: 2 },
+      { room: "c_ne", ox: -276, oy: -268, dx: 0, dy: 1, phase: 3.0, volley: 1 },
+      { room: "boss_den", ox: 500, oy: -301, dx: -1, dy: 0, phase: 0.7, volley: 2 },
+      { room: "pocket_vault", ox: 200, oy: 88, dx: 0, dy: -1, phase: 2.6, volley: 1 },
+      { room: "c_sw", ox: -380, oy: -220, dx: 1, dy: 0, phase: 1.6, volley: 2 },
+      { room: "c_ne", ox: 440, oy: 160, dx: -1, dy: 0, phase: 0.3, volley: 1 },
+    ]),
+  }),
+
+  // Step 4 (2026-12-26): four frostbound captive Simps in four non-start chambers; CONSUME or LET THEM SIMP
+  // (15 s companion granting FURY / HASTE / MAGNET / SHIELD), mirroring Stage 1's captive Simp loop.
+  simps: Object.freeze({
+    buffs: Object.freeze({
+      fury:   { id: "fury",   name: "FURY",   card: "15S COMPANION - FURY (+35% DMG)",    hud: "FURY +35% DMG" },
+      haste:  { id: "haste",  name: "HASTE",  card: "15S COMPANION - HASTE (+25% SPEED)", hud: "HASTE +25% SPEED" },
+      magnet: { id: "magnet", name: "MAGNET", card: "15S COMPANION - MAGNET (2.2X PULL)", hud: "MAGNET 2.2X PULL" },
+      shield: { id: "shield", name: "SHIELD", card: "15S COMPANION - SHIELD (-40% DMG)",  hud: "SHIELD -40% DMG" },
+    }),
+    defs: Object.freeze([
+      { id: "frost-simp-haste",  room: "c_mid_n", ox: 0,    oy: 120,  buff: "haste" },
+      { id: "frost-simp-fury",   room: "c_mid_s", ox: 0,    oy: -130, buff: "fury" },
+      { id: "frost-simp-magnet", room: "c_nw",    ox: 150,  oy: -40,  buff: "magnet" },
+      { id: "frost-simp-shield", room: "c_se",    ox: -140, oy: -60,  buff: "shield" },
+    ]),
+    rescueR: 62,
+    labelR: 190,
+    companionSec: 15,
+    captiveH: 92,
+    allyH: 96,
+  }),
   music: null,      // Audio always done last per owner preference
 });

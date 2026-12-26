@@ -1287,6 +1287,60 @@
       "path": "sources/fx-frost-orb-raw.jpg",
       "sha256": "cf41971560755e30283d8c9b40b2251eaf0a865571c394f058007bda14972de2",
       "description": "Grok Imagine Mirror-Seer luminous pale-cyan crystalline frost orb projectile on pure magenta background"
+    },
+    {
+      "id": "src.frostSpikeIdle",
+      "path": "sources/frost-spike-idle-raw.jpg",
+      "sha256": "fe8b8fef57c1d5d626c6fb20e33826fb7537a0bb82fe1c185420d5f5aae9a7b1",
+      "description": "Grok Imagine (built-in GenerateImage) Glacial Cloister Frost-Spike Grate, idle: obsidian stone frame with tarnished frost-silver gothic corners, empty dark slots, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.frostSpikeWarn",
+      "path": "sources/frost-spike-warn-raw.jpg",
+      "sha256": "16c311fa13f6d9cd35f366367ded0523f6e27833977a445b3741e4a33a858da4",
+      "description": "Grok Imagine (built-in GenerateImage) Glacial Cloister Frost-Spike Grate, armed warning: glacier-cyan ice crystal tips glowing inside each slot, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.frostSpikeBlade",
+      "path": "sources/frost-spike-blade-raw.jpg",
+      "sha256": "08143e947071a59b495cbf8b2fcb480bd2711c62591f1c37ca578538009b20fd",
+      "description": "Grok Imagine (built-in GenerateImage) Glacial Cloister erupted crystal-ice spike blade, glacier-cyan translucent ice, tip up, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.frostDartEmitter",
+      "path": "sources/frost-dart-emitter-raw.jpg",
+      "sha256": "eff7ad6d1985e74d5f80f9fe0e3041f0f6210958173fc391126400b8781787ca",
+      "description": "Grok Imagine (built-in GenerateImage) Glacial Cloister frost gargoyle icicle-dart emitter on gothic obsidian pedestal, facing right, cyan crystal eyes and maw, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.frostDartBolt",
+      "path": "sources/frost-dart-bolt-raw.jpg",
+      "sha256": "c7709d83332b86ef31763302243c65afc38e85e29f389a14c67bf6d2e234300c",
+      "description": "Grok Imagine (built-in GenerateImage) Glacial Cloister icicle dart projectile pointing right, glacier-cyan ice shaft and arrowhead, frost fletching, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.frostSimpCaptive",
+      "path": "sources/frost-simp-captive-raw.jpg",
+      "sha256": "1cdb24032fe513967df695b6478d0f233ceac325d0d99e31b997c01926d7bb89",
+      "description": "Grok Imagine (built-in GenerateImage) frostbound captive Simp kneeling, frost-silver ice-crusted chains, dark navy frosted robe, glowing cyan heart sigil, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.frostSimpAlly",
+      "path": "sources/frost-simp-ally-raw.jpg",
+      "sha256": "0a4e1cb78efdc83771f98f9d55b132f63742a2653dc9c3b1ff71adda86762dbe",
+      "description": "Grok Imagine (built-in GenerateImage) freed frost Simp companion standing with gothic frost-silver lantern glowing glacier-cyan, dark navy robe, ice-blue sash, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.cardFrostSimpConsume",
+      "path": "sources/card-frost-simp-consume-strip-raw.png",
+      "sha256": "fd457aaf2a1396ff9b85224a258120f718aee8ed909638ace8a0f9e2e20a6ef6",
+      "note": "Grok Imagine (built-in GenerateImage) Glacial Cloister frost Simp CONSUME choice card painting with Vespera in the frozen cathedral, 1152x864, resized to 480x360 and packed as 12 identical frames into one 5760x360 horizontal strip (still painting; card animation comes from the engine card renderer), lossless RGBA; adopted via Sprite Maker v1.2"
+    },
+    {
+      "id": "src.cardFrostSimpAlly",
+      "path": "sources/card-frost-simp-ally-strip-raw.png",
+      "sha256": "1935bf642297c229437e38fb6155251a6ecc321c48fe5bff5258b5cd5eb9cf9d",
+      "note": "Grok Imagine (built-in GenerateImage) Glacial Cloister frost Simp ALLY choice card painting with Vespera in the frozen cathedral, 1152x864, resized to 480x360 and packed as 12 identical frames into one 5760x360 horizontal strip (still painting; card animation comes from the engine card renderer), lossless RGBA; adopted via Sprite Maker v1.2"
     }
   ],
   "steps": [
@@ -5298,6 +5352,268 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "decode.frostSpikeIdle",
+      "op": "decode",
+      "in": [
+        "src.frostSpikeIdle"
+      ],
+      "out": "frostSpikeIdle.dec"
+    },
+    {
+      "id": "cutProp.frostSpikeIdle",
+      "op": "cutProp",
+      "in": [
+        "frostSpikeIdle.dec"
+      ],
+      "out": "frostSpikeIdle.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.frostSpikeIdle",
+      "op": "trim",
+      "in": [
+        "frostSpikeIdle.cut"
+      ],
+      "out": "frostSpikeIdle",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.frostSpikeWarn",
+      "op": "decode",
+      "in": [
+        "src.frostSpikeWarn"
+      ],
+      "out": "frostSpikeWarn.dec"
+    },
+    {
+      "id": "cutProp.frostSpikeWarn",
+      "op": "cutProp",
+      "in": [
+        "frostSpikeWarn.dec"
+      ],
+      "out": "frostSpikeWarn.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.frostSpikeWarn",
+      "op": "trim",
+      "in": [
+        "frostSpikeWarn.cut"
+      ],
+      "out": "frostSpikeWarn",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.frostSpikeBlade",
+      "op": "decode",
+      "in": [
+        "src.frostSpikeBlade"
+      ],
+      "out": "frostSpikeBlade.dec"
+    },
+    {
+      "id": "cutProp.frostSpikeBlade",
+      "op": "cutProp",
+      "in": [
+        "frostSpikeBlade.dec"
+      ],
+      "out": "frostSpikeBlade.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.frostSpikeBlade",
+      "op": "trim",
+      "in": [
+        "frostSpikeBlade.cut"
+      ],
+      "out": "frostSpikeBlade",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.frostDartEmitter",
+      "op": "decode",
+      "in": [
+        "src.frostDartEmitter"
+      ],
+      "out": "frostDartEmitter.dec"
+    },
+    {
+      "id": "cutProp.frostDartEmitter",
+      "op": "cutProp",
+      "in": [
+        "frostDartEmitter.dec"
+      ],
+      "out": "frostDartEmitter.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.frostDartEmitter",
+      "op": "trim",
+      "in": [
+        "frostDartEmitter.cut"
+      ],
+      "out": "frostDartEmitter",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.frostDartBolt",
+      "op": "decode",
+      "in": [
+        "src.frostDartBolt"
+      ],
+      "out": "frostDartBolt.dec"
+    },
+    {
+      "id": "cutProp.frostDartBolt",
+      "op": "cutProp",
+      "in": [
+        "frostDartBolt.dec"
+      ],
+      "out": "frostDartBolt.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.frostDartBolt",
+      "op": "trim",
+      "in": [
+        "frostDartBolt.cut"
+      ],
+      "out": "frostDartBolt",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.frostSimpCaptive",
+      "op": "decode",
+      "in": [
+        "src.frostSimpCaptive"
+      ],
+      "out": "frostSimpCaptive.dec"
+    },
+    {
+      "id": "cutProp.frostSimpCaptive",
+      "op": "cutProp",
+      "in": [
+        "frostSimpCaptive.dec"
+      ],
+      "out": "frostSimpCaptive.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.frostSimpCaptive",
+      "op": "trim",
+      "in": [
+        "frostSimpCaptive.cut"
+      ],
+      "out": "frostSimpCaptive",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.frostSimpAlly",
+      "op": "decode",
+      "in": [
+        "src.frostSimpAlly"
+      ],
+      "out": "frostSimpAlly.dec"
+    },
+    {
+      "id": "cutProp.frostSimpAlly",
+      "op": "cutProp",
+      "in": [
+        "frostSimpAlly.dec"
+      ],
+      "out": "frostSimpAlly.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.frostSimpAlly",
+      "op": "trim",
+      "in": [
+        "frostSimpAlly.cut"
+      ],
+      "out": "frostSimpAlly",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "adopt.cardFrostSimpConsume",
+      "op": "adopt",
+      "in": [
+        "src.cardFrostSimpConsume"
+      ],
+      "out": "cardFrostSimpConsume",
+      "params": {
+        "expectWidth": 5760,
+        "expectHeight": 360
+      }
+    },
+    {
+      "id": "adopt.cardFrostSimpAlly",
+      "op": "adopt",
+      "in": [
+        "src.cardFrostSimpAlly"
+      ],
+      "out": "cardFrostSimpAlly",
+      "params": {
+        "expectWidth": 5760,
+        "expectHeight": 360
+      }
     }
   ],
   "outputs": [
@@ -6450,6 +6766,51 @@
       "file": "assets/fx-frost-orb.png",
       "from": "fxFrostOrb",
       "kind": "generated"
+    },
+    {
+      "file": "assets/frost-spike-idle.png",
+      "from": "frostSpikeIdle",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/frost-spike-warn.png",
+      "from": "frostSpikeWarn",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/frost-spike-blade.png",
+      "from": "frostSpikeBlade",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/frost-dart-emitter.png",
+      "from": "frostDartEmitter",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/frost-dart-bolt.png",
+      "from": "frostDartBolt",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/frost-simp-captive.png",
+      "from": "frostSimpCaptive",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/frost-simp-ally.png",
+      "from": "frostSimpAlly",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/card-frost-simp-consume-strip.png",
+      "from": "cardFrostSimpConsume",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/card-frost-simp-ally-strip.png",
+      "from": "cardFrostSimpAlly",
+      "kind": "declared-source"
     }
   ],
   "listing": {

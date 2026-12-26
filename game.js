@@ -3833,8 +3833,9 @@ function stepCloisterSpawns(dt) {
   cloister.spawnT = Math.max(0.45, ring.cooldown || 1.3);
 }
 
-function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce) {
+function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
   if (!e || e.dead) return;
+  if (src !== "trap" && clSimpBuff("fury")) dmg = dmg * SIMP_FURY_MUL;   // Frostbound Simp companion FURY: +35% weapon damage
   const amount = Math.max(1, Math.round(dmg));
   e.hp -= amount;
   e.hurtT = 0.14;
@@ -3865,7 +3866,8 @@ function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce) {
 function hurtCloisterHero(rawDmg, srcX, srcY) {
   if (mode !== "play" || GOD || cloister.heroIframe > 0) return false;
   const mods = cloisterPassiveMods();
-  const dmg = Math.max(1, Math.round(rawDmg * (1 - mods.armor)));
+  let dmg = Math.max(1, Math.round(rawDmg * (1 - mods.armor)));
+  if (clSimpBuff("shield")) dmg = Math.max(1, Math.round(dmg * SIMP_SHIELD_MUL));   // Frostbound Simp companion SHIELD: -40% incoming
   hero.hp = Math.max(0, hero.hp - dmg);
   cloister.heroIframe = (VESPERA_CFG && VESPERA_CFG.iframeSec) || 0.7;
   cloister.heroHurtT = 0.24;
@@ -4055,7 +4057,7 @@ function stepCloisterEnemies(dt) {
 
 function stepCloisterPickups(dt) {
   const mods = cloisterPassiveMods();
-  const pullR = 115 * (1 + mods.pickupRange);
+  const pullR = 115 * (1 + mods.pickupRange) * (clSimpBuff("magnet") ? SIMP_MAGNET_MUL : 1);   // Frostbound Simp companion MAGNET: 2.2x pull
   const pullR2 = pullR * pullR;
   for (let i = cloister.gems.length - 1; i >= 0; i--) {
     const g = cloister.gems[i];
@@ -4376,7 +4378,9 @@ function retryCloisterRun() {
   }
   cam.jumpTo(hero.x, hero.y - VESPERA_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
-  luPointer.clicked = null; deathPointer.clicked = null;
+  luPointer.clicked = null; deathPointer.clicked = null; simpPointer.clicked = null;
+  resetCloisterTraps();
+  resetCloisterSimps();
   mode = "play";
   cloisterBanner("THE GLACIAL CLOISTER · FRESH RUN", 1.8);
   return true;
@@ -4425,6 +4429,7 @@ function stepCloister(dt) {
     }
     return;
   }
+  if (mode === "simp") { stepCloisterSimpChoice(); return; }
   if (mode === "over") {
     if (input.pressed("pick1") || input.pressed("retry")) { retryCloisterRun(); return; }
     if ((input.pressed("pick2") || input.pressed("revive")) && cloisterFrostPactAvailable()) { reviveCloisterRun(); return; }
@@ -4448,7 +4453,7 @@ function stepCloister(dt) {
   hero.px = hero.x; hero.py = hero.y;
   prevCamX = cam.x; prevCamY = cam.y;
   const mods = cloisterPassiveMods();
-  const moveSpd = HERO_SPEED * (1 + mods.moveSpeed);
+  const moveSpd = HERO_SPEED * (1 + mods.moveSpeed) * (clSimpBuff("haste") ? SIMP_HASTE_MUL : 1);   // Frostbound Simp companion HASTE: +25% speed
   const mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
   const my = (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
   const dir = norm(mx, my);
@@ -4471,6 +4476,8 @@ function stepCloister(dt) {
   stepCloisterEnemies(dt);
   stepCloisterWeapons(dt);
   stepCloisterPickups(dt);
+  stepCloisterTraps(dt);
+  stepCloisterSimps(dt);
 
   cam.follow(hero.x, hero.y - VESPERA_H * 0.35);
   cam.pan(dt, 0, 0);
@@ -4854,18 +4861,22 @@ function renderCloister(alpha) {
       draws += drawGoldAbyss(vx, vy);
       draws += drawFloorCached(vx, vy);
       drawPostShadows(vx, vy);
+      drawCloisterSpikeTraps();
+      drawCloisterDartSightlines();
       drawCloisterTelegraphs(vx, vy);
       drawCloisterNovas(vx, vy);
       drawCloisterGems(vx, vy);
       drawCloisterAfterimages(vx, vy);
       _renderCount = 0;
-      const pushItem = (kind, sy, ref) => {
+      const pushItem = (kind, sy, ref, px, py) => {
         let it = _renderPool[_renderCount];
         if (!it) { it = { kind: "", sy: 0, r: null, p: null, tr: null, a: null, e: null, ex: 0, ey: 0, ax: 0, ay: 0 }; _renderPool[_renderCount] = it; }
         it.kind = kind; it.sy = sy; it.r = null; it.p = null; it.tr = null; it.a = null; it.e = null;
         if (kind === "rope") it.r = ref;
         else if (kind === "post") it.p = ref;
         else if (kind === "enemy") it.e = ref;
+        else if (kind === "dartEmitter") it.tr = ref;
+        else if (kind === "simpAlly") { it.a = ref; it.ax = px; it.ay = py; }
         _renderItems[_renderCount++] = it;
       };
       for (let i = 0; i < ropes.length; i++) {
@@ -4886,11 +4897,22 @@ function renderCloister(alpha) {
         if (!inView(e.x - 90, e.y - e.info.h - 20, e.x + 90, e.y + 30, vx, vy, 60)) continue;
         pushItem("enemy", e.y, e);
       }
+      for (let i = 0; i < clDartTraps.length; i++) {
+        const tr = clDartTraps[i];
+        if (!inView(tr.x - 80, tr.y - DART_EMITTER_H - 20, tr.x + 80, tr.y + 20, vx, vy, 60)) continue;
+        pushItem("dartEmitter", tr.y, tr);
+      }
       pushItem("hero", hy, null);
+      drawCloisterCaptiveSimps(vx, vy);
+      if (clSimp.ally && inView(clSimp.ally.x - 80, clSimp.ally.y - 120, clSimp.ally.x + 80, clSimp.ally.y + 20, vx, vy, 60)) {
+        pushItem("simpAlly", clSimp.ally.y, clSimp.ally, lerp(clSimp.ally.px, clSimp.ally.x, a), lerp(clSimp.ally.py, clSimp.ally.y, a));
+      }
       _renderItems.length = _renderCount;
       for (const it of sortByY(_renderItems, (d) => d.sy)) {
         if (it.kind === "rope") drawRope(it.r);
         else if (it.kind === "post") drawPost(it.p);
+        else if (it.kind === "dartEmitter") drawCloisterDartEmitter(it.tr);
+        else if (it.kind === "simpAlly") drawCloisterSimpAlly(it.ax, it.ay);
         else if (it.kind === "enemy") drawCloisterEnemy(it.e, a);
         else { drawCloisterRing(true); drawVespera(hx, hy); drawCloisterRing(false); }
         draws++;
@@ -4898,16 +4920,421 @@ function renderCloister(alpha) {
       drawCloisterLances(a, vx, vy);
       drawCloisterOrbs(a, vx, vy);
       drawCloisterMotes(vx, vy);
+      drawCloisterTrapDarts(a, vx, vy);
       if (cloister.popups.length) drawPopups(ctx, cloister.popups);
     });
     drawCloisterMinimap(hx, hy);
+    drawCloisterSimpDots();
     drawCloisterHud();
+    if (mode !== "over") drawCloisterSimpHud();
     if (mode === "levelup") drawCloisterLevelUpCards();
     else if (mode === "over") drawCloisterDeathChoice();
+    else if (mode === "simp") drawCloisterSimpChoice();
   });
   stats.frames++;
   stats.drawCount = draws;
   cloister.floorTiles = stats.floorCells;
+}
+
+// ======================= STAGE 2 STEP 4: GLACIAL CLOISTER FROST TRAPS + FROSTBOUND CAPTIVE SIMPS (2026-12-26) =======================
+// Mirrors the Scarlet Nave trap and captive-Simp systems on Stage 2's own runtime, driven by GLACIAL_CLOISTER.traps / .simps.
+// Frost-Spike Grate loop 4.0 s: idle 2.0 -> cyan warn 0.9 -> erupted crystal-ice spikes 0.7 -> retract 0.4.
+// Frost gargoyle Icicle-Dart loop 4.0 s: idle 2.6 -> cyan sightline warn 0.8 -> fire 0.6. Deterministic from combat.time + phase offsets.
+// Both hurt Conclave creatures (through damageCloisterEnemy) and Vespera (through hurtCloisterHero, so i-frames and god=1 apply).
+// Four frostbound captive Simps: walking up pauses the run (mode = "simp") with CONSUME (+8 HP / +1 max HP) or LET THEM SIMP
+// (15 s companion: FURY / HASTE / MAGNET / SHIELD). Sprites drawn raw: no bob, no bounce, no tint (Splaze: "the simps dont bounce tho").
+const CL_TRAPS_CFG = IS_CLOISTER ? STAGE.traps : null;
+const CL_SIMPS_CFG = IS_CLOISTER ? STAGE.simps : null;
+const clSpikeTraps = [];
+const clDartTraps = [];
+const clTrapDarts = [];
+const clTrapStats = { enemySpikeHits: 0, heroSpikeHits: 0, enemyDartHits: 0, heroDartHits: 0, dartsFired: 0, dartsExpired: 0 };
+const clCaptiveSimps = [];
+const clSimp = { active: null, ally: null, consumed: 0, freedCount: 0, lastChoice: null };
+const CL_SIMP_BUFFS = (CL_SIMPS_CFG && CL_SIMPS_CFG.buffs) || {};
+
+function clSimpBuff(id) { return !!(clSimp.ally && clSimp.ally.buff === id && clSimp.ally.t > 0); }
+
+function buildCloisterTrapsAndSimps() {
+  if (!IS_CLOISTER || !CL_TRAPS_CFG) return;
+  for (const d of CL_TRAPS_CFG.spikeRel) {
+    const c = chamberById(d.room);
+    const x0 = Math.round((c ? c.x : 0) + d.ox), y0 = Math.round((c ? c.y : 0) + d.oy);
+    const p = snapSpot(x0, y0, spikeSpotOk, 300);
+    clSpikeTraps.push({ id: "frost-spike-" + (clSpikeTraps.length + 1), kind: "spike", x: p.x, y: p.y, phase: d.phase, room: d.room,
+      moved: Math.round(Math.hypot(p.x - x0, p.y - y0)), inside: new Map(), heroInside: false, heroNext: 0, enemyHits: 0, heroHits: 0,
+      spawnDist: Math.hypot(p.x - stageMap.start.x, p.y - stageMap.start.y) });
+  }
+  for (const d of CL_TRAPS_CFG.dartRel) {
+    const c = chamberById(d.room);
+    const x0 = Math.round((c ? c.x : 0) + d.ox), y0 = Math.round((c ? c.y : 0) + d.oy);
+    const p = snapSpot(x0, y0, (x, y) => dartSpotOk(x, y, d.dx, d.dy), 320);
+    const len = dartLaneEnd(p.x, p.y, d.dx, d.dy);
+    const sx = stageMap.start.x - p.x, sy = stageMap.start.y - p.y;
+    const along = clamp(sx * d.dx + sy * d.dy, 0, len);
+    clDartTraps.push({ id: "icicle-dart-" + (clDartTraps.length + 1), kind: "dart", x: p.x, y: p.y, dx: d.dx, dy: d.dy, phase: d.phase, volley: d.volley, room: d.room,
+      moved: Math.round(Math.hypot(p.x - x0, p.y - y0)), len, spawnDist: Math.hypot(sx - d.dx * along, sy - d.dy * along),
+      lastU: null, prevPhase: null, pending: [], fired: 0, enemyHits: 0, heroHits: 0 });
+  }
+  if (!CL_SIMPS_CFG) return;
+  for (const d of CL_SIMPS_CFG.defs) {
+    const c = chamberById(d.room);
+    const x0 = Math.round((c ? c.x : 0) + d.ox), y0 = Math.round((c ? c.y : 0) + d.oy);
+    const p = snapSpot(x0, y0, clSimpSpotOk, 320);
+    clCaptiveSimps.push({ id: d.id, room: d.room, buff: d.buff, x: p.x, y: p.y, freed: false, fate: null });
+  }
+}
+function clSimpSpotOk(x, y) {
+  if (!isWalkableAt(x, y) || stageMap.getSDF(x, y) < 48) return false;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    if (!isWalkableAt(x + Math.cos(a) * 44, y + Math.sin(a) * 44)) return false;
+  }
+  for (const d of DOORWAY_ARCHES) if (Math.hypot(x - d.x, y - d.y) < 120) return false;
+  for (const tr of clSpikeTraps) if (Math.hypot(x - tr.x, y - tr.y) < 110) return false;
+  for (const tr of clDartTraps) if (Math.hypot(x - tr.x, y - tr.y) < 90) return false;
+  return true;
+}
+
+function clTrapHurtEnemy(e, dmg, kx, ky) {
+  if (!e || e.dead) return false;
+  const before = e.hp;
+  damageCloisterEnemy(e, dmg, e.x - kx, e.y - ky, Math.hypot(kx, ky), "trap");
+  return e.hp < before || e.dead;
+}
+function clTrapHurtHero(dmg, x, y) {
+  return hurtCloisterHero(dmg, x, y);
+}
+function stepCloisterSpikeTraps() {
+  const t = combat.time;
+  for (const tr of clSpikeTraps) {
+    const ph = spikePhaseAt(t, tr.phase);
+    if (ph.phase !== "active") { tr.inside.clear(); tr.heroInside = false; continue; }
+    const activeT = ph.u - (SPIKE_IDLE + SPIKE_WARN);
+    const seen = new Set();
+    for (const e of enemies) {
+      if (e.dead) continue;
+      if (!spikeCovers(tr, e.x, e.y, e.r * 0.5)) continue;
+      seen.add(e.id);
+      const next = tr.inside.get(e.id);
+      if (next === undefined || activeT >= next) {
+        if (clTrapHurtEnemy(e, SPIKE_ENEMY_DMG, 0, 0)) { tr.enemyHits++; clTrapStats.enemySpikeHits++; }
+        tr.inside.set(e.id, (next === undefined ? activeT : next) + SPIKE_TICK);
+      }
+    }
+    for (const id of [...tr.inside.keys()]) if (!seen.has(id)) tr.inside.delete(id);
+    const heroIn = spikeCovers(tr, hero.x, hero.y, HERO_RADIUS * 0.5);
+    if (heroIn) {
+      if (!tr.heroInside || activeT >= (tr.heroNext || 0)) {
+        if (clTrapHurtHero(SPIKE_HERO_DMG, tr.x, tr.y)) { tr.heroHits++; clTrapStats.heroSpikeHits++; }
+        tr.heroNext = (tr.heroInside ? (tr.heroNext || 0) : activeT) + SPIKE_TICK;
+      }
+    }
+    tr.heroInside = heroIn;
+  }
+}
+function launchCloisterDart(tr) {
+  clTrapDarts.push({ trap: tr, x: tr.x + tr.dx * 26, y: tr.y + tr.dy * 26, px: tr.x, py: tr.y, dx: tr.dx, dy: tr.dy, travelled: 0, hitIds: new Set(), hitHero: false });
+  tr.fired++; clTrapStats.dartsFired++;
+}
+function stepCloisterDartTraps(dt) {
+  const t = combat.time;
+  for (const tr of clDartTraps) {
+    const ph = dartPhaseAt(t, tr.phase);
+    if (tr.lastU !== null && ph.phase === "fire" && (tr.prevPhase === "warn" || ph.u < tr.lastU)) {
+      launchCloisterDart(tr);
+      if (tr.volley > 1) tr.pending.push(DART_VOLLEY_GAP);
+    }
+    tr.lastU = ph.u; tr.prevPhase = ph.phase;
+    for (let i = tr.pending.length - 1; i >= 0; i--) { tr.pending[i] -= dt; if (tr.pending[i] <= 0) { launchCloisterDart(tr); tr.pending.splice(i, 1); } }
+  }
+  for (let i = clTrapDarts.length - 1; i >= 0; i--) {
+    const d = clTrapDarts[i];
+    d.px = d.x; d.py = d.y;
+    const step = DART_SPEED * dt;
+    d.x += d.dx * step; d.y += d.dy * step; d.travelled += step;
+    let gone = d.travelled >= d.trap.len || !isWalkableAt(d.x, d.y);
+    if (!gone) {
+      for (const e of enemies) {
+        if (e.dead || d.hitIds.has(e.id)) continue;
+        if (Math.hypot(d.x - e.x, d.y - e.y) < DART_R + e.r) {
+          d.hitIds.add(e.id);
+          if (clTrapHurtEnemy(e, DART_ENEMY_DMG, d.dx * 90, d.dy * 90)) { d.trap.enemyHits++; clTrapStats.enemyDartHits++; }
+          spawnCloisterFrostBurst(d.x, d.y - 26, 5, 0.7);
+          if (d.hitIds.size >= DART_PIERCE) { gone = true; break; }
+        }
+      }
+    }
+    if (!gone && !d.hitHero && Math.hypot(d.x - hero.x, d.y - hero.y) < DART_R + HERO_RADIUS) {
+      d.hitHero = true;
+      if (clTrapHurtHero(DART_HERO_DMG, d.x, d.y)) { d.trap.heroHits++; clTrapStats.heroDartHits++; }
+      gone = true;
+    }
+    if (gone) { clTrapDarts.splice(i, 1); clTrapStats.dartsExpired++; }
+  }
+}
+function stepCloisterTraps(dt) { if (!CL_TRAPS_CFG) return; stepCloisterSpikeTraps(); stepCloisterDartTraps(dt); }
+function resetCloisterTraps() {
+  clTrapDarts.length = 0;
+  for (const tr of clSpikeTraps) { tr.inside.clear(); tr.heroInside = false; tr.heroNext = 0; tr.enemyHits = 0; tr.heroHits = 0; }
+  for (const tr of clDartTraps) { tr.lastU = null; tr.prevPhase = null; tr.pending.length = 0; tr.fired = 0; tr.enemyHits = 0; tr.heroHits = 0; }
+  for (const k of Object.keys(clTrapStats)) clTrapStats[k] = 0;
+}
+
+// ---------- Frostbound captive Simps ----------
+function resetCloisterSimps() {
+  for (const s of clCaptiveSimps) { s.freed = false; s.fate = null; }
+  clSimp.active = null; clSimp.ally = null; clSimp.consumed = 0; clSimp.freedCount = 0; clSimp.lastChoice = null;
+}
+function openCloisterSimpChoice(s) {
+  clSimp.active = s;
+  hero.vx = 0; hero.vy = 0; hero.moving = false;
+  luPointer.clicked = null; simpPointer.clicked = null;
+  mode = "simp";
+}
+function stepCloisterSimps(dt) {
+  if (!CL_SIMPS_CFG) return;
+  const ally = clSimp.ally;
+  if (ally) {
+    ally.t -= dt;
+    ally.px = ally.x; ally.py = ally.y;
+    const tx = hero.x - hero.facing * 58, ty = hero.y + 22;
+    const dx = tx - ally.x, dy = ty - ally.y, d = Math.hypot(dx, dy);
+    ally.moving = d > 6;
+    if (d > 6) {
+      const sp = Math.min(d, Math.max(HERO_SPEED * 1.15, d * 3.2) * dt);
+      const res = stageMap.resolveCircleCollision(ally.x + (dx / d) * sp, ally.y + (dy / d) * sp, 12);
+      if (isWalkableAt(res.x, res.y)) { ally.x = res.x; ally.y = res.y; }
+      if (dx < -2) ally.facing = -1; else if (dx > 2) ally.facing = 1;
+    }
+    if (d > 520) { ally.x = tx; ally.y = ty; ally.px = tx; ally.py = ty; }
+    if (ally.t <= 0) {
+      spawnCloisterFrostBurst(ally.x, ally.y - CL_SIMPS_CFG.allyH * 0.5, 16, 1.0);
+      cloisterPopup(ally.x, ally.y - CL_SIMPS_CFG.allyH - 6, "SIMP DEPARTS", "#bfefff");
+      clSimp.ally = null;
+    }
+  }
+  if (mode !== "play") return;
+  for (const s of clCaptiveSimps) {
+    if (s.freed) continue;
+    if (Math.hypot(hero.x - s.x, hero.y - s.y) <= CL_SIMPS_CFG.rescueR) { openCloisterSimpChoice(s); return; }
+  }
+}
+function chooseCloisterSimp(i) {
+  const s = clSimp.active;
+  if (mode !== "simp" || !s || !CL_SIMPS_CFG) return false;
+  s.freed = true;
+  clSimp.freedCount++;
+  if (i === 0) {
+    s.fate = "consumed"; clSimp.consumed++;
+    let text;
+    if (hero.hp >= hero.maxHp) { hero.maxHp += 1; hero.hp = hero.maxHp; text = "+1 MAX HP"; }
+    else { hero.hp = Math.min(hero.maxHp, hero.hp + 8); text = "+8 HP"; }
+    cloisterPopup(hero.x, hero.y - VESPERA_H - 8, text, "#9ef0ff");
+    spawnCloisterFrostBurst(s.x, s.y - CL_SIMPS_CFG.captiveH * 0.5, 18, 1.1);
+    clSimp.lastChoice = { simp: s.id, choice: "consume", text };
+  } else {
+    s.fate = "ally";
+    const b = CL_SIMP_BUFFS[s.buff];
+    const ax = hero.x - hero.facing * 58, ay = hero.y + 22;
+    clSimp.ally = { buff: s.buff, simp: s.id, t: CL_SIMPS_CFG.companionSec, x: ax, y: ay, px: ax, py: ay, facing: hero.facing, moving: false };
+    cloisterPopup(hero.x, hero.y - VESPERA_H - 8, "SIMP: " + b.name, "#bfefff");
+    spawnCloisterFrostBurst(ax, ay - CL_SIMPS_CFG.allyH * 0.5, 14, 1.0);
+    clSimp.lastChoice = { simp: s.id, choice: "ally", buff: s.buff };
+  }
+  clSimp.active = null;
+  luPointer.clicked = null; simpPointer.clicked = null;
+  mode = "play";
+  return true;
+}
+function stepCloisterSimpChoice() {
+  if (input.pressed("pick1")) { chooseCloisterSimp(0); return; }
+  if (input.pressed("pick2")) { chooseCloisterSimp(1); return; }
+  if (simpPointer.clicked) {
+    const c = simpPointer.clicked; simpPointer.clicked = null;
+    const hit = simpChoiceAt(c.x, c.y);
+    if (hit === 0 || hit === 1) chooseCloisterSimp(hit);
+  }
+}
+
+// ---------- Drawing (Sprite System helpers only) ----------
+function drawCloisterSpikeBlades(tr, gh) {
+  const img = IMG.frostSpikeBlade;
+  if (!img) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const top = tr.y - gh / 2;
+  for (const row of SPIKE_BLADE_ROWS) {
+    const w = SPIKE_W * row.w, h = w * ih / iw;
+    const span = SPIKE_W * SPIKE_BLADE_SPAN;
+    for (let i = 0; i < row.n; i++) {
+      const cx = tr.x - span / 2 + span * (i + 0.5) / row.n + SPIKE_W * row.shift;
+      drawSprite(ctx, img, cx, top + gh * row.base, { w, h, anchorY: 1 });
+    }
+  }
+}
+function drawCloisterSpikeTraps() {
+  if (!CL_TRAPS_CFG) return;
+  const t = combat.time;
+  for (const tr of clSpikeTraps) {
+    const ph = spikePhaseAt(t, tr.phase);
+    const key = (ph.phase === "warn" || ph.phase === "retract") ? "frostSpikeWarn" : "frostSpikeIdle";
+    const img = IMG[key];
+    if (!img) continue;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const gh = SPIKE_W * ih / iw;
+    drawDecal(ctx, img, tr.x, tr.y, SPIKE_W, gh, 1, 0);
+    if (ph.phase === "active") drawCloisterSpikeBlades(tr, gh);
+    if (ph.phase === "warn") {
+      const k = 1 - ph.left / SPIKE_WARN;
+      drawEllipseStroke(ctx, tr.x, tr.y, SPIKE_HIT_RX + 10 - k * 6, SPIKE_HIT_RY + 8 - k * 5, { color: "#7ce4ff", width: 2.5, alpha: 0.35 + 0.45 * k });
+    }
+  }
+}
+function drawCloisterDartSightlines() {
+  if (!CL_TRAPS_CFG) return;
+  const t = combat.time;
+  for (const tr of clDartTraps) {
+    const ph = dartPhaseAt(t, tr.phase);
+    if (ph.phase !== "warn") continue;
+    const k = 1 - ph.left / DART_WARN;
+    const ang = Math.atan2(tr.dy, tr.dx);
+    const x0 = tr.x + tr.dx * 24, y0 = tr.y - 40 + tr.dy * 24;
+    withTransform(ctx, x0, y0, ang, 1, 1, () => {
+      drawRect(ctx, 0, -1.5, tr.len - 24, 3, "#6fdcff", 0.16 + 0.22 * k);
+    });
+    drawEllipseStroke(ctx, x0, y0, 9 + 3 * k, 9 + 3 * k, { color: "#9eeeff", width: 3, alpha: 0.45 + 0.45 * k });
+  }
+}
+function drawCloisterDartEmitter(tr) {
+  const img = IMG.frostDartEmitter;
+  if (!img) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const w = DART_EMITTER_H * iw / ih;
+  drawSprite(ctx, img, tr.x, tr.y, { w, h: DART_EMITTER_H, anchorY: 1, flipX: tr.dx < 0 });
+}
+function drawCloisterTrapDarts(a, vx, vy) {
+  const img = IMG.frostDartBolt;
+  if (!img) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  for (const d of clTrapDarts) {
+    const x = lerp(d.px, d.x, a), y = lerp(d.py, d.y, a);
+    if (!inView(x - 70, y - 70, x + 70, y + 30, vx, vy, 60)) continue;
+    const w = 58, h = w * ih / iw;
+    drawSprite(ctx, img, x, y - 26, { w, h, angle: Math.atan2(d.dy, d.dx) });
+  }
+}
+function drawCloisterCaptiveSimps(vx, vy) {
+  if (!CL_SIMPS_CFG) return;
+  for (const s of clCaptiveSimps) {
+    if (s.freed) continue;
+    if (!inView(s.x - 80, s.y - CL_SIMPS_CFG.captiveH - 40, s.x + 80, s.y + 30, vx, vy, 60)) continue;
+    const dist = Math.hypot(hero.x - s.x, hero.y - s.y);
+    // Subtle pulsing frost-silver / glacier-cyan floor ring (floor only; the Simp sprite itself never bobs).
+    const pulse = 0.5 + 0.5 * Math.sin(combat.time * 3.2 + s.x * 0.01);
+    drawEllipseStroke(ctx, s.x, s.y + 2, 40 + pulse * 5, 17 + pulse * 2, { color: "#b8d8ee", width: 2, alpha: 0.45 + 0.3 * pulse });
+    drawEllipseStroke(ctx, s.x, s.y + 2, 32 + pulse * 3, 13 + pulse * 1.5, { color: "#5fd4ff", width: 1.5, alpha: 0.4 + 0.3 * (1 - pulse) });
+    if (IMG.shadow) drawDecal(ctx, IMG.shadow, s.x, s.y + 2, 54, 20, 0.45);
+    const img = IMG.frostSimpCaptive;
+    if (img) {
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      drawSprite(ctx, img, s.x, s.y, { w: CL_SIMPS_CFG.captiveH * iw / ih, h: CL_SIMPS_CFG.captiveH, anchorY: 1 });
+    }
+    if (dist <= CL_SIMPS_CFG.labelR) {
+      const k = clamp((CL_SIMPS_CFG.labelR - dist) / 40, 0, 1);
+      nameTag(ctx, s.x, s.y - CL_SIMPS_CFG.captiveH - 14, "FROSTBOUND SIMP", "#bfefff", { font: "bold 12px Georgia, serif", alpha: k });
+    }
+  }
+}
+function drawCloisterSimpAlly(ex, ey) {
+  const ally = clSimp.ally;
+  if (!ally || !CL_SIMPS_CFG) return;
+  if (IMG.shadow) drawDecal(ctx, IMG.shadow, ex, ey + 2, 50, 18, 0.45);
+  drawEllipseStroke(ctx, ex, ey + 2, 30, 12, { color: "#8ee4ff", width: 1.5, alpha: 0.55 });
+  const img = IMG.frostSimpAlly;
+  if (img) {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const fade = ally.t < 1.2 ? 0.45 + 0.55 * (ally.t / 1.2) : 1;
+    drawSprite(ctx, img, ex, ey, { w: CL_SIMPS_CFG.allyH * iw / ih, h: CL_SIMPS_CFG.allyH, anchorY: 1, flipX: ally.facing < 0, alpha: fade });
+  }
+}
+function drawCloisterSimpHud() {
+  const ally = clSimp.ally;
+  if (!ally || !CL_SIMPS_CFG) return;
+  const b = CL_SIMP_BUFFS[ally.buff];
+  const x = 12, y = 162, w = 236, h = 24;   // just below Vespera's three weapon badges (74 + 3 x 28)
+  drawRect(ctx, x, y, w, h, "rgba(6, 16, 36, 0.86)");
+  drawStrokeRect(ctx, x, y, w, h, { color: "#6cc4ee", width: 1.2 });
+  drawBar(ctx, x + 6, y + h - 5, w - 12, 3, clamp(ally.t / CL_SIMPS_CFG.companionSec, 0, 1), { bg: "rgba(8, 22, 42, 0.9)", fill: "#7ce4ff" });
+  nameTag(ctx, x + w / 2, y + 10, "SIMP: " + b.name + " " + Math.max(0, ally.t).toFixed(1) + "s", "#d8f6ff", { font: "bold 11px Georgia, serif" });
+}
+function drawCloisterSimpDots() {
+  for (const s of clCaptiveSimps) {
+    if (s.freed) continue;
+    const dx = MM_X + (s.x / MAP_W) * MM_W, dy = MM_Y + (s.y / MAP_H) * MM_H;
+    drawRect(ctx, dx - 3.5, dy - 3.5, 7, 7, "#7ce4ff");
+    drawStrokeRect(ctx, dx - 4.5, dy - 4.5, 9, 9, { color: "#e6f8ff", width: 1 });
+  }
+}
+function drawCloisterSimpChoice() {
+  const p = VESPERA_PAL;
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(3, 7, 16, 0.62)");
+  nameTag(ctx, VIEW_W / 2, 56, "FROSTBOUND SIMP FREED", "#c8f4ff", { font: "bold 26px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 84, "CHOOSE THEIR FATE", "#a8cce4", { font: "bold 13px Georgia, serif" });
+  const s = clSimp.active;
+  const b = (s && CL_SIMP_BUFFS[s.buff]) || CL_SIMP_BUFFS.fury || { name: "FURY", hud: "FURY" };
+  const ptr = levelUpPointer();
+  const frame = cardAnimFrame();
+  const hoverIdx = ptr.active ? simpChoiceAt(ptr.x, ptr.y) : -1;
+  for (let i = 0; i < 2; i++) {
+    const r = simpCardRect(i), x = r.x, y = r.y, cw = r.w, ch = r.h;
+    const hover = hoverIdx === i;
+    drawRect(ctx, x, y, cw, ch, i === 0 ? "rgba(8, 22, 46, 0.97)" : "rgba(5, 12, 28, 0.96)");
+    drawStrokeRect(ctx, x, y, cw, ch, { color: hover ? "#e6fbff" : "#4f86b0", width: hover ? 3 : 2 });
+    drawStrokeRect(ctx, x + 4, y + 4, cw - 8, ch - 8, { color: "rgba(140, 200, 236, 0.45)", width: 1 });
+    const art = i === 0 ? IMG.cardFrostSimpConsume : IMG.cardFrostSimpAlly;
+    const aw = cw - 16, ah = Math.round(aw * CARD_LAYOUT_ASPECT);
+    const ax = x + 8, ay = y + 8;
+    drawRect(ctx, ax, ay, aw, ah, "#040a16");
+    if (art) { const cf = cardStripFrame(art); drawSpriteFrame(ctx, art, frame, cf.fw, cf.fh, ax + aw / 2, ay + ah / 2, { w: aw, h: ah }); }
+    drawStrokeRect(ctx, ax - 1, ay - 1, aw + 2, ah + 2, { color: hover ? "#e6fbff" : "#8cc8ec", width: 2 });
+    drawRect(ctx, x + 12, y + 12, 26, 22, i === 0 ? "#123a66" : "#0c2444");
+    drawStrokeRect(ctx, x + 12, y + 12, 26, 22, { color: "#8cc8ec", width: 1.5 });
+    nameTag(ctx, x + 25, y + 23, String(i + 1), "#e6f8ff", { font: "bold 13px Georgia, serif" });
+    const ty = ay + ah;
+    nameTag(ctx, x + cw / 2, ty + 28, i === 0 ? "CONSUME" : "LET THEM SIMP", "#d8f2ff", { font: "bold 17px Georgia, serif" });
+    drawRect(ctx, x + 16, ty + 44, cw - 32, 1, "rgba(140,200,236,0.45)");
+    if (i === 0) {
+      nameTag(ctx, x + cw / 2, ty + 64, "+8 HP INSTANT HEAL", "#b8e6ff", { font: "bold 12px Georgia, serif" });
+      nameTag(ctx, x + cw / 2, ty + 80, "(+1 MAX HP IF FULL)", "#b8e6ff", { font: "11px Georgia, serif" });
+    } else {
+      nameTag(ctx, x + cw / 2, ty + 64, "15S COMPANION", "#b8e6ff", { font: "bold 12px Georgia, serif" });
+      nameTag(ctx, x + cw / 2, ty + 80, b.name + "  " + b.hud.slice(b.name.length).trim(), "#9ee6ff", { font: "bold 11px Georgia, serif" });
+    }
+    nameTag(ctx, x + cw / 2, y + ch - 18, "PRESS " + (i + 1) + " OR CLICK", "#7cc8f0", { font: "bold 12px Georgia, serif" });
+  }
+}
+function cloisterTrapsReport() {
+  const t = combat.time;
+  return {
+    time: +t.toFixed(3),
+    spawn: { x: stageMap.start.x, y: stageMap.start.y },
+    spikes: clSpikeTraps.map((tr) => { const p = spikePhaseAt(t, tr.phase); return { id: tr.id, room: tr.room, x: tr.x, y: tr.y, phaseOffset: tr.phase, phase: p.phase, phaseLeft: +p.left.toFixed(3), spawnDist: +tr.spawnDist.toFixed(1), walkable: isWalkableAt(tr.x, tr.y), enemyHits: tr.enemyHits, heroHits: tr.heroHits }; }),
+    darts: clDartTraps.map((tr) => { const p = dartPhaseAt(t, tr.phase); return { id: tr.id, room: tr.room, x: tr.x, y: tr.y, dx: tr.dx, dy: tr.dy, laneLen: tr.len, volley: tr.volley, phaseOffset: tr.phase, phase: p.phase, phaseLeft: +p.left.toFixed(3), walkable: isWalkableAt(tr.x, tr.y), fired: tr.fired, enemyHits: tr.enemyHits, heroHits: tr.heroHits }; }),
+    activeDarts: clTrapDarts.map((d) => ({ trap: d.trap.id, x: +d.x.toFixed(1), y: +d.y.toFixed(1), dx: d.dx, dy: d.dy, travelled: +d.travelled.toFixed(1) })),
+    hits: { ...clTrapStats },
+  };
+}
+function cloisterSimpsReport() {
+  return {
+    mode,
+    captives: clCaptiveSimps.map((s) => ({ id: s.id, room: s.room, buff: s.buff, x: s.x, y: s.y, freed: s.freed, fate: s.fate, walkable: isWalkableAt(s.x, s.y), room2: (roomAt(s.x, s.y) || {}).id, onSpike: clSpikeTraps.some((tr) => spikeCovers(tr, s.x, s.y, 20)) })),
+    active: clSimp.active ? clSimp.active.id : null,
+    ally: clSimp.ally ? { buff: clSimp.ally.buff, t: +clSimp.ally.t.toFixed(2), x: +clSimp.ally.x.toFixed(1), y: +clSimp.ally.y.toFixed(1) } : null,
+    consumed: clSimp.consumed, freedCount: clSimp.freedCount, lastChoice: clSimp.lastChoice,
+    cards: [simpCardRect(0), simpCardRect(1)],
+    buffs: { fury: clSimpBuff("fury"), haste: clSimpBuff("haste"), magnet: clSimpBuff("magnet"), shield: clSimpBuff("shield") },
+    heroHp: hero.hp, heroMaxHp: hero.maxHp,
+  };
 }
 
 function bootCloister() {
@@ -4937,6 +5364,7 @@ function bootCloister() {
       grantCloisterWeapon("nova", kitLv);
     }
   }
+  buildCloisterTrapsAndSimps();
   cam.jumpTo(hero.x, hero.y - VESPERA_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
@@ -5098,6 +5526,9 @@ if (typeof window !== "undefined") {
     cloisterHurtHero(dmg) { return IS_CLOISTER ? hurtCloisterHero(Number(dmg) || 1, hero.x + 20, hero.y) : false; },
     cloisterRetry() { return IS_CLOISTER ? retryCloisterRun() : false; },
     cloisterRevive() { return IS_CLOISTER ? reviveCloisterRun() : false; },
+    cloisterTraps() { return IS_CLOISTER ? cloisterTrapsReport() : null; },
+    cloisterSimps() { return IS_CLOISTER ? cloisterSimpsReport() : null; },
+    cloisterChooseSimp(i) { return IS_CLOISTER ? chooseCloisterSimp(Number(i)) : false; },
     heroAnim() {
       return {
         clip: heroAnim.clip, frame: heroAnim.frame, idleT: +heroAnim.idleT.toFixed(3), runPhase: +heroAnim.runPhase.toFixed(3),
