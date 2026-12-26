@@ -18,7 +18,7 @@ import {
   stepBehaviors, hopBob, swingCurve,
   createAudio,
   // Crimson combo animation (2026-12-25): sprite-mesh swing follow-through + hit recoil.
-  createMeshGrid, resetMesh, drawDeformedSprite, applyHitRecoil, applySwingFollowThrough, MESH_PRESETS,
+  createMeshGrid, resetMesh, drawDeformedSprite, applyHitRecoil, applySwingFollowThrough, applyBendSway, applyJellyBounce, MESH_PRESETS,
   // Crimson socketed sword (?v=crimsonsockets1, 2026-12-26): Sprite Mesh Deformer v1.1 hand socket + Sprite System v2.8 socketed child.
   sampleMeshSocket, resolveSocket, drawSocketedChildFrame,
 } from "./vendor/newmann.js";
@@ -290,6 +290,8 @@ const ART = {
   vowhunter: "./assets/covenant-vowhunter.png",
   overlord: "./assets/boss-overlord.png?v=hd2",
   matriarch: "./assets/boss-matriarch.png?v=hd2",
+  crimsonGorgon: "./assets/boss-crimson-gorgon.png?v=crimsongorgon1",
+  crimsonViper: "./assets/enemy-crimson-viper.png?v=crimsongorgon1",
   slashArc: "./assets/slash-arc.png",
   bolt: "./assets/scarlet-bolt.png",
   sigil: "./assets/blood-sigil.png",
@@ -351,7 +353,7 @@ let IMG = {};
 // so each one is baked ONCE at startup into a small offscreen canvas near its largest on-screen size (Sprite System drawSprite).
 const BAKE_H = { thrall: 128, warden: 208, hexer: 184, vowhunter: 164, overlord: 288, matriarch: 360, slashArc: 420, bolt: 64, sigil: 96,
   rune: 420, aura: 420, gemGreen: 48, gemPurple: 48, gemGold: 56, heal: 56, shadow: 128,
-  ironGolem: 280, abyssPit: 320, bloodCantor: 280,
+  ironGolem: 280, abyssPit: 320, bloodCantor: 280, crimsonGorgon: 720, crimsonViper: 160,
   trapSpikeIdle: 150, trapSpikeWarn: 150, trapSpikeActive: 170, trapDartEmitter: 150, trapDartBolt: 24 };
 // The 1024 px floor tile is drawn at 320 world px, so every frame paid a 1024 -> 320 downscale per tile. Bake it once at 320 px.
 function bakeFloorTile() {
@@ -548,6 +550,10 @@ const WEAPON_LV_PARAM = params.get("weaponLv");
 const DEBUG_TIERS = params.get("debug") === "1" || WEAPON_LV_PARAM !== null;
 const NO_SPAWN = params.get("nospawn") === "1";
 const GOD = params.get("god") === "1";
+const BOSS_PARAM = params.get("boss");
+const HYBRID_GATE_LEVEL = 20, HYBRID_GATE_TIME = 480;
+const GORGON_REGEN_PER_SEC = 18, GORGON_MAX_VIPERS = 12, GORGON_CROWD_CAP = 8;
+const GORGON_PETRIFY_SEC = 1.8, GORGON_PETRIFY_GRACE = 0.8;
 
 // ---------- Enemy roster (pre-strip Scarlet Covenant stats) ----------
 const ENEMY_INFO = Object.freeze({
@@ -556,7 +562,8 @@ const ENEMY_INFO = Object.freeze({
   ranged:   { name: "CHOIR HEXER",     sprite: "hexer",    w: 46,  h: 88,  r: 18, hop: { rate: 3,  height: 5 }, xp: 2 },
   dasher:   { name: "VOW-HUNTER",      sprite: "vowhunter", w: 76, h: 79,  r: 19, hop: { rate: 9,  height: 4 }, xp: 3 },
   miniboss: { name: "ARCH-INQUISITOR", sprite: "overlord", w: 104, h: 140, r: 34, hop: { rate: 5,  height: 3 }, xp: 8 },
-  final:    { name: "THE CRIMSON MATRIARCH", sprite: "matriarch", w: 92, h: 176, r: 38, hop: { rate: 4, height: 3 }, xp: 0 },
+  final:    { name: "THE CRIMSON GORGON", sprite: "crimsonGorgon", w: 140, h: 215, r: 44, hop: { rate: 3.2, height: 2 }, xp: 0 },
+  gorgon_viper: { name: "CRIMSON VIPER", sprite: "crimsonViper", w: 54, h: 46, r: 15, hop: { rate: 11, height: 3.5 }, xp: 1 },
   enforcer_iron_golem: { name: "IRON GOLEM", sprite: "ironGolem", w: 120, h: 130, r: 36, hop: { rate: 4, height: 2.5 }, xp: 12 },
   enforcer_blood_cantor: { name: "BLOOD CANTOR", sprite: "bloodCantor", w: 112, h: 142, r: 34, hop: { rate: 3.5, height: 3 }, xp: 16 },
 });
@@ -595,11 +602,17 @@ const roleRegistry = createRoleRegistry({
         // Drain: a marked circle under Crimson that hurts her and siphons blood back to the Cantor.
         { id: "chalice-siphon", kind: "circle", anchor: "target", windupSec: 0.95, commitSec: 0.25, recoverySec: 1.0, damage: 6, range: 340, radius: 82, iframeSec: 1.0 },
       ] },
-    final: { id: "final", name: "The Crimson Matriarch", baseRole: "miniboss", hp: 1100, contactDamage: 4, speed: 68, threatWeight: 10, knockbackResist: 0.95, poise: 45, poiseRecoverSec: 4, staggerSec: 0.8, radius: 38, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
+    gorgon_viper: { id: "gorgon_viper", name: "Crimson Viper", hp: 35, contactDamage: 3, speed: 155, threatWeight: 0.5, knockbackResist: 0.15, poise: 0, radius: 15, iframeSec: 0.6, contactIframeSec: 0.6, attacks: [] },
+    final: { id: "final", name: "The Crimson Gorgon", baseRole: "miniboss", hp: 4800, contactDamage: 5, speed: 72, threatWeight: 12, knockbackResist: 0.98, poise: 75, poiseRecoverSec: 4.5, staggerSec: 1.4, radius: 44, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
       attacks: [
-        { id: "blood-slam", kind: "circle", anchor: "target", windupSec: 1.0, commitSec: 0.2, recoverySec: 1.0, damage: 5, range: 300, radius: 140, iframeSec: 1.0 },
-        { id: "matriarch-charge", kind: "lane", windupSec: 0.85, commitSec: 0.6, recoverySec: 0.9, damage: 5, range: 420, length: 380, width: 64, dashSpeed: 480, iframeSec: 1.0 },
-        { id: "crimson-sweep", kind: "arc", windupSec: 0.8, commitSec: 0.25, recoverySec: 0.9, damage: 4, range: 170, radius: 180, arcSpan: 2.6, iframeSec: 1.0 },
+        // 1. Short-Range Stone Glare: 0.85 s molten-gold cone telegraph (~210 px, +/-50 deg) that petrifies Crimson for 1.8 s.
+        { id: "gorgon-glare", kind: "arc", windupSec: 0.85, commitSec: 0.30, recoverySec: 1.15, damage: 3, range: 225, radius: 210, arcSpan: 1.745, iframeSec: 0.9 },
+        // 2. Snake Toss: hurls a fan of 3 (Phase 1) or 5 (Phase 2) live HD Crimson Vipers.
+        { id: "gorgon-snakes", kind: "arc", windupSec: 0.78, commitSec: 0.25, recoverySec: 1.05, damage: 2, range: 460, radius: 170, arcSpan: 1.4, iframeSec: 0.9 },
+        // 3. Cursed Ruby Spear Thrust & Sweep: telegraphed crimson-gold crescent sweep + forward lunge.
+        { id: "gorgon-spear", kind: "arc", windupSec: 0.82, commitSec: 0.28, recoverySec: 1.0, damage: 7, range: 210, radius: 195, arcSpan: 2.35, iframeSec: 1.0 },
+        // 4. Tail Slither Dash: rapid slither across the Nave floor to close distance and set up Stone Glare.
+        { id: "gorgon-slither", kind: "lane", windupSec: 0.72, commitSec: 0.52, recoverySec: 0.85, damage: 6, range: 440, length: 340, width: 68, dashSpeed: 540, iframeSec: 1.0 },
       ] },
   },
 });
@@ -608,7 +621,7 @@ const roles = createRoleController({ rng: E.rng, registry: roleRegistry });
 // Role armor lives in game code: the Enemy Roles registry validates and freezes its own fields and drops unknown keys such
 // as "armor", so per-role armor is kept here (the Iron Golem's 0.45 stays as his baseline / fallback).
 const ROLE_ARMOR = Object.freeze({
-  fodder: 0, ranged: 0, dasher: 0.20, bruiser: 0.40, miniboss: 0.35, final: 0.35,
+  fodder: 0, ranged: 0, dasher: 0.20, bruiser: 0.40, miniboss: 0.35, final: 0.55, gorgon_viper: 0,
   enforcer_iron_golem: 0.45, enforcer_blood_cantor: 0,
 });
 // Iron Golem defense split (2026-12-25): 2x his baseline 0.45 against ranged attacks, weaker against melee.
@@ -733,7 +746,7 @@ const START_WP = wp.serialize();
 // Lightweight pooled spark / ring effects (Spatial Grid v1 createPool). The Effects System v2 particles looked right but its
 // per-particle lighter-blend "spark" shape and anti-aliased ring strokes cost ~30-50 ms per frame in software-rendered Chrome
 // during dense combat, so the same crimson sparks, death embers and shockwave rings are drawn as tiny pooled rects / ellipse strokes.
-const sparks = [];
+const sparks = [], gorgonFx = [];
 const sparkPool = createPool(() => ({ x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 0.3, size: 3, color: "#d4143a", grav: 200 }));
 const rings = [];
 function sparkBurst(x, y, count, colors, opt) {
@@ -820,7 +833,8 @@ const popups = [];
 const wavesFx = [];     // Lv 5 piercing blood waves
 const sigils = { angle: 0, list: [] };
 const combat = {
-  time: 0, kills: 0, wave: 1, spawned: 0, spawnOffWalkable: 0, eliteSpawned: false, finalSpawned: false, victory: false,
+  time: 0, kills: 0, wave: 1, spawned: 0, spawnOffWalkable: 0, eliteSpawned: false, finalSpawned: false, finalSpawnReason: null, victory: false, victoryTime: 0,
+  petrifyT: 0, petrifyImmuneT: 0, petrifyCount: 0,
   cleaveT: 0.35, boltT: 1.2, swingSide: 1, aim: 0,
   heroHurtT: 0, heroIframe: 0,
   levelQueue: 0, cards: null, banner: null, bannerT: 0,
@@ -897,6 +911,8 @@ function spawnEnemy(roleId, x, y, infoKey) {
   if (enfDef) {
     appearance = enforcerState[enfDef.id] ? enforcerState[enfDef.id].spawnCount : 0;   // 0-based: spawns so far of this type
     scale = 1 + REPEAT_ENFORCER_HP_STEP * appearance;
+  } else if (roleId === "final" || roleId === "gorgon_viper") {
+    scale = 1; // Fixed Stage-1 Lv-20 tuned raid-boss HP (4800) & viper HP (35); never inflated by time ring.
   } else scale = waveHpScale(ringIndex());
   const scaledHp = Math.max(1, Math.round(baseHp * scale));
   const actor = roles.spawn(roleId, scaledHp === baseHp ? { id, x, y } : { id, x, y, hp: scaledHp });
@@ -910,6 +926,9 @@ function spawnEnemy(roleId, x, y, infoKey) {
   e.exposedT = 0; e.suppressTimer = 0; e.lastHitAt = -99; e.hitCount = 0;
   e.xp = info.xp; e.speed = actor.definition ? info.r : 0; e.vx = 0; e.vy = 0;
   e.hpScale = scale; e.appearance = enfDef ? appearance + 1 : 0; e.armorTagT = 0;
+  e.gorgonPhase = 1; e.regenAccum = 0; e.regenFxT = 0; e.coilSlamCd = 0;
+  e.mesh = roleId === "final" ? createMeshGrid(MESH_PRESETS.boss.cols, MESH_PRESETS.boss.rows) : null;
+  e.tossT = 0; e.tossDur = 0; e.tossSX = x; e.tossSY = y; e.tossEX = x; e.tossEY = y; e.tossZ = 0;
   enemies.push(e);
   combat.spawned++;
   if (!isWalkableAt(x, y)) combat.spawnOffWalkable++;
@@ -923,19 +942,102 @@ function findSpawn(dx, dy, minDist) {
   if (rs && rs.ok && isWalkableAt(rs.x, rs.y)) return rs;
   return null;
 }
+function activeFinalBoss() {
+  for (const e of enemies) if (!e.dead && e.role === "final") return e;
+  return null;
+}
+function findBossSpot(minDist, maxDist) {
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const a = attempt === 0 ? -0.15 : (attempt / 24) * Math.PI * 2;
+    const dist = minDist + (maxDist - minDist) * ((attempt % 3) / 2);
+    const tx = hero.x + Math.cos(a) * dist, ty = hero.y + Math.sin(a) * dist;
+    if (isWalkableAt(tx, ty) && stageMap.getSDF(tx, ty) >= 52) return { x: tx, y: ty };
+  }
+  const rs = stageMap.resolveSpawnPoint(hero.x + minDist, hero.y, { playerX: hero.x, playerY: hero.y, minClearance: 44, minPlayerDist: 160, avoidViewport: false });
+  if (rs && rs.ok && isWalkableAt(rs.x, rs.y)) return { x: rs.x, y: rs.y };
+  return { x: hero.x + 180, y: hero.y };
+}
+function spawnCrimsonGorgon(opts) {
+  const existing = activeFinalBoss();
+  if (existing) return existing;
+  const preview = !!(opts && opts.preview);
+  const spot = findBossSpot(preview ? 250 : 320, preview ? 320 : 420);
+  const boss = spawnEnemy("final", spot.x, spot.y, "final");
+  combat.finalSpawned = true;
+  combat.finalSpawnReason = (opts && opts.reason) || (preview ? "param" : "gate");
+  banner("THE CRIMSON GORGON AWAKENS", 4.0, "STAGE I BOSS · STONE GLARE & CURSED SPEAR");
+  ringFx(boss.x, boss.y, 20, 170, 0.55, "#c8102e", 4);
+  sparkBurst(boss.x, boss.y - 90, 20, ["#ff4d6d", "#ffd166", "#8e0b24"], { speed: 180, life: 0.6 });
+  return boss;
+}
+function despawnGorgonVipers() {
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.role !== "gorgon_viper") continue;
+    sparkBurst(e.x, e.y - 16, 6, ["#ff4d6d", "#8e0b24", "#2a0810"], { speed: 110, life: 0.4 });
+    roles.remove(e.id);
+    enemies.splice(i, 1);
+    enemyPool.release(e);
+  }
+}
+function spawnGorgonVipers(boss, aimAngle) {
+  const count = boss.gorgonPhase >= 2 ? 5 : 3;
+  let liveVipers = 0;
+  for (const q of enemies) if (!q.dead && q.role === "gorgon_viper") liveVipers++;
+  const canSpawn = Math.max(0, Math.min(count, GORGON_MAX_VIPERS - liveVipers));
+  const spread = boss.gorgonPhase >= 2 ? 1.35 : 0.95;
+  for (let i = 0; i < canSpawn; i++) {
+    const frac = canSpawn === 1 ? 0 : (i / (canSpawn - 1)) - 0.5;
+    const a = aimAngle + frac * spread;
+    const dist = 165 + (i % 2) * 55;
+    const rx = boss.x + Math.cos(a) * dist, ry = boss.y + Math.sin(a) * dist;
+    const sl = stageMap.resolveCircleCollision(rx, ry, 18);
+    const sx = boss.x + Math.cos(a) * 38, sy = boss.y - 44 + Math.sin(a) * 20;
+    const v = spawnEnemy("gorgon_viper", sx, sy, "gorgon_viper");
+    v.tossSX = sx; v.tossSY = sy;
+    v.tossEX = isWalkableAt(sl.x, sl.y) ? sl.x : boss.x;
+    v.tossEY = isWalkableAt(sl.x, sl.y) ? sl.y : boss.y;
+    v.tossDur = 0.42; v.tossT = 0.42; v.tossZ = 18;
+  }
+  sparkBurst(boss.x, boss.y - 80, 12, ["#ff4d6d", "#c8102e", "#ffd166"], { speed: 160, life: 0.42 });
+}
+function triggerGorgonCoilSlam(boss) {
+  gorgonFx.push({ kind: "coil-slam", x: boss.x, y: boss.y, r: 30, maxR: 265, dmg: 8, t: 0, dur: 0.58, hitHero: false });
+  ringFx(boss.x, boss.y, 26, 265, 0.55, "#ff2a4a", 5);
+  ringFx(boss.x, boss.y, 18, 220, 0.45, "#ffd166", 3);
+  sparkBurst(boss.x, boss.y - 30, 22, ["#ff2a4a", "#ffd166", "#8e0b24"], { speed: 220, life: 0.55 });
+  popup(boss.x, boss.y - boss.info.h - 10, "COIL SLAM!", "#ff6b8a");
+}
+function petrifyHero(sec) {
+  if (mode !== "play") return false;
+  if (combat.petrifyImmuneT > 0 || combat.heroIframe > 0) return false;
+  combat.petrifyT = Math.max(combat.petrifyT, sec || GORGON_PETRIFY_SEC);
+  combat.petrifyCount++;
+  hero.vx = 0; hero.vy = 0; hero.moving = false;
+  sparkBurst(hero.x, hero.y - HERO_H * 0.45, 14, ["#b8bec8", "#7a808a", "#e4e8f0"], { speed: 140, life: 0.45 });
+  ringFx(hero.x, hero.y - 8, 10, 56, 0.35, "#c6ccd6", 3);
+  popup(hero.x, hero.y - HERO_H - 34, "PETRIFIED!", "#e4e8f0");
+  return true;
+}
 function stepSpawns(dt) {
+  // Hybrid Gate (Stage 1 Scarlet Nave): The Crimson Gorgon awakens at Lv 20 OR 8:00 (480 s), whichever comes first.
+  const xs = xpSys.snapshot();
+  if (!combat.finalSpawned && !NO_SPAWN && (xs.level >= HYBRID_GATE_LEVEL || combat.time >= HYBRID_GATE_TIME)) {
+    spawnCrimsonGorgon({ reason: xs.level >= HYBRID_GATE_LEVEL ? "level" : "time" });
+  }
   if (NO_SPAWN) return;
   const ring = ringIndex();
   combat.wave = ring + 1;
   swarm.setRing(ring);
   const dn = swarm.densityNow();
-  const live = enemies.filter((e) => !e.dead && !e.isBoss);
-  // Opening minutes field a fuller nave than the engine's ring-0 cap of 8 so the attack patterns show early.
+  const gorgonAlive = !!activeFinalBoss();
+  const live = enemies.filter((e) => !e.dead && !e.isBoss && e.role !== "gorgon_viper");
+  // Opening minutes field a fuller nave than the engine's ring-0 cap of 8; during The Crimson Gorgon fight throttle regular mobs to a light trickle.
   const floorCap = combat.time < 45 ? 14 : combat.time < 110 ? 22 : 0;
-  const cap = Math.min(ACTIVE_CAP, Math.max(floorCap, dn.maxActive + 2));
-  const spawnDt = dt * (2.4 / dn.spawnIntervalSec);
+  const cap = gorgonAlive ? GORGON_CROWD_CAP : Math.min(ACTIVE_CAP, Math.max(floorCap, dn.maxActive + 2));
+  const spawnDt = dt * (2.4 / dn.spawnIntervalSec) * (gorgonAlive ? 0.45 : 1);
   const orders = waves.step(spawnDt, { player: hero, active: live.length + Math.max(0, ACTIVE_CAP - cap) });
-  const burst = ring >= 3 ? 3 : ring >= 1 ? 2 : 1;
+  const burst = gorgonAlive ? 1 : (ring >= 3 ? 3 : ring >= 1 ? 2 : 1);
   for (const sp of orders) {
     if (live.length >= cap) break;
     const plan = swarm.planSpawnBatch(live, ring, burst, E.rng);
@@ -950,16 +1052,11 @@ function stepSpawns(dt) {
       live.push(spawnEnemy(roleId, rs.x, rs.y));
     }
   }
-  // Elite beat: the Arch-Inquisitor arrives at 2:30. Final boss: the Crimson Matriarch at 6:00.
+  // Elite beat: the Arch-Inquisitor arrives at 2:30.
   if (!combat.eliteSpawned && combat.time >= 150) {
     const a = E.rng() * Math.PI * 2;
     const rs = findSpawn(hero.x + Math.cos(a) * 520, hero.y + Math.sin(a) * 520, 320);
     if (rs) { spawnEnemy("miniboss", rs.x, rs.y, "miniboss"); combat.eliteSpawned = true; banner("ARCH-INQUISITOR APPROACHES", 3); }
-  }
-  if (!combat.finalSpawned && combat.time >= 360) {
-    const a = E.rng() * Math.PI * 2;
-    const rs = findSpawn(hero.x + Math.cos(a) * 560, hero.y + Math.sin(a) * 560, 340);
-    if (rs) { spawnEnemy("final", rs.x, rs.y, "final"); combat.finalSpawned = true; banner("THE CRIMSON MATRIARCH AWAKENS", 3.5); }
   }
 }
 
@@ -1020,7 +1117,7 @@ function killEnemy(e) {
   if (e.xp > 0) dropGem(e.x, e.y, e.xp);
   if (e.isBoss) { for (let i = 0; i < 4; i++) dropGem(e.x + (E.rng() - 0.5) * 60, e.y + (E.rng() - 0.5) * 40, 5); dropHeal(e.x, e.y); }
   else if (E.rng() < 0.035) dropHeal(e.x, e.y);
-  if (e.role === "final") { combat.victory = true; banner("THE CRIMSON MATRIARCH FALLS", 5); }
+  if (e.role === "final") { despawnGorgonVipers(); combat.victory = true; combat.victoryTime = combat.time; combat.petrifyT = 0; mode = "victory"; banner("THE CRIMSON GORGON SLAIN", 5, "STAGE I · SCARLET NAVE CLEARED"); ringFx(e.x, e.y - 40, 20, 240, 0.7, "#ffd166", 4); sparkBurst(e.x, e.y - 80, 28, ["#ffd166", "#ff4d6d", "#fff1c8"], { speed: 210, life: 0.75 }); }
   if (e.enforcer) { const st = enforcerState[e.enforcer.id]; st.defeated = true; st.defeatedCount++; if (e.enforcer.onDefeated) e.enforcer.onDefeated(e); }
 }
 function dropGem(x, y, xp) {
@@ -1205,6 +1302,47 @@ function stepEnemies(dt) {
     e.px = e.x; e.py = e.y;
     if (e.dead) { e.dying -= dt; continue; }
     const a = e.actor;
+    // Airborne thrown Crimson Viper arc
+    if (e.role === "gorgon_viper" && e.tossT > 0) {
+      e.tossT = Math.max(0, e.tossT - dt);
+      const p = 1 - e.tossT / Math.max(0.01, e.tossDur);
+      e.x = lerp(e.tossSX, e.tossEX, p);
+      e.y = lerp(e.tossSY, e.tossEY, p);
+      e.tossZ = Math.sin(p * Math.PI) * 58;
+      a.setPosition(e.x, e.y);
+      if (e.tossT <= 0) { e.tossZ = 0; sparkBurst(e.x, e.y, 5, ["#c8102e", "#5a1420"], { speed: 90, life: 0.3 }); }
+      if (e.hurtT > 0) e.hurtT -= dt;
+      continue;
+    }
+    // The Crimson Gorgon: Phase 2 at <= 50% HP + slow passive regen (+18 HP/s, paused while staggered)
+    if (e.role === "final") {
+      if (e.gorgonPhase === 1 && e.hp <= e.maxHp * 0.5) {
+        e.gorgonPhase = 2;
+        e.coilSlamCd = 9.0;
+        banner("THE CRIMSON GORGON · BLOOD-SCALE FURY", 4.0, "PHASE II · COIL SLAM & TAIL SLITHER UNLEASHED");
+        triggerGorgonCoilSlam(e);
+      }
+      if (a.state !== "STAGGER" && e.hp < e.maxHp) {
+        e.regenAccum += GORGON_REGEN_PER_SEC * dt;
+        if (e.regenAccum >= 1) {
+          const whole = Math.floor(e.regenAccum);
+          e.regenAccum -= whole;
+          healEnemy(e, whole);
+        }
+        e.regenFxT += dt;
+        if (e.regenFxT >= 0.85) {
+          e.regenFxT = 0;
+          sparkBurst(e.x + (E.rng() - 0.5) * 50, e.y - e.info.h * 0.55, 2, ["#5fd38a", "#c8102e"], { speed: 45, life: 0.45, up: 35 });
+        }
+      }
+      if (e.gorgonPhase >= 2 && a.state === "APPROACH") {
+        e.coilSlamCd -= dt;
+        if (e.coilSlamCd <= 0) {
+          triggerGorgonCoilSlam(e);
+          e.coilSlamCd = 9.5;
+        }
+      }
+    }
     let tx = a.x, ty = a.y;
     if (a.state === "APPROACH") {
       // Open floor: chase Crimson directly (cheap). Near walls / corridor corners: engine anti-snag flow navigation.
@@ -1254,6 +1392,40 @@ function stepEnemies(dt) {
         const hook = e.enforcer.attacks[ev.attackId];
         if (hook && hook.onCommit) hook.onCommit(e, ev);
         continue;
+      }
+      if (e.role === "final") {
+        combat.attackEvents.elite++;
+        const hx = hero.x, hy = hero.y - 20;
+        const sh = ev.shape;
+        if (ev.attackId === "gorgon-glare") {
+          gorgonFx.push({ kind: "glare", x: sh.x, y: sh.y - 28, angle: sh.angle, radius: sh.radius, arcSpan: sh.arcSpan, t: 0, dur: 0.30 });
+          const d = Math.hypot(hx - sh.x, hy - sh.y);
+          const inCone = d <= sh.radius + HERO_RADIUS * 0.5 && Math.abs(angDiff(Math.atan2(hy - sh.y, hx - sh.x), sh.angle)) <= sh.arcSpan / 2 + 0.14;
+          if (inCone) {
+            petrifyHero(GORGON_PETRIFY_SEC);
+            hurtHero(ev.damage, e.x, e.y);
+          }
+          continue;
+        }
+        if (ev.attackId === "gorgon-snakes") {
+          spawnGorgonVipers(e, sh.angle);
+          continue;
+        }
+        if (ev.attackId === "gorgon-spear") {
+          const lx = e.x + Math.cos(sh.angle) * 56, ly = e.y + Math.sin(sh.angle) * 56;
+          const sl = stageMap.resolveCircleCollision(lx, ly, e.r);
+          e.x = sl.x; e.y = sl.y; e.actor.setPosition(e.x, e.y);
+          gorgonFx.push({ kind: "spear", x: e.x, y: e.y - 45, angle: sh.angle, radius: sh.radius, arcSpan: sh.arcSpan, t: 0, dur: 0.28 });
+          sparkBurst(e.x + Math.cos(sh.angle) * 90, e.y - 45 + Math.sin(sh.angle) * 90, 12, ["#ffd166", "#ff2a4a", "#c8102e"], { speed: 190, life: 0.4 });
+          const d = Math.hypot(hx - e.x, hy - e.y);
+          if (d <= sh.radius + HERO_RADIUS * 0.5 && Math.abs(angDiff(Math.atan2(hy - e.y, hx - e.x), sh.angle)) <= sh.arcSpan / 2 + 0.2) hurtHero(ev.damage, e.x, e.y);
+          continue;
+        }
+        if (ev.attackId === "gorgon-slither") {
+          e.laneHit = false; e.laneDmg = ev.damage;
+          sparkBurst(e.x, e.y - 24, 10, ["#ff2a4a", "#8e0b24", "#ffd166"], { speed: 150, life: 0.35 });
+          continue;
+        }
       }
       if (e.role === "bruiser") combat.attackEvents.slam++;
       else if (e.role === "dasher") combat.attackEvents.lunge++;
@@ -1362,18 +1534,40 @@ function stepCombat(dt) {
   if (combat.heroIframe > 0) combat.heroIframe -= dt;
   if (combat.heroHurtT > 0) combat.heroHurtT -= dt;
   if (combat.bannerT > 0) combat.bannerT -= dt;
+  if (combat.petrifyImmuneT > 0) combat.petrifyImmuneT = Math.max(0, combat.petrifyImmuneT - dt);
+  if (combat.petrifyT > 0) {
+    combat.petrifyT = Math.max(0, combat.petrifyT - dt);
+    if (combat.petrifyT <= 0) {
+      combat.petrifyImmuneT = GORGON_PETRIFY_GRACE;
+      sparkBurst(hero.x, hero.y - HERO_H * 0.45, 16, ["#cfd4dc", "#9aa0a8", "#6d737c"], { speed: 185, life: 0.5 });
+      ringFx(hero.x, hero.y - 10, 12, 68, 0.32, "#cfd4dc", 3);
+      popup(hero.x, hero.y - HERO_H - 10, "SHATTERED!", "#e4e8f0");
+    }
+  }
+  for (let i = gorgonFx.length - 1; i >= 0; i--) {
+    const fx = gorgonFx[i];
+    fx.t += dt;
+    if (fx.kind === "coil-slam") {
+      fx.r = lerp(30, fx.maxR, clamp(fx.t / fx.dur, 0, 1));
+      if (!fx.hitHero) {
+        const d = Math.hypot(hero.x - fx.x, hero.y - fx.y);
+        if (Math.abs(d - fx.r) <= 28) { fx.hitHero = true; hurtHero(fx.dmg, fx.x, fx.y); }
+      }
+    }
+    if (fx.t >= fx.dur) gorgonFx.splice(i, 1);
+  }
   stepSpawns(dt);
   stepEnemies(dt);
   enemyGrid.clear(); enemyById.clear();
   for (const e of enemies) { enemyById.set(e.id, e); if (!e.dead) enemyGrid.insert(e.id, e.x, e.y - e.info.h * 0.4, e.r); }
-  // Crimson auto-attacks
-  if (wp.hasWeapon("cleave")) {
+  // Crimson auto-attacks (paused while petrified by Stone Glare)
+  if (combat.petrifyT <= 0 && wp.hasWeapon("cleave")) {
     combat.cleaveT -= dt;
     if (combat.cleaveT <= 0) { doCleave(); combat.cleaveT += Math.max(0.2, weaponStats("cleave").cooldown); }
   }
   stepSlashes(dt);
   stepSigils(dt);
-  if (wp.hasWeapon("bolt")) {
+  if (combat.petrifyT <= 0 && wp.hasWeapon("bolt")) {
     combat.boltT -= dt;
     if (combat.boltT <= 0) { fireBolts(); combat.boltT += Math.max(0.2, weaponStats("bolt").cooldown); }
   }
@@ -1407,6 +1601,7 @@ function trackLevelUpPointer() {
     if (luPointer.downMode === "levelup" && mode === "levelup") luPointer.clicked = { x: p.x, y: p.y };
     if (luPointer.downMode === "over" && mode === "over") deathPointer.clicked = { x: p.x, y: p.y };
     if (luPointer.downMode === "simp" && mode === "simp") simpPointer.clicked = { x: p.x, y: p.y };
+    if (luPointer.downMode === "victory" && mode === "victory") victoryPointer.clicked = { x: p.x, y: p.y };
     luPointer.downMode = null;
   }
 }
@@ -1459,6 +1654,16 @@ function stepCombatInput() {
     return;
   }
   deathPointer.clicked = null;
+  if (mode === "victory") {
+    if (victoryPointer.clicked) {
+      const c = victoryPointer.clicked; victoryPointer.clicked = null;
+      const b = victoryButtonRect();
+      if (c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h) { retryRun(); return; }
+    }
+    if (input.pressed("pick1") || input.pressed("retry")) { retryRun(); return; }
+    return;
+  }
+  victoryPointer.clicked = null;
   if (input.pressed("pause") && (mode === "play" || mode === "pause")) mode = mode === "play" ? "pause" : "play";
   if (DEBUG_TIERS && mode === "play") {
     for (let n = 1; n <= 3; n++) if (input.pressed("pick" + n)) applyForcedTier(n);
@@ -1470,6 +1675,7 @@ function resetRun() { retryRun(); }
 // ---------- Death choice (2026-12-25): RETRY RUN (fresh run) or BLOOD PACT - REVIVE (once per run) ----------
 const deathPointer = { clicked: null };
 const simpPointer = { clicked: null };
+const victoryPointer = { clicked: null };
 const REVIVES_PER_RUN = 1;
 const REVIVE_IFRAMES = 2.2, RETRY_IFRAMES = 1.0;
 const REVIVE_PULSE_R = 230;
@@ -1488,7 +1694,7 @@ function restoreFullHealth(fresh) {
 function clearRunEntities() {
   for (const e of enemies) roles.remove(e.id);
   enemies.length = 0; eShots.length = 0; slashes.length = 0; cBolts.length = 0; gems.length = 0; heals.length = 0; popups.length = 0; wavesFx.length = 0;
-  sparks.length = 0; rings.length = 0;
+  sparks.length = 0; rings.length = 0; gorgonFx.length = 0;
 }
 // RETRY RUN: a completely fresh run. Starter health (20/20), Lv 1, starter weapon kit, counters / waves / revives reset.
 function retryRun() {
@@ -1502,7 +1708,8 @@ function retryRun() {
   if (WEAPON_LV_PARAM !== null && Number.isFinite(Number(WEAPON_LV_PARAM))) applyForcedTier(Number(WEAPON_LV_PARAM));
   rebuildSigils();
   combat.time = 0; combat.kills = 0; combat.spawned = 0; combat.wave = 1; combat.spawnOffWalkable = 0;
-  combat.eliteSpawned = false; combat.finalSpawned = false; combat.victory = false;
+  combat.eliteSpawned = false; combat.finalSpawned = false; combat.finalSpawnReason = null; combat.victory = false; combat.victoryTime = 0;
+  combat.petrifyT = 0; combat.petrifyImmuneT = 0; combat.petrifyCount = 0;
   combat.levelQueue = 0; combat.cards = null; combat.heroIframe = RETRY_IFRAMES; combat.heroHurtT = 0;
   combat.cleaveT = 0.35; combat.boltT = 1.2; combat.swingSide = 1;
   combat.banner = null; combat.bannerT = 0; combat.bannerSub = null;
@@ -1514,8 +1721,9 @@ function retryRun() {
   if (stageMap.start) { hero.x = stageMap.start.x; hero.y = stageMap.start.y; }
   hero.px = hero.x; hero.py = hero.y; hero.vx = 0; hero.vy = 0; hero.moving = false;
   cam.jumpTo(hero.x, hero.y - HERO_H * 0.35);
-  luPointer.clicked = null; deathPointer.clicked = null; simpPointer.clicked = null;
+  luPointer.clicked = null; deathPointer.clicked = null; simpPointer.clicked = null; victoryPointer.clicked = null;
   mode = "play";
+  if (BOSS_PARAM === "final") spawnCrimsonGorgon({ preview: true, reason: "param" });
 }
 // A revive spot is safe when it is walkable floor, clear of every open pit (lip included) and off every spike grate.
 function reviveSpotSafe(x, y) {
@@ -1608,6 +1816,36 @@ function drawDeathChoiceCard(i, ptr) {
     nameTag(ctx, cx, y + 222, "CHOOSE RETRY RUN", "#8a8086", { font: "bold 13px Georgia, serif" });
   }
 }
+function victoryButtonRect() { return { x: VIEW_W / 2 - 125, y: VIEW_H / 2 + 64, w: 250, h: 46 }; }
+function drawVictoryOverlay() {
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(8, 2, 6, 0.78)");
+  const px = VIEW_W / 2 - 260, py = VIEW_H / 2 - 145, pw = 520, ph = 290;
+  drawRect(ctx, px, py, pw, ph, "rgba(18, 5, 11, 0.96)");
+  drawStrokeRect(ctx, px, py, pw, ph, { color: "#c9a24a", width: 2.5 });
+  drawStrokeRect(ctx, px + 6, py + 6, pw - 12, ph - 12, { color: "#8e0b24", width: 1.5 });
+  nameTag(ctx, VIEW_W / 2, py + 44, "STAGE CLEAR", "#ffd166", { font: "bold 30px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 76, "THE CRIMSON GORGON SLAIN", "#ff6b8a", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 102, "STAGE I · SCARLET NAVE CONQUERED", "#d8bfa0", { font: "12px Georgia, serif" });
+  const t = combat.victoryTime || combat.time;
+  const mm = Math.floor(t / 60), ss = Math.floor(t % 60);
+  const xs = xpSys.snapshot();
+  const sy = py + 148;
+  drawRect(ctx, px + 36, sy - 22, pw - 72, 48, "rgba(32, 8, 16, 0.85)");
+  drawStrokeRect(ctx, px + 36, sy - 22, pw - 72, 48, { color: "#8a6a2e", width: 1.2 });
+  nameTag(ctx, VIEW_W / 2 - 140, sy - 6, "TIME", "#c9a24a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 140, sy + 12, mm + ":" + String(ss).padStart(2, "0"), "#fff0f3", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy - 6, "LEVEL", "#c9a24a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy + 12, "LV " + xs.level, "#fff0f3", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 140, sy - 6, "KILLS", "#c9a24a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 140, sy + 12, String(combat.kills), "#fff0f3", { font: "bold 16px Georgia, serif" });
+  const b = victoryButtonRect();
+  const ptr = levelUpPointer();
+  const hover = ptr.active && ptr.x >= b.x && ptr.x <= b.x + b.w && ptr.y >= b.y && ptr.y <= b.y + b.h;
+  drawRect(ctx, b.x, b.y, b.w, b.h, hover ? "#5a0e22" : "#3a0917");
+  drawStrokeRect(ctx, b.x, b.y, b.w, b.h, { color: hover ? "#ffe27a" : "#c9a24a", width: 2 });
+  nameTag(ctx, b.x + b.w / 2, b.y + b.h / 2 + 1, "PLAY AGAIN", "#ffe27a", { font: "bold 15px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, b.y + b.h + 18, "CLICK OR PRESS R / 1 TO RESTART", "#c9b092", { font: "11px Georgia, serif" });
+}
 function drawDeathChoice() {
   drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(6, 2, 5, 0.72)");
   const px = 110, py = 44, pw = 740, ph = 456;
@@ -1629,8 +1867,42 @@ function drawDeathChoice() {
 // ---------- Combat drawing ----------
 function drawTelegraphLayer() {
   const all = roles.getActiveTelegraphs();
-  const list = all.filter((t) => t.attackId !== "pit-pound" && t.attackId !== "seismic-stomp" && t.attackId !== "mending-hymn" && t.attackId !== "chalice-siphon");
+  const customIds = new Set(["pit-pound", "seismic-stomp", "mending-hymn", "chalice-siphon", "gorgon-glare", "gorgon-snakes", "gorgon-spear", "gorgon-slither"]);
+  const list = all.filter((t) => !customIds.has(t.attackId));
   if (list.length) drawTelegraphs(ctx, list, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
+  // Crimson Gorgon telegraphs: Stone Glare = molten gold cone, Snake Toss = ruby fan, Ruby Spear = crimson-gold crescent, Tail Slither = crimson lane.
+  const glareT = all.filter((t) => t.attackId === "gorgon-glare");
+  if (glareT.length) {
+    drawTelegraphs(ctx, glareT, SPRITE_HELPERS, { color: "#ffd24a", width: 4 });
+    for (const t of glareT) {
+      drawArcStroke(ctx, t.x, t.y, t.radius * 0.72, t.angle - t.arcSpan / 2, t.angle + t.arcSpan / 2, { color: "#ff8c2a", width: 3, alpha: 0.75 });
+      nameTag(ctx, t.x, t.y - 120, "STONE GLARE!", "#ffd24a", { font: "bold 13px Georgia, serif" });
+    }
+  }
+  const snakeT = all.filter((t) => t.attackId === "gorgon-snakes");
+  if (snakeT.length) drawTelegraphs(ctx, snakeT, SPRITE_HELPERS, { color: "#ff4a6e", width: 3 });
+  const spearT = all.filter((t) => t.attackId === "gorgon-spear");
+  if (spearT.length) {
+    drawTelegraphs(ctx, spearT, SPRITE_HELPERS, { color: "#ff2a4a", width: 4 });
+    for (const t of spearT) drawArcStroke(ctx, t.x, t.y, t.radius * 0.88, t.angle - t.arcSpan / 2, t.angle + t.arcSpan / 2, { color: "#ffd166", width: 2.5, alpha: 0.85 });
+  }
+  const slitherT = all.filter((t) => t.attackId === "gorgon-slither");
+  if (slitherT.length) drawTelegraphs(ctx, slitherT, SPRITE_HELPERS, { color: "#e03060", width: 4 });
+  // Active Gorgon combat FX (Stone Glare flash, Ruby Spear crescent, Coil Slam expanding shockwave ring)
+  for (const fx of gorgonFx) {
+    const p = clamp(fx.t / fx.dur, 0, 1);
+    const fade = 1 - p;
+    if (fx.kind === "glare") {
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * (0.45 + 0.55 * p), fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#ffe27a", width: 14 * fade + 3, alpha: 0.88 * fade });
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * (0.3 + 0.55 * p), fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#ff7a2a", width: 7 * fade + 2, alpha: 0.78 * fade });
+    } else if (fx.kind === "spear") {
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * 0.92, fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#ff2a4a", width: 12 * fade + 3, alpha: 0.9 * fade });
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * 0.82, fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#ffd166", width: 5 * fade + 2, alpha: 0.9 * fade });
+    } else if (fx.kind === "coil-slam") {
+      drawEllipseStroke(ctx, fx.x, fx.y, fx.r, fx.r * 0.78, { color: "#ff2a4a", width: 9 * fade + 3, alpha: 0.9 * fade });
+      drawEllipseStroke(ctx, fx.x, fx.y, fx.r * 0.9, fx.r * 0.7, { color: "#ffd166", width: 4 * fade + 1.5, alpha: 0.8 * fade });
+    }
+  }
   // Enforcer telegraphs read by colour: pit-pound stays amber (leave the marked spot), seismic stomp is crimson (leave melee range).
   const pitT = all.filter((t) => t.attackId === "pit-pound");
   if (pitT.length) drawTelegraphs(ctx, pitT, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
@@ -1673,7 +1945,20 @@ function drawEnemy(e, ex, ey) {
   const sx = 1 + 0.14 * hurt, sy = 1 - 0.12 * hurt;
   const fade = e.dead ? clamp(e.dying / 0.22, 0, 1) : 1;
   const h = e.info.h * sy * (e.dead ? 0.8 + 0.2 * fade : 1), w = e.info.w * sx * (e.dead ? 0.8 + 0.2 * fade : 1);
-  drawSprite(ctx, img, ex, ey - bob, { w, h, anchorY: 1, flipX: e.facing > 0, alpha: fade });
+  const tossLift = e.role === "gorgon_viper" ? (e.tossZ || 0) : 0;
+  if (e.role === "final" && e.mesh && !e.dead) {
+    resetMesh(e.mesh);
+    // Subtle breathing + coiled-tail sway via Sprite Mesh Deformer v1.1 (pure HD raw sprite, zero tint/outline).
+    const breathPhase = combat.time * (e.gorgonPhase >= 2 ? 3.2 : 2.1) + e.phase;
+    applyJellyBounce(e.mesh, { amplitude: 0.018, phase: breathPhase, anchorY: 1 });
+    applyBendSway(e.mesh, { amplitude: e.gorgonPhase >= 2 ? 0.038 : 0.024, phase: combat.time * 1.9 + e.phase, anchorY: 1 });
+    if (hurt > 0) applyHitRecoil(e.mesh, { dirX: e.facing > 0 ? -1 : 1, intensity: 0.55 * hurt, phase: (1 - hurt) * 0.25, anchorY: 1 });
+    withTransform(ctx, ex, ey - bob, 0, e.facing > 0 ? -1 : 1, 1, () => {
+      drawDeformedSprite(ctx, img, e.mesh, { x: -w / 2, y: -h, w, h }, { alpha: fade, uvInsetPx: 1, clampUV: true });
+    });
+  } else {
+    drawSprite(ctx, img, ex, ey - bob - tossLift, { w, h, anchorY: 1, flipX: e.facing > 0, alpha: fade });
+  }
   if (e.isBoss && !e.dead) drawBar(ctx, ex - 36, ey - e.info.h - 14, 72, 7, e.hp / e.maxHp, { bg: "rgba(10,4,8,0.8)", fill: e.enforcer ? "#8f8f9c" : "#c8102e" });
   // Bosses (Arch-Inquisitor, Matriarch) keep a full ARMORED / EXPOSED tag above their bar, like the Enforcers.
   if (!e.enforcer && e.isBoss && !e.dead && baseArmorOf(e) > 0) {
@@ -1801,9 +2086,25 @@ function drawCombatHud() {
   drawRect(ctx, VIEW_W / 2 - 110, 12, 220, 26, "rgba(9, 4, 9, 0.78)");
   drawStrokeRect(ctx, VIEW_W / 2 - 110, 12, 220, 26, { color: "#8a6a2e", width: 1.2 });
   nameTag(ctx, VIEW_W / 2, 25, "WAVE " + combat.wave + "   KILLS " + combat.kills + "   " + mm + ":" + String(ss).padStart(2, "0"), "#f2d49b", { font: "bold 11px Georgia, serif" });
-  if (combat.bannerT > 0 && combat.banner && mode !== "levelup") {
-    nameTag(ctx, VIEW_W / 2, 64, combat.banner, "#ffd166", { font: "bold 18px Georgia, serif" });
-    if (combat.bannerSub) nameTag(ctx, VIEW_W / 2, 82, combat.bannerSub, "#f2d49b", { font: "bold 11px Georgia, serif" });
+  const boss = activeFinalBoss();
+  if (boss) {
+    const bx = VIEW_W / 2 - 224, by = 44, bw = 448, bh = 52;
+    drawRect(ctx, bx, by, bw, bh, "rgba(14, 4, 9, 0.90)");
+    drawStrokeRect(ctx, bx, by, bw, bh, { color: "#c9a24a", width: 1.8 });
+    drawStrokeRect(ctx, bx + 3, by + 3, bw - 6, bh - 6, { color: "#8e0b24", width: 1 });
+    nameTag(ctx, bx + 12, by + 14, "THE CRIMSON GORGON", "#ffd166", { font: "bold 12px Georgia, serif", align: "left" });
+    nameTag(ctx, bx + bw - 12, by + 14, boss.gorgonPhase >= 2 ? "PHASE II · BLOOD-SCALE FURY" : "PHASE I", boss.gorgonPhase >= 2 ? "#ff6b8a" : "#f2d49b", { font: "bold 10px Georgia, serif", align: "right" });
+    drawBar(ctx, bx + 12, by + 22, bw - 24, 13, boss.hp / boss.maxHp, { bg: "rgba(32, 6, 12, 0.95)", fill: boss.gorgonPhase >= 2 ? "#ff1e4a" : "#c8102e" });
+    nameTag(ctx, VIEW_W / 2, by + 29, Math.ceil(boss.hp) + " / " + boss.maxHp, "#fff0f3", { font: "bold 10px Georgia, serif" });
+    const stg = boss.actor.state === "STAGGER";
+    const armPct = Math.round(armorOf(boss) * 100);
+    nameTag(ctx, bx + 12, by + 44, stg ? "STAGGERED · ARMOR BROKEN" : "ARMOR " + armPct + "%", stg ? "#ffb13c" : "#d8d8e0", { font: "bold 10px Georgia, serif", align: "left" });
+    nameTag(ctx, bx + bw - 12, by + 44, stg ? "REGEN PAUSED" : "REGEN +" + GORGON_REGEN_PER_SEC + "/s", stg ? "#ffb13c" : "#5fd38a", { font: "bold 10px Georgia, serif", align: "right" });
+  }
+  if (combat.bannerT > 0 && combat.banner && mode !== "levelup" && mode !== "victory") {
+    const banY = boss ? 114 : 64;
+    nameTag(ctx, VIEW_W / 2, banY, combat.banner, "#ffd166", { font: "bold 18px Georgia, serif" });
+    if (combat.bannerSub) nameTag(ctx, VIEW_W / 2, banY + 18, combat.bannerSub, "#f2d49b", { font: "bold 11px Georgia, serif" });
   }
   if (DEBUG_TIERS) nameTag(ctx, 20, VIEW_H - 14, "DEBUG: 1-6 SET ATTACK TIER", "#9a8a70", { font: "10px Georgia, serif", align: "left" });
 }
@@ -2015,7 +2316,7 @@ const ENFORCER_DEFS = Object.freeze({
     name: "IRON GOLEM",
     roleId: "enforcer_iron_golem",
     param: "1",
-    spawnRule: { kind: "level", firstLevel: 10, repeatEvery: 5, skipLevels: [15] },
+    spawnRule: { kind: "level", firstLevel: 10, repeatEvery: 5, skipLevels: [15, 20] },
     enforces: ["movement", "anti-melee"],
     spawnDist: [320, 420],
     banner: "ENFORCER: IRON GOLEM",
@@ -2236,12 +2537,13 @@ function step(dt) {
   tick++;
   music.update(mode, dt);
   stepCombatInput();
-  if (mode === "pause" || mode === "levelup" || mode === "over" || mode === "simp") return;
+  if (mode === "pause" || mode === "levelup" || mode === "over" || mode === "simp" || mode === "victory") return;
   hero.px = hero.x; hero.py = hero.y;
   prevCamX = cam.x; prevCamY = cam.y;
 
-  const mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
-  const my = (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
+  const stoned = combat.petrifyT > 0;
+  const mx = stoned ? 0 : ((input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0));
+  const my = stoned ? 0 : ((input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0));
   const dir = norm(mx, my);
   const simpSpeed = HERO_SPEED * (simpBuffActive("haste") ? SIMP_HASTE_MUL : 1);   // Simp companion HASTE: +25% move speed
   const tvx = dir.x * simpSpeed, tvy = dir.y * simpSpeed;
@@ -2261,7 +2563,7 @@ function step(dt) {
   if (mx < 0) hero.facing = -1; else if (mx > 0) hero.facing = 1;
   hero.moving = moving;
   if (moving) hero.walkT += dt;
-  stepHeroAnim(dt);
+  if (combat.petrifyT <= 0) stepHeroAnim(dt);
   stepCombat(dt);
   stepSimps(dt);
 
@@ -2806,6 +3108,13 @@ function drawHero(hx, hy) {
     heroAnim.lastDrawn = st && st.drawn ? st.drawn : 0;
     if (swinging) drawHeroSword(running, frame, dw, dh, top - hy, heroSwordAngle(heroAnim.swordT), blink);
   });
+  if (combat.petrifyT > 0) {
+    const frac = clamp(combat.petrifyT / GORGON_PETRIFY_SEC, 0, 1);
+    drawEllipseStroke(ctx, hx, hy - 2, 34, 15, { color: "#cfd4dc", width: 3.5, alpha: 0.92 });
+    drawEllipseStroke(ctx, hx, hy - HERO_H * 0.48, 30, 44, { color: "#9aa0a8", width: 3, alpha: 0.85 });
+    drawArcStroke(ctx, hx, hy - HERO_H * 0.48, 42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, { color: "#e8ecf2", width: 4, alpha: 0.95 });
+    nameTag(ctx, hx, hy - HERO_H - 18, "PETRIFIED " + combat.petrifyT.toFixed(1) + "s", "#e8ecf2", { font: "bold 12px Georgia, serif" });
+  }
 }
 
 // ======================= Minimap (top-right): Survivors Map v1.4 drawMinimap =======================
@@ -2944,6 +3253,7 @@ function render(alpha) {
   if (mode === "levelup") drawLevelUpCards();
   else if (mode === "pause") drawOverlayPanel("PAUSED", ["PRESS P OR ESC TO RESUME"], "#ffd166");
   else if (mode === "over") drawDeathChoice();
+  else if (mode === "victory") drawVictoryOverlay();
   else if (mode === "simp") drawSimpChoice();
   }); // end HD transform
   stats.frames++;
@@ -3481,6 +3791,7 @@ loadAssets(ART).then((imgs) => {
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
   spawnEnforcerPreviews();
+  if (BOSS_PARAM === "final") spawnCrimsonGorgon({ preview: true, reason: "param" });
   loop.on("input", () => { input.step(); });
   loop.on("logic", (e) => { step(e.dt); });
   loop.on("render", (e) => { render(e ? e.alpha : 1); });
@@ -3693,6 +4004,57 @@ if (typeof window !== "undefined") {
     pitSpotOk(x, y) { return pitSpotOk(Number(x), Number(y)); },
     placePitAt(x, y) { const p = placePit(Number(x), Number(y)); return p ? { x: p.x, y: p.y, open: p.open } : null; },
     traps() { return trapsReport(); },
+    spawnFinalBoss(opts) { const b = spawnCrimsonGorgon(opts || { preview: true, reason: "debug" }); return b ? b.id : null; },
+    bossState() {
+      const b = activeFinalBoss();
+      const vipers = enemies.filter((e) => !e.dead && e.role === "gorgon_viper");
+      const regular = enemies.filter((e) => !e.dead && !e.isBoss && e.role !== "gorgon_viper");
+      return {
+        alive: !!b,
+        boss: b ? {
+          id: b.id, name: b.info.name, hp: b.hp, maxHp: b.maxHp, phase: b.gorgonPhase,
+          armor: armorOf(b), baseArmor: baseArmorOf(b), staggered: b.actor.state === "STAGGER",
+          poise: b.actor.poise, regenPerSec: GORGON_REGEN_PER_SEC, state: b.actor.state,
+          attack: (b.actor.currentAttack() || {}).id || null,
+          x: +b.x.toFixed(1), y: +b.y.toFixed(1), dist: +Math.hypot(b.x - hero.x, b.y - hero.y).toFixed(1),
+          w: b.info.w, h: b.info.h, hasMesh: !!b.mesh,
+          spriteNat: IMG.crimsonGorgon ? [IMG.crimsonGorgon.naturalWidth || IMG.crimsonGorgon.width, IMG.crimsonGorgon.naturalHeight || IMG.crimsonGorgon.height] : null,
+        } : null,
+        activeVipers: vipers.length,
+        regularMobs: regular.length,
+        petrifyT: +combat.petrifyT.toFixed(2),
+        petrifyImmuneT: +combat.petrifyImmuneT.toFixed(2),
+        petrifyCount: combat.petrifyCount,
+        victory: combat.victory,
+        victoryTime: +combat.victoryTime.toFixed(2),
+        mode,
+        level: xpSys.snapshot().level,
+        time: +combat.time.toFixed(2),
+        hybridGate: { level: HYBRID_GATE_LEVEL, time: HYBRID_GATE_TIME, finalSpawned: combat.finalSpawned, reason: combat.finalSpawnReason },
+      };
+    },
+    triggerGorgonMove(moveId) {
+      const b = activeFinalBoss();
+      if (!b) return null;
+      const ang = Math.atan2((hero.y - 20) - b.y, hero.x - b.x);
+      if (moveId === "gorgon-glare") {
+        gorgonFx.push({ kind: "glare", x: b.x, y: b.y - 28, angle: ang, radius: 210, arcSpan: 1.745, t: 0, dur: 0.30 });
+        const d = Math.hypot(hero.x - b.x, (hero.y - 20) - b.y);
+        if (d <= 210 + HERO_RADIUS * 0.5) petrifyHero(GORGON_PETRIFY_SEC);
+        return { move: moveId, petrifyT: combat.petrifyT };
+      }
+      if (moveId === "gorgon-snakes") { spawnGorgonVipers(b, ang); return { move: moveId, vipers: enemies.filter((e) => !e.dead && e.role === "gorgon_viper").length }; }
+      if (moveId === "gorgon-spear") { gorgonFx.push({ kind: "spear", x: b.x, y: b.y - 45, angle: ang, radius: 195, arcSpan: 2.35, t: 0, dur: 0.28 }); return { move: moveId }; }
+      if (moveId === "gorgon-coil-slam") { triggerGorgonCoilSlam(b); return { move: moveId }; }
+      return null;
+    },
+    staggerBoss() {
+      const b = activeFinalBoss();
+      if (!b) return null;
+      const r = roles.takeDamage(b.id, 1, { knockbackX: 0, knockbackY: 0, stagger: b.actor.poise + 25 }); b.hp = r.hp;
+      b.hp = b.actor.hp;
+      return { state: b.actor.state, armor: armorOf(b), hp: b.hp };
+    },
     moveHeroTo(x, y) {
       const r = stageMap.resolveCircleCollision(Number(x), Number(y), HERO_RADIUS);
       hero.x = r.x; hero.y = r.y;

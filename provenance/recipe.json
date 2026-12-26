@@ -161,25 +161,25 @@
     {
       "id": "src.covenantThrall",
       "path": "sources/covenant-thrall.png",
-      "description": "Blood Thrall (fodder) \u2014 compact hunched Scarlet Covenant cultist acolyte",
+      "description": "Blood Thrall (fodder) — compact hunched Scarlet Covenant cultist acolyte",
       "sha256": "f86f3678f214d4eec8b4bdc6313f94c358f83561b95ca9fa57d51e68e9e604ee"
     },
     {
       "id": "src.covenantWarden",
       "path": "sources/covenant-warden.png",
-      "description": "Sanctum Warden (bruiser) \u2014 hulking broad-shouldered Scarlet Covenant cathedral knight",
+      "description": "Sanctum Warden (bruiser) — hulking broad-shouldered Scarlet Covenant cathedral knight",
       "sha256": "5db2e6260b37438d47a587e2ae0d0377bc4f30841c8f7af88a449ace12bb05c4"
     },
     {
       "id": "src.covenantHexer",
       "path": "sources/covenant-hexer.png",
-      "description": "Choir Hexer (ranged) \u2014 veiled levitating Scarlet Covenant blood-priestess",
+      "description": "Choir Hexer (ranged) — veiled levitating Scarlet Covenant blood-priestess",
       "sha256": "3f20324216b754bf839cf1a3127dba38efe3aec19367f29e1fbf02d25db769f3"
     },
     {
       "id": "src.covenantVowhunter",
       "path": "sources/covenant-vowhunter.png",
-      "description": "Vow-Hunter (dasher) \u2014 sleek hooded Scarlet Covenant inquisitor assassin",
+      "description": "Vow-Hunter (dasher) — sleek hooded Scarlet Covenant inquisitor assassin",
       "sha256": "690387991ee75310269f16c5c0a6b7c503b3115317b9e1bcc996c9d8de7a0cb9"
     },
     {
@@ -1171,6 +1171,18 @@
       "path": "sources/hero-run-sword-strip-raw.png",
       "sha256": "bf5ec21e4609ee63229c33fdbb2d213d496a8ee3b5d7de609dfce24d932dc7a5",
       "note": "Crimson runSword strip cut from the crimsonanim1 hero strip (crimsonanim2 up-down sword swing): same 12 frames, 478x422 cells, lossless RGBA. Body strips = the frame with Crimson's greatsword removed; sword strips = only her greatsword. Split by a sword mask warped per frame from the frame-0 sword silhouette traced along the blade, plus small leftover guard islands. Adopted via Sprite Maker v1.2; game.js draws the cut sword with drawSpriteFrame rotated about her grip during each Cleave."
+    },
+    {
+      "id": "src.bossCrimsonGorgon",
+      "path": "sources/boss-crimson-gorgon-raw.jpg",
+      "sha256": "e0ebe7692057c962ff51e59889c5225d5c35072c01a9b9a38a87215bc34b18ce",
+      "description": "Grok Imagine The Crimson Gorgon Stage 1 final boss, coiled crimson-obsidian serpent tail, ruby-eyed vipers, molten gaze, cursed ruby spear, pure black background"
+    },
+    {
+      "id": "src.enemyCrimsonViper",
+      "path": "sources/enemy-crimson-viper-raw.jpg",
+      "sha256": "9cd39572f4ec04b858e489b9cd6e36c0b0f4c96db5e08a42334eeda13bf108e2",
+      "description": "Grok Imagine Thrown Crimson Viper enemy for Crimson Gorgon Snake Toss, obsidian-crimson coiled viper with glowing ruby eyes, pure black background"
     }
   ],
   "steps": [
@@ -4507,6 +4519,74 @@
         "expectWidth": 5736,
         "expectHeight": 422
       }
+    },
+    {
+      "id": "decode.gorgon",
+      "op": "decode",
+      "in": [
+        "src.bossCrimsonGorgon"
+      ],
+      "out": "gorgon.dec"
+    },
+    {
+      "id": "cutProp.gorgon",
+      "op": "cutProp",
+      "in": [
+        "gorgon.dec"
+      ],
+      "out": "gorgon.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.gorgon",
+      "op": "trim",
+      "in": [
+        "gorgon.cut"
+      ],
+      "out": "crimsongorgon",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.viper",
+      "op": "decode",
+      "in": [
+        "src.enemyCrimsonViper"
+      ],
+      "out": "viper.dec"
+    },
+    {
+      "id": "cutProp.viper",
+      "op": "cutProp",
+      "in": [
+        "viper.dec"
+      ],
+      "out": "viper.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.viper",
+      "op": "trim",
+      "in": [
+        "viper.cut"
+      ],
+      "out": "crimsonviper",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
     }
   ],
   "outputs": [
@@ -5554,6 +5634,16 @@
       "file": "assets/hero-run-sword-strip.png",
       "from": "hero-run-sword-strip",
       "kind": "declared-source"
+    },
+    {
+      "file": "assets/boss-crimson-gorgon.png",
+      "from": "crimsongorgon",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/enemy-crimson-viper.png",
+      "from": "crimsonviper",
+      "kind": "generated"
     }
   ],
   "listing": {
