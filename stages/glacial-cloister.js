@@ -1,7 +1,8 @@
 // Stage 2: The Glacial Cloister — declarative stage configuration.
 // Mirrors SCARLET_NAVE's schema so each layer (abyss, perimeter, traps, simps, enemies, enforcers,
-// and Stage 2's Gorgon sister) can be lit up step-by-step on top of the shared core.
-// Currently stripped to ONLY the seamless 1024x1024 HD glacial tile floor + Vespera walking on it.
+// and Stage 2's Gorgon sister) lights up step-by-step on top of the shared core.
+// Step 1 (2026-12-26): HD glacial tile floor + Vespera + obsidian-and-silver frost-lantern balustrade perimeter
+// + deep parallax Frozen Cathedral Chasm abyss. No enemies, traps, boss, simps, HUD, or music yet.
 
 export const GLACIAL_CLOISTER = Object.freeze({
   id: "cloister",
@@ -18,16 +19,19 @@ export const GLACIAL_CLOISTER = Object.freeze({
     width: 5400,
     height: 4320,
     cellSize: 40,
+    pillars: false,
+    rockIslands: false,
+    roomStyle: "architectural",
+    idlePingSec: 0,
+    sconceSpacingCells: 5,
     floorTileSize: 320,
-    strippedWorldSize: 153600,
-    strippedMargin: 640,
     bossDenLabel: "SANCTUM OF THE FROST GORGON",
     poiLabels: Object.freeze({}),
     roomNames: Object.freeze({}),
   }),
 
   palette: Object.freeze({
-    voidColor: "#0c0608",
+    voidColor: "#050912",
     bannerGold: "#9ad8ff",
     bannerSub: "#c5dff0",
     bossBarFill: "#2884b8",
@@ -40,18 +44,77 @@ export const GLACIAL_CLOISTER = Object.freeze({
   }),
 
   assets: Object.freeze({
-    floorCloisterHd: "./assets/floor-cloister-hd.png?v=cloisterstrip1",
-    vespera: "./assets/hero-vespera.png?v=cloisterstrip1",
+    floorCloisterHd: "./assets/floor-cloister-hd.png?v=cloisterabyss1",
+    vespera: "./assets/hero-vespera.png?v=cloisterabyss1",
     shadow: "./assets/shadow.png",
+    balustradeCloisterPost: "./assets/balustrade-cloister-post.png?v=cloisterabyss1",
+    balustradeCloisterRailH: "./assets/balustrade-cloister-rail-h.png?v=cloisterabyss1",
+    balustradeCloisterRailV: "./assets/balustrade-cloister-rail-v.png?v=cloisterabyss1",
+    abyssCloisterBg: "./assets/abyss-cloister-bg.png?v=cloisterabyss1",
+    abyssCloisterLedge: "./assets/abyss-cloister-ledge.png?v=cloisterabyss1",
+    abyssCloisterStatueA: "./assets/abyss-cloister-statue-a.png?v=cloisterabyss1",
+    abyssCloisterStatueB: "./assets/abyss-cloister-statue-b.png?v=cloisterabyss1",
+    abyssCloisterCrystalA: "./assets/abyss-cloister-crystal-a.png?v=cloisterabyss1",
+    abyssCloisterCrystalB: "./assets/abyss-cloister-crystal-b.png?v=cloisterabyss1",
+    abyssCloisterArch: "./assets/abyss-cloister-arch.png?v=cloisterabyss1",
   }),
 
   bakeHeights: Object.freeze({
     shadow: 128,
+    balustradeCloisterPost: 220,
   }),
 
-  // Placeholder slots to light up step-by-step mirroring Stage 1 (Scarlet Nave):
-  abyss: null,      // Next: Frozen / Sapphire Abyss floor + glacial landmarks + rim ledges
-  perimeter: null,  // Next: Frost-iron / cathedral-ice perimeter barriers
+  // Step 1a: Frozen Cathedral Chasm abyss (Concept 1)
+  abyss: Object.freeze({
+    parallax: 0.24,
+    vaultTile: 512,
+    hoardTile: 760,
+    ledgeSouthH: 28,
+    ledgeSideW: 11,
+    ledgeNorthH: 8,
+    landmarkBakeH: 260,
+    pileCell: 220,
+    glintCell: 140,
+    moteCell: 200,
+    uprightProps: true,
+    propBaseMin: 115,
+    propBaseSpan: 60,
+    propHeroMin: 180,
+    propHeroSpan: 45,
+    floorKey: "abyssCloisterBg",
+    ledgeKey: "abyssCloisterLedge",
+    landmarkKeys: Object.freeze(["abyssCloisterStatueA", "abyssCloisterStatueB", "abyssCloisterArch"]),
+    pileKeys: Object.freeze([
+      "abyssCloisterStatueA",
+      "abyssCloisterStatueB",
+      "abyssCloisterCrystalA",
+      "abyssCloisterCrystalB",
+      "abyssCloisterArch",
+    ]),
+    satelliteKeys: Object.freeze(["abyssCloisterCrystalA", "abyssCloisterCrystalB"]),
+    haze: Object.freeze([
+      Object.freeze({ color: "#061020", alpha: 0.22 }),
+      Object.freeze({ color: "#0a1c36", alpha: 0.10 }),
+    ]),
+    edgeShadowColor: "#02060e",
+    glintColorH: "#b8f2ff",
+    glintColorV: "#e8fcff",
+    moteColor: "#78c8f5",
+  }),
+
+  // Step 1b: Obsidian-and-silver frost-lantern gothic balustrade perimeter (Concept 2)
+  perimeter: Object.freeze({
+    style: "balustrade",
+    postKey: "balustradeCloisterPost",
+    ropeHKey: "balustradeCloisterRailH",
+    ropeVKey: "balustradeCloisterRailV",
+    postH: 92,
+    railH: 38,
+    railVW: 20,
+    spacing: 160,
+    ropeAttach: 0.36,
+  }),
+
   hero: Object.freeze({
     id: "vespera",
     name: "VESPERA",
@@ -63,6 +126,8 @@ export const GLACIAL_CLOISTER = Object.freeze({
     floorAssetLabel: "assets/floor-cloister-hd.png",
     heroAssetLabel: "assets/hero-vespera.png",
   }),
+
+  // Remaining placeholder slots to light up step-by-step:
   enemies: null,    // Next: Glacial Cloister enemy roster + wave density rings
   enforcers: null,  // Next: Stage 2 Enforcers
   boss: null,       // Next: Stage 2 Gorgon sister + Hybrid Gate

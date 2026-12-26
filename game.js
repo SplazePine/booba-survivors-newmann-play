@@ -34,35 +34,39 @@ const STAGE = resolveStageConfig(STAGE_PARAM);
 const IS_CLOISTER = !!STAGE.stripped;
 // Full-stage runtime config fallback when running a stripped stage (only used by non-stripped boot path).
 const CFG = STAGE.stripped ? SCARLET_NAVE : STAGE;
+const MAP_CFG = STAGE.map || SCARLET_NAVE.map;
+const ABYSS_CFG = STAGE.abyss || SCARLET_NAVE.abyss;
+const PERIM_CFG = STAGE.perimeter || SCARLET_NAVE.perimeter;
+const FLOOR_KEY = (STAGE.hero && STAGE.hero.floorAssetKey) || "floorStoneA";
 
 const VOID = STAGE.palette.voidColor;
-const FLOOR_TILE = STAGE.map.floorTileSize;
+const FLOOR_TILE = MAP_CFG.floorTileSize;
 
-// Perimeter (e.g. velvet stanchions on Stage 1; swappable per stage)
-const POST_H = CFG.perimeter.postH;
-const SPACING = CFG.perimeter.spacing;
-const ROPE_ATTACH = CFG.perimeter.ropeAttach;
+// Perimeter (velvet stanchions on Stage 1; obsidian frost-lantern balustrade on Stage 2; swappable per stage)
+const POST_H = PERIM_CFG.postH;
+const SPACING = PERIM_CFG.spacing;
+const ROPE_ATTACH = PERIM_CFG.ropeAttach;
 
 // Active stage hero dimensions & physics
-const HERO_H = CFG.hero.h;
-const HERO_SPEED = CFG.hero.speed;
-const HERO_RADIUS = CFG.hero.radius;
+const HERO_H = (STAGE.hero && STAGE.hero.h) || CFG.hero.h;
+const HERO_SPEED = (STAGE.hero && STAGE.hero.speed) || CFG.hero.speed;
+const HERO_RADIUS = (STAGE.hero && STAGE.hero.radius) || CFG.hero.radius;
 
 // ======================= Stage layout: Survivors Map v1.4 =======================
-const MAP_W = CFG.map.width, MAP_H = CFG.map.height;
+const MAP_W = MAP_CFG.width, MAP_H = MAP_CFG.height;
 const stageMap = createSurvivorsMap({
-  preset: CFG.map.preset,
-  seed: SEED + CFG.map.seedOffset,
+  preset: MAP_CFG.preset,
+  seed: SEED + MAP_CFG.seedOffset,
   width: MAP_W,
   height: MAP_H,
-  cellSize: CFG.map.cellSize,
-  pillars: CFG.map.pillars,
-  rockIslands: CFG.map.rockIslands,
-  roomStyle: CFG.map.roomStyle,
-  idlePingSec: CFG.map.idlePingSec,
-  sconceSpacingCells: CFG.map.sconceSpacingCells,
-  poiLabels: CFG.map.poiLabels,
-  bossDenLabel: CFG.map.bossDenLabel,
+  cellSize: MAP_CFG.cellSize,
+  pillars: !!MAP_CFG.pillars,
+  rockIslands: !!MAP_CFG.rockIslands,
+  roomStyle: MAP_CFG.roomStyle || "architectural",
+  idlePingSec: MAP_CFG.idlePingSec || 0,
+  sconceSpacingCells: MAP_CFG.sconceSpacingCells || 5,
+  poiLabels: MAP_CFG.poiLabels || {},
+  bossDenLabel: MAP_CFG.bossDenLabel || "",
 });
 // Stage-grid smoothing: straightens small <=2-cell wall jogs into clean straight runs.
 function smoothStageGrid(dmap) {
@@ -261,9 +265,9 @@ let IMG = {};
 const BAKE_H = STAGE.bakeHeights;
 // The 1024 px floor tile is drawn at 320 world px, so every frame paid a 1024 -> 320 downscale per tile. Bake it once at 320 px.
 function bakeFloorTile() {
-  const img = IMG.floorStoneA;
+  const img = IMG[FLOOR_KEY];
   if (!img || typeof document === "undefined") return;
-  const src = HD_SRC.floorStoneA || img;
+  const src = HD_SRC[FLOOR_KEY] || img;
   const px = Math.round(FLOOR_TILE * HD);
   const c = document.createElement("canvas");
   c.width = px; c.height = px;
@@ -271,7 +275,7 @@ function bakeFloorTile() {
   withTransform(g, 0, 0, 0, px / FLOOR_TILE, px / FLOOR_TILE, () => {
     drawSprite(g, src, FLOOR_TILE / 2, FLOOR_TILE / 2, { w: FLOOR_TILE, h: FLOOR_TILE });
   });
-  IMG.floorStoneA = c;
+  IMG[FLOOR_KEY] = c;
   floorCache = null; // the floor chunk cache holds the old tile bake
 }
 function bakeCombatSprites() {
@@ -436,7 +440,7 @@ function mergeSteppedCornerPosts() {
 }
 
 function postWidth() {
-  const p = IMG.stanchionVelvetPost;
+  const p = IMG[PERIM_CFG.postKey];
   const aspect = p ? (p.naturalWidth || p.width) / (p.naturalHeight || p.height) : 0.43;
   return POST_H * aspect;
 }
@@ -2413,7 +2417,7 @@ function drawFloorDirect(vx, vy, vw = VIEW_W, vh = VIEW_H, tc = ctx) {
   // 320 px stone tile (8 x 8 cells per repeat), so the tiling stays aligned in world coordinates. Non-walkable cells stay
   // transparent, letting the parallax gold hoard underneath show through as the abyss.
   let draws = 0;
-  const tile = IMG.floorStoneA;
+  const tile = IMG[FLOOR_KEY];
   const gx0 = Math.floor((vx - 2) / CS) - 1, gx1 = Math.floor((vx + vw + 2) / CS) + 1;
   const gy0 = Math.floor((vy - 2) / CS) - 1, gy1 = Math.floor((vy + vh + 2) / CS) + 1;
   let floorDrawn = 0;
@@ -2442,16 +2446,17 @@ function drawFloorDirect(vx, vy, vw = VIEW_W, vh = VIEW_H, tc = ctx) {
 // Layer 0: seamless Grok Imagine hoard (coins, goblets, armor, crowns, swords) scrolling at 0.6x camera speed (parallax),
 // Layer 0b: warm dark-amber depth haze, Layer 0c: deterministic coin glints + rising warm motes. All drawn BEFORE the
 // cached stone floor (transparent outside walkable cells), so they only ever show in the abyss and inside open craters.
-const ABYSS_PARALLAX = CFG.abyss.parallax;
-const VAULT_TILE = CFG.abyss.vaultTile;
-const HOARD_TILE = CFG.abyss.hoardTile;
-const LEDGE_SOUTH_H = CFG.abyss.ledgeSouthH;
-const LEDGE_SIDE_W = CFG.abyss.ledgeSideW;
-const LEDGE_NORTH_H = CFG.abyss.ledgeNorthH;
-const LANDMARK_KEYS = CFG.abyss.landmarkKeys;
-const PILE_KEYS = CFG.abyss.pileKeys;
-const LANDMARK_BAKE_H = CFG.abyss.landmarkBakeH;
-const PILE_CELL = CFG.abyss.pileCell;
+const ABYSS_PARALLAX = ABYSS_CFG.parallax;
+const VAULT_TILE = ABYSS_CFG.vaultTile;
+const HOARD_TILE = ABYSS_CFG.hoardTile;
+const LEDGE_SOUTH_H = ABYSS_CFG.ledgeSouthH;
+const LEDGE_SIDE_W = ABYSS_CFG.ledgeSideW;
+const LEDGE_NORTH_H = ABYSS_CFG.ledgeNorthH;
+const LANDMARK_KEYS = ABYSS_CFG.landmarkKeys;
+const PILE_KEYS = ABYSS_CFG.pileKeys;
+const SAT_KEYS = ABYSS_CFG.satelliteKeys || PILE_KEYS;
+const LANDMARK_BAKE_H = ABYSS_CFG.landmarkBakeH;
+const PILE_CELL = ABYSS_CFG.pileCell;
 const abyssStats = { piles: 0, pileCells: 0, hoardDraws: 0, hoardTiles: 0, landmarks: 0, glints: 0, motes: 0, edgeDraws: 0, ledgeRuns: { south: 0, north: 0, west: 0, east: 0 } };
 
 function bakeAbyssArt() {
@@ -2466,17 +2471,17 @@ function bakeAbyssArt() {
     drawSprite(g, src, w / 2, h / 2, { w, h });
     IMG[key] = c;
   };
-  bake(CFG.abyss.floorKey, VAULT_TILE, VAULT_TILE);
+  bake(ABYSS_CFG.floorKey, VAULT_TILE, VAULT_TILE);
   for (const k of PILE_KEYS) {
     const src = HD_SRC[k] || IMG[k];
     if (!src) continue;
     const iw = src.naturalWidth || src.width, ih = src.naturalHeight || src.height;
     bake(k, LANDMARK_BAKE_H * iw / ih, LANDMARK_BAKE_H);
   }
-  const ledge = HD_SRC[CFG.abyss.ledgeKey] || IMG[CFG.abyss.ledgeKey];
+  const ledge = HD_SRC[ABYSS_CFG.ledgeKey] || IMG[ABYSS_CFG.ledgeKey];
   if (ledge) {
     const lw = ledge.naturalWidth || ledge.width, lh = ledge.naturalHeight || ledge.height;
-    bake(CFG.abyss.ledgeKey, 320, 320 * lh / lw);
+    bake(ABYSS_CFG.ledgeKey, 320, 320 * lh / lw);
   }
   floorCache = null;
 }
@@ -2501,25 +2506,25 @@ function drawAbyssPiles(rx, ry, ox, oy) {
       // ~14% of cells stay bare vault floor so the dark flagstones read clearly between clusters.
       if (hash01(cx, cy, 41) < 0.14) continue;
       const key = PILE_KEYS[Math.floor(hash01(cx, cy, 42) * PILE_KEYS.length) % PILE_KEYS.length];
-      const hero = hash01(cx, cy, 43) > 0.86;          // occasional hero mound
-      const h = hero ? 118 + hash01(cx, cy, 44) * 22 : 62 + hash01(cx, cy, 44) * 40; // ~0.45-0.85x of a hero mound
+      const isHero = hash01(cx, cy, 43) > 0.86;
+      const h = isHero
+        ? (ABYSS_CFG.propHeroMin || 118) + hash01(cx, cy, 44) * (ABYSS_CFG.propHeroSpan || 22)
+        : (ABYSS_CFG.propBaseMin || 62) + hash01(cx, cy, 44) * (ABYSS_CFG.propBaseSpan || 40);
       const x = cx * PILE_CELL + (0.12 + 0.76 * hash01(cx, cy, 45)) * PILE_CELL + ox;
       const y = cy * PILE_CELL + (0.12 + 0.76 * hash01(cx, cy, 46)) * PILE_CELL + oy;
-      if (x < rx - 220 || x > rx + VIEW_W + 220 || y < ry - 220 || y > ry + VIEW_H + 220) continue;
-      const ang = (hash01(cx, cy, 47) - 0.5) * 1.2;
+      if (x < rx - 240 || x > rx + VIEW_W + 240 || y < ry - 240 || y > ry + VIEW_H + 240) continue;
+      const ang = ABYSS_CFG.uprightProps ? 0 : (hash01(cx, cy, 47) - 0.5) * 1.2;
       const flip = hash01(cx, cy, 48) < 0.5 ? -1 : 1;
-      // soft contact shade so each pile sits on the flagstones instead of floating
       draws += drawPileSprite(key, x, y, h, ang, flip, 1);
       n++; cells++;
-      // clusters of 2-3 overlapping piles: "a ton of riches" without covering the floor
       const extra = hash01(cx, cy, 49);
-      const sats = extra > 0.62 ? 2 : extra > 0.28 ? 1 : 0;
+      const sats = ABYSS_CFG.uprightProps ? (extra > 0.52 ? 1 : 0) : (extra > 0.62 ? 2 : extra > 0.28 ? 1 : 0);
       for (let sIdx = 0; sIdx < sats; sIdx++) {
-        const k2 = PILE_KEYS[Math.floor(hash01(cx, cy, 50 + sIdx) * PILE_KEYS.length) % PILE_KEYS.length];
+        const k2 = SAT_KEYS[Math.floor(hash01(cx, cy, 50 + sIdx) * SAT_KEYS.length) % SAT_KEYS.length];
         const a2 = hash01(cx, cy, 53 + sIdx) * Math.PI * 2;
         const d2 = h * (0.42 + 0.22 * hash01(cx, cy, 56 + sIdx));
-        const h2 = h * (0.55 + 0.3 * hash01(cx, cy, 59 + sIdx));
-        const ang2 = (hash01(cx, cy, 62 + sIdx) - 0.5) * 1.4;
+        const h2 = h * (ABYSS_CFG.uprightProps ? (0.42 + 0.22 * hash01(cx, cy, 59 + sIdx)) : (0.55 + 0.3 * hash01(cx, cy, 59 + sIdx)));
+        const ang2 = ABYSS_CFG.uprightProps ? 0 : (hash01(cx, cy, 62 + sIdx) - 0.5) * 1.4;
         const flip2 = hash01(cx, cy, 65 + sIdx) < 0.5 ? -1 : 1;
         draws += drawPileSprite(k2, x + Math.cos(a2) * d2, y + Math.sin(a2) * d2 * 0.8, h2, ang2, flip2, 1);
         n++;
@@ -2533,7 +2538,7 @@ function drawAbyssPiles(rx, ry, ox, oy) {
 }
 
 function drawGoldAbyss(vx, vy) {
-  const img = IMG[CFG.abyss.floorKey];
+  const img = IMG[ABYSS_CFG.floorKey];
   let draws = 0, tiles = 0;
   const rx = Math.round(vx), ry = Math.round(vy);
   if (img) {
@@ -2555,8 +2560,8 @@ function drawGoldAbyss(vx, vy) {
   }
   // Treasure piles sit on the vault floor BEFORE the depth haze, so they inherit the same atmospheric depth.
   if (img) draws += drawAbyssPiles(rx, ry, ox0(rx), oy0(ry));
-  for (let i = 0; i < CFG.abyss.haze.length; i++) {
-    const hz = CFG.abyss.haze[i];
+  for (let i = 0; i < ABYSS_CFG.haze.length; i++) {
+    const hz = ABYSS_CFG.haze[i];
     drawRect(ctx, rx, ry, VIEW_W, VIEW_H, hz.color, hz.alpha);
     draws++;
   }
@@ -2569,7 +2574,7 @@ function ox0(rx) { return rx * (1 - ABYSS_PARALLAX); }
 function oy0(ry) { return ry * (1 - ABYSS_PARALLAX); }
 
 // Deterministic glints and motes, anchored to the parallax hoard and driven by the sim clock (combat.time).
-const GLINT_CELL = CFG.abyss.glintCell, MOTE_CELL = CFG.abyss.moteCell;
+const GLINT_CELL = ABYSS_CFG.glintCell, MOTE_CELL = ABYSS_CFG.moteCell;
 function drawAbyssGlints(rx, ry, ox, oy) {
   const t = combat.time;
   let draws = 0, glints = 0, motes = 0;
@@ -2588,8 +2593,8 @@ function drawAbyssGlints(rx, ry, ox, oy) {
       const a = Math.max(0, tw) ** 3 * 0.6;
       if (a < 0.04) continue;
       const s = 1.2 + 1.2 * a;
-      drawRect(ctx, gx - s, gy - 0.4, s * 2, 0.8, "#ffe6a0", a);
-      drawRect(ctx, gx - 0.4, gy - s, 0.8, s * 2, "#fff3c8", a);
+      drawRect(ctx, gx - s, gy - 0.4, s * 2, 0.8, ABYSS_CFG.glintColorH, a);
+      drawRect(ctx, gx - 0.4, gy - s, 0.8, s * 2, ABYSS_CFG.glintColorV, a);
       draws += 2; glints++;
     }
   }
@@ -2604,7 +2609,7 @@ function drawAbyssGlints(rx, ry, ox, oy) {
       const x = bx + sway + ox, y = by - rise + oy;
       if (x < rx - 4 || x > rx + VIEW_W + 4 || y < ry - 4 || y > ry + VIEW_H + 4) continue;
       const a = 0.10 + 0.09 * (0.5 + 0.5 * Math.sin(t * 1.3 + hash01(cx, cy, 26) * 6.28));
-      drawRect(ctx, x, y, 1.3, 1.3, "#f2c46a", a);
+      drawRect(ctx, x, y, 1.3, 1.3, ABYSS_CFG.moteColor, a);
       draws++; motes++;
     }
   }
@@ -2615,7 +2620,7 @@ function drawAbyssGlints(rx, ry, ox, oy) {
 
 // Edge lips are baked into floorCache with the stone floor. Runs of consecutive edge cells merge into one strip.
 function drawLedgeStrip(tc, x, y, w, h, flipY) {
-  const img = IMG.abyssStoneLedge;
+  const img = IMG[ABYSS_CFG.ledgeKey];
   if (!img || w <= 0 || h <= 0) return 0;
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   // Repeat the ledge texture horizontally at its natural aspect for the drawn height.
@@ -2645,8 +2650,9 @@ function drawAbyssEdges(gx0, gx1, gy0, gy1, tc) {
         // v2: long recessed drop shadow fading down into the pit (sheer drop).
         const sy0 = y + LEDGE_SOUTH_H;
         // Bands abut exactly (height == step) so semi-transparent overlaps cannot print horizontal seam lines.
-        for (let i = 0; i < 12; i++) { drawRect(tc, x - 2, sy0 + i * 8, w + 4, 8, "#030101", 0.66 * (1 - i / 12) ** 1.5); draws++; }
-        drawRect(tc, x - 1, sy0 - 1, w + 2, 1, "#020101", 0.55);
+        const esCol = ABYSS_CFG.edgeShadowColor || "#030101";
+        for (let i = 0; i < 12; i++) { drawRect(tc, x - 2, sy0 + i * 8, w + 4, 8, esCol, 0.66 * (1 - i / 12) ** 1.5); draws++; }
+        drawRect(tc, x - 1, sy0 - 1, w + 2, 1, esCol, 0.55);
         draws += 1 + drawLedgeStrip(tc, x, y, w, LEDGE_SOUTH_H, false);
         runs.south++; rs = -1;
       }
@@ -2696,7 +2702,7 @@ function drawAbyssEdges(gx0, gx1, gy0, gy1, tc) {
 
 // Side rim: the ledge texture turned on its side (lip facing outward), repeated vertically.
 function drawSideLedge(tc, x, y, w, h) {
-  const img = IMG.abyssStoneLedge;
+  const img = IMG[ABYSS_CFG.ledgeKey];
   if (!img || w <= 0 || h <= 0) return 0;
   let n = 0;
   const period = 320;
@@ -2725,8 +2731,42 @@ function drawPostShadows(vx, vy) {
 // helpers say whether a rope end lands on a post; link ends are drawn all the way to the rope they join.
 
 function drawRope(r) {
+  if (PERIM_CFG.style === "balustrade") {
+    if (r.axis === "h") {
+      const img = IMG[PERIM_CFG.ropeHKey];
+      if (!img) return;
+      const x0 = Math.min(r.ax, r.bx), x1 = Math.max(r.ax, r.bx);
+      const span = x1 - x0;
+      if (span <= 2) return;
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      const railH = PERIM_CFG.railH || 38;
+      const natW = Math.max(16, railH * iw / ih);
+      const yBase = Math.round(r.ay) + 3;
+      for (let sx = x0; sx < x1 - 0.5; sx += natW) {
+        const segW = Math.min(natW, x1 - sx);
+        const srcW = Math.max(1, iw * (segW / natW));
+        drawSpriteFrame(ctx, img, 0, srcW, ih, Math.round(sx), yBase, { w: segW, h: railH, anchorX: 0, anchorY: 1 });
+      }
+    } else {
+      const img = IMG[PERIM_CFG.ropeVKey];
+      if (!img) return;
+      const y0 = Math.min(r.ay, r.by), y1 = Math.max(r.ay, r.by);
+      const span = y1 - y0;
+      if (span <= 2) return;
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      const railVW = PERIM_CFG.railVW || 20;
+      const natH = Math.max(16, railVW * ih / iw);
+      const xBase = Math.round(r.ax);
+      for (let sy = y0; sy < y1 - 0.5; sy += natH) {
+        const segH = Math.min(natH, y1 - sy);
+        const srcH = Math.max(1, ih * (segH / natH));
+        drawSpriteFrame(ctx, img, 0, iw, srcH, xBase, Math.round(sy), { w: railVW, h: segH, anchorX: 0.5, anchorY: 0 });
+      }
+    }
+    return;
+  }
   if (r.axis === "h") {
-    const img = IMG.stanchionVelvetRopeH;
+    const img = IMG[PERIM_CFG.ropeHKey];
     if (!img) return;
     const pw = postWidth();
     const x0 = Math.min(r.ax, r.bx), x1 = Math.max(r.ax, r.bx);
@@ -2736,7 +2776,7 @@ function drawRope(r) {
     const attachY = r.ay - POST_H * ROPE_ATTACH;
     drawSprite(ctx, img, Math.round((x0 + x1) * 0.5), Math.round(attachY - h * 0.06), { w, h, anchorY: 0 });
   } else {
-    const img = IMG.stanchionVelvetRopeV;
+    const img = IMG[PERIM_CFG.ropeVKey];
     if (!img) return;
     const y0 = Math.min(r.ay, r.by), y1 = Math.max(r.ay, r.by);
     const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
@@ -2750,8 +2790,9 @@ function drawRope(r) {
 }
 
 function drawPost(p) {
-  if (!IMG.stanchionVelvetPost) return;
-  drawSprite(ctx, IMG.stanchionVelvetPost, Math.round(p.x), Math.round(p.y) + 2, { w: postWidth(), h: POST_H, anchorY: 1 });
+  const img = IMG[PERIM_CFG.postKey];
+  if (!img) return;
+  drawSprite(ctx, img, Math.round(p.x), Math.round(p.y) + 2, { w: postWidth(), h: POST_H, anchorY: 1 });
 }
 
 // ======================= Crimson combo animation (?v=crimsonanim2, 2026-12-25) =======================
@@ -3555,25 +3596,12 @@ function trapsReport() {
 // HD glacial floor (assets/floor-cloister-hd.png, 1024x1024, baked once at FLOOR_TILE * HD px like floor-stone-a and repeated
 // every FLOOR_TILE = 320 world px through Sprite System drawTiledFloor) and Vespera (assets/hero-vespera.png) walking on it.
 // No walls, ropes, abyss, props, enemies, traps, simps, enforcers, boss, minimap, HUD or music auto-play.
-const CLOISTER_WORLD = STAGE.map.strippedWorldSize || 153600;
-const CLOISTER_MARGIN = STAGE.map.strippedMargin || 640;
 const VESPERA_H = STAGE.stripped ? STAGE.hero.h : 132;
-const cloister = { floor: null, musicOn: false, floorTiles: 0 };
-function bakeCloisterFloor() {
-  const src = HD_SRC.floorCloisterHd;
-  if (!src || typeof document === "undefined") return;
-  const px = Math.round(FLOOR_TILE * HD);
-  const c = document.createElement("canvas");
-  c.width = px; c.height = px;
-  const g = getCanvas2D(c);
-  withTransform(g, 0, 0, 0, px / FLOOR_TILE, px / FLOOR_TILE, () => {
-    drawSprite(g, src, FLOOR_TILE / 2, FLOOR_TILE / 2, { w: FLOOR_TILE, h: FLOOR_TILE });
-  });
-  cloister.floor = c;
-}
+const cloister = { musicOn: false, floorTiles: 0 };
 function stepCloister(dt) {
   tick++;
-  if (cloister.musicOn) music.update(mode, dt); // Scarlet Nave theme stays silent unless toggled on with M
+  combat.time += dt;
+  if (cloister.musicOn) music.update(mode, dt); // stays silent unless toggled on with M
   hero.px = hero.x; hero.py = hero.y;
   prevCamX = cam.x; prevCamY = cam.y;
   const mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
@@ -3584,8 +3612,10 @@ function stepCloister(dt) {
   hero.vx = lerp(hero.vx, dir.x * HERO_SPEED, k);
   hero.vy = lerp(hero.vy, dir.y * HERO_SPEED, k);
   if (!moving && Math.abs(hero.vx) < 1 && Math.abs(hero.vy) < 1) { hero.vx = 0; hero.vy = 0; }
-  hero.x = clamp(hero.x + hero.vx * dt, CLOISTER_MARGIN, CLOISTER_WORLD - CLOISTER_MARGIN);
-  hero.y = clamp(hero.y + hero.vy * dt, CLOISTER_MARGIN, CLOISTER_WORLD - CLOISTER_MARGIN);
+  const nx = clamp(hero.x + hero.vx * dt, HERO_RADIUS, MAP_W - HERO_RADIUS);
+  const ny = clamp(hero.y + hero.vy * dt, HERO_RADIUS, MAP_H - HERO_RADIUS);
+  const res = stageMap.resolveCircleCollision(nx, ny, HERO_RADIUS);
+  hero.x = res.x; hero.y = res.y;
   if (mx < 0) hero.facing = -1; else if (mx > 0) hero.facing = 1;
   hero.moving = moving;
   if (moving) hero.walkT += dt;
@@ -3595,6 +3625,7 @@ function stepCloister(dt) {
 function drawVespera(hx, hy) {
   const img = IMG.vespera;
   if (!img) return;
+  if (IMG.shadow) drawDecal(ctx, IMG.shadow, Math.round(hx), Math.round(hy) + 3, 46, 20, 0.55);
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   const bob = hero.moving ? bobOffset(hero.walkT, 11, 2.2) : bobOffset(tick / 60, 2.2, 0.8);
   const w = VESPERA_H * iw / ih;
@@ -3605,26 +3636,61 @@ function renderCloister(alpha) {
   const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
   const hx = lerp(hero.px, hero.x, a), hy = lerp(hero.py, hero.y, a);
   const cx = lerp(prevCamX, cam.x, a), cy = lerp(prevCamY, cam.y, a);
-  const vx = Math.round(cx - VIEW_W / 2), vy = Math.round(cy - VIEW_H / 2);
+  const vx = cx - VIEW_W / 2, vy = cy - VIEW_H / 2;
   if (!hdSized) applyHdScale(true);
   if (hdDirty) rebakeHdCaches();
   clearFrame(ctx, VIEW_W, VIEW_H, VOID);
+  let draws = 0;
   withTransform(ctx, 0, 0, 0, HD, HD, () => {
     drawRect(ctx, 0, 0, VIEW_W, VIEW_H, VOID);
-    withTransform(ctx, -vx, -vy, 0, 1, 1, () => {
-      cloister.floorTiles = drawTiledFloor(ctx, cloister.floor || IMG.floorCloisterHd, vx, vy, VIEW_W, VIEW_H, FLOOR_TILE, CLOISTER_WORLD, CLOISTER_WORLD);
-      drawVespera(hx, hy);
+    withTransform(ctx, -Math.round(vx), -Math.round(vy), 0, 1, 1, () => {
+      draws += drawGoldAbyss(vx, vy);
+      draws += drawFloorCached(vx, vy);
+      drawPostShadows(vx, vy);
+      _renderCount = 0;
+      const pushItem = (kind, sy, ref) => {
+        let it = _renderPool[_renderCount];
+        if (!it) { it = { kind: "", sy: 0, r: null, p: null, tr: null, a: null, e: null, ex: 0, ey: 0, ax: 0, ay: 0 }; _renderPool[_renderCount] = it; }
+        it.kind = kind; it.sy = sy; it.r = null; it.p = null; it.tr = null; it.a = null; it.e = null;
+        if (kind === "rope") it.r = ref;
+        else if (kind === "post") it.p = ref;
+        _renderItems[_renderCount++] = it;
+      };
+      for (let i = 0; i < ropes.length; i++) {
+        const r = ropes[i];
+        const x0 = Math.min(r.ax, r.bx), x1 = Math.max(r.ax, r.bx);
+        const y0 = Math.min(r.ay, r.by), y1 = Math.max(r.ay, r.by);
+        if (!inView(x0 - 40, y0 - POST_H - 20, x1 + 40, y1 + 20, vx, vy, 60)) continue;
+        pushItem("rope", r.axis === "h" ? r.ay - 0.5 : y1 - 0.5, r);
+      }
+      for (let i = 0; i < posts.length; i++) {
+        const p = posts[i];
+        if (!inView(p.x - 60, p.y - POST_H - 20, p.x + 60, p.y + 20, vx, vy, 60)) continue;
+        pushItem("post", p.y, p);
+      }
+      pushItem("hero", hy, null);
+      _renderItems.length = _renderCount;
+      for (const it of sortByY(_renderItems, (d) => d.sy)) {
+        if (it.kind === "rope") drawRope(it.r);
+        else if (it.kind === "post") drawPost(it.p);
+        else drawVespera(hx, hy);
+        draws++;
+      }
     });
   });
+  stats.frames++;
+  stats.drawCount = draws;
+  cloister.floorTiles = stats.floorCells;
 }
 function bootCloister() {
   keepHdSources();
   applyHdScale(true);
   hdDirty = false;
-  bakeCloisterFloor();
-  hdCaches.push(() => bakeCloisterFloor());
-  hero.x = hero.px = CLOISTER_WORLD / 2;
-  hero.y = hero.py = CLOISTER_WORLD / 2;
+  bakeFloorTile();
+  bakeCombatSprites();
+  bakeAbyssArt();
+  hero.x = hero.px = stageMap.start.x;
+  hero.y = hero.py = stageMap.start.y;
   hero.vx = 0; hero.vy = 0; hero.facing = 1; hero.moving = false;
   cam.jumpTo(hero.x, hero.y - VESPERA_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
@@ -3748,11 +3814,11 @@ if (typeof window !== "undefined") {
         landmarks: abyssStats.landmarks, glints: abyssStats.glints, motes: abyssStats.motes, edgeDraws: abyssStats.edgeDraws, ledgeRuns: { ...abyssStats.ledgeRuns },
         ledge: { south: LEDGE_SOUTH_H, side: LEDGE_SIDE_W, north: LEDGE_NORTH_H },
         assets: {
-          hoard: IMG[CFG.abyss.floorKey] ? { w: IMG[CFG.abyss.floorKey].naturalWidth || IMG[CFG.abyss.floorKey].width, h: IMG[CFG.abyss.floorKey].naturalHeight || IMG[CFG.abyss.floorKey].height } : null,
+          hoard: IMG[ABYSS_CFG.floorKey] ? { w: IMG[ABYSS_CFG.floorKey].naturalWidth || IMG[ABYSS_CFG.floorKey].width, h: IMG[ABYSS_CFG.floorKey].naturalHeight || IMG[ABYSS_CFG.floorKey].height } : null,
           landmarks: LANDMARK_KEYS.map((k) => IMG[k] ? { key: k, w: IMG[k].naturalWidth || IMG[k].width, h: IMG[k].naturalHeight || IMG[k].height } : null),
-          vault: IMG.abyssVaultFloor ? { w: IMG.abyssVaultFloor.naturalWidth || IMG.abyssVaultFloor.width, h: IMG.abyssVaultFloor.naturalHeight || IMG.abyssVaultFloor.height } : null,
+          vault: IMG[ABYSS_CFG.floorKey] ? { w: IMG[ABYSS_CFG.floorKey].naturalWidth || IMG[ABYSS_CFG.floorKey].width, h: IMG[ABYSS_CFG.floorKey].naturalHeight || IMG[ABYSS_CFG.floorKey].height } : null,
           pileKeys: PILE_KEYS.map((k) => IMG[k] ? k : null),
-          ledge: IMG.abyssStoneLedge ? { w: IMG.abyssStoneLedge.naturalWidth || IMG.abyssStoneLedge.width, h: IMG.abyssStoneLedge.naturalHeight || IMG.abyssStoneLedge.height } : null,
+          ledge: IMG[ABYSS_CFG.ledgeKey] ? { w: IMG[ABYSS_CFG.ledgeKey].naturalWidth || IMG[ABYSS_CFG.ledgeKey].width, h: IMG[ABYSS_CFG.ledgeKey].naturalHeight || IMG[ABYSS_CFG.ledgeKey].height } : null,
           crater: IMG.abyssPit ? { w: IMG.abyssPit.naturalWidth || IMG.abyssPit.width, h: IMG.abyssPit.naturalHeight || IMG.abyssPit.height } : null,
         },
         camera: { x: cam.x, y: cam.y },

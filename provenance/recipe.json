@@ -1189,6 +1189,56 @@
       "path": "sources/floor-cloister-hd-raw.jpg",
       "sha256": "afe70b2fd2ec2fa4bf0f2881a6748dcb129c08d18a359d1c6e135a267418d096",
       "description": "Stage 2 The Glacial Cloister HD floor: 1024x1024 dark sapphire glacial gothic flagstones with carved tracery, Grok Imagine, approved 2026-12-26; decoded and passed through Sprite Maker v1.2 seamless offset-crossfade (width 16) to guarantee edge continuity at 1024x1024"
+    },
+    {
+      "id": "src.balustradeCloisterPost",
+      "path": "sources/balustrade-cloister-post-raw.jpg",
+      "sha256": "f80d062d76a2d8aec5ffecefd32eb08d6eb43f7307bb87346f0e8aa6f6e58119"
+    },
+    {
+      "id": "src.balustradeCloisterRailH",
+      "path": "sources/balustrade-cloister-rail-h-raw.jpg",
+      "sha256": "765517cfe052cc5687e763c2f6d5dcc29c3981a3b6d854f2d13f34cfcae8e126"
+    },
+    {
+      "id": "src.balustradeCloisterRailV",
+      "path": "sources/balustrade-cloister-rail-v-raw.jpg",
+      "sha256": "1ae2dc674696e65cf6fdb7baf9c5689af57bfb8115a304bc8c8458bc04f8ee60"
+    },
+    {
+      "id": "src.abyssCloisterLedge",
+      "path": "sources/abyss-cloister-ledge-raw.jpg",
+      "sha256": "55d450c95fedb136321ea26dc2e7113d756cffb7d2f772b18dae5dae400c479b"
+    },
+    {
+      "id": "src.abyssCloisterBg",
+      "path": "sources/abyss-cloister-bg-raw.jpg",
+      "sha256": "f1375fa40504a67d00cdb046f15723ef1bb67f08525ffac8713993568c5aafe9"
+    },
+    {
+      "id": "src.abyssCloisterStatueA",
+      "path": "sources/abyss-cloister-statue-a-raw.jpg",
+      "sha256": "c4d23200b35a7fb63a4ab3e300cedb5e2f120b672c920d509d0fad73d1519f18"
+    },
+    {
+      "id": "src.abyssCloisterStatueB",
+      "path": "sources/abyss-cloister-statue-b-raw.jpg",
+      "sha256": "e948907cf26d585df398e34829520b526fa84981ce4ed30433c268bd9d1f13ce"
+    },
+    {
+      "id": "src.abyssCloisterCrystalA",
+      "path": "sources/abyss-cloister-crystal-a-raw.jpg",
+      "sha256": "67756a2b46fff015b301415919aaf882f5123149e90d4d0c7051f090805eecb8"
+    },
+    {
+      "id": "src.abyssCloisterCrystalB",
+      "path": "sources/abyss-cloister-crystal-b-raw.jpg",
+      "sha256": "8f998b81b6267ec25ad2df793d07936918e1ffb35039a6440d518d5a208ed926"
+    },
+    {
+      "id": "src.abyssCloisterArch",
+      "path": "sources/abyss-cloister-arch-raw.jpg",
+      "sha256": "1219d3db3bc8e858cdb0de02a1a3b334cd17b08fcb173d9ba3ec76022ebc7111"
     }
   ],
   "steps": [
@@ -4614,6 +4664,320 @@
         "width": 16
       },
       "seed": 42
+    },
+    {
+      "id": "decode.balustradeCloisterPost",
+      "op": "decode",
+      "in": [
+        "src.balustradeCloisterPost"
+      ],
+      "out": "balustradeCloisterPost.dec"
+    },
+    {
+      "id": "cutProp.balustradeCloisterPost",
+      "op": "cutProp",
+      "in": [
+        "balustradeCloisterPost.dec"
+      ],
+      "out": "balustradeCloisterPost.cut",
+      "params": {
+        "tolerance": 54,
+        "feather": 32,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.balustradeCloisterPost",
+      "op": "trim",
+      "in": [
+        "balustradeCloisterPost.cut"
+      ],
+      "out": "balustradeCloisterPost",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.balustradeCloisterRailH",
+      "op": "decode",
+      "in": [
+        "src.balustradeCloisterRailH"
+      ],
+      "out": "balustradeCloisterRailH.dec"
+    },
+    {
+      "id": "cutProp.balustradeCloisterRailH",
+      "op": "cutProp",
+      "in": [
+        "balustradeCloisterRailH.dec"
+      ],
+      "out": "balustradeCloisterRailH.cut",
+      "params": {
+        "tolerance": 62,
+        "feather": 36,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.balustradeCloisterRailH",
+      "op": "trim",
+      "in": [
+        "balustradeCloisterRailH.cut"
+      ],
+      "out": "balustradeCloisterRailH",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.balustradeCloisterRailV",
+      "op": "decode",
+      "in": [
+        "src.balustradeCloisterRailV"
+      ],
+      "out": "balustradeCloisterRailV.dec"
+    },
+    {
+      "id": "cutProp.balustradeCloisterRailV",
+      "op": "cutProp",
+      "in": [
+        "balustradeCloisterRailV.dec"
+      ],
+      "out": "balustradeCloisterRailV.cut",
+      "params": {
+        "tolerance": 34,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.balustradeCloisterRailV",
+      "op": "trim",
+      "in": [
+        "balustradeCloisterRailV.cut"
+      ],
+      "out": "balustradeCloisterRailV",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.abyssCloisterStatueA",
+      "op": "decode",
+      "in": [
+        "src.abyssCloisterStatueA"
+      ],
+      "out": "abyssCloisterStatueA.dec"
+    },
+    {
+      "id": "cutProp.abyssCloisterStatueA",
+      "op": "cutProp",
+      "in": [
+        "abyssCloisterStatueA.dec"
+      ],
+      "out": "abyssCloisterStatueA.cut",
+      "params": {
+        "tolerance": 34,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.abyssCloisterStatueA",
+      "op": "trim",
+      "in": [
+        "abyssCloisterStatueA.cut"
+      ],
+      "out": "abyssCloisterStatueA",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.abyssCloisterStatueB",
+      "op": "decode",
+      "in": [
+        "src.abyssCloisterStatueB"
+      ],
+      "out": "abyssCloisterStatueB.dec"
+    },
+    {
+      "id": "cutProp.abyssCloisterStatueB",
+      "op": "cutProp",
+      "in": [
+        "abyssCloisterStatueB.dec"
+      ],
+      "out": "abyssCloisterStatueB.cut",
+      "params": {
+        "tolerance": 34,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.abyssCloisterStatueB",
+      "op": "trim",
+      "in": [
+        "abyssCloisterStatueB.cut"
+      ],
+      "out": "abyssCloisterStatueB",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.abyssCloisterCrystalA",
+      "op": "decode",
+      "in": [
+        "src.abyssCloisterCrystalA"
+      ],
+      "out": "abyssCloisterCrystalA.dec"
+    },
+    {
+      "id": "cutProp.abyssCloisterCrystalA",
+      "op": "cutProp",
+      "in": [
+        "abyssCloisterCrystalA.dec"
+      ],
+      "out": "abyssCloisterCrystalA.cut",
+      "params": {
+        "tolerance": 34,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.abyssCloisterCrystalA",
+      "op": "trim",
+      "in": [
+        "abyssCloisterCrystalA.cut"
+      ],
+      "out": "abyssCloisterCrystalA",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.abyssCloisterCrystalB",
+      "op": "decode",
+      "in": [
+        "src.abyssCloisterCrystalB"
+      ],
+      "out": "abyssCloisterCrystalB.dec"
+    },
+    {
+      "id": "cutProp.abyssCloisterCrystalB",
+      "op": "cutProp",
+      "in": [
+        "abyssCloisterCrystalB.dec"
+      ],
+      "out": "abyssCloisterCrystalB.cut",
+      "params": {
+        "tolerance": 34,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.abyssCloisterCrystalB",
+      "op": "trim",
+      "in": [
+        "abyssCloisterCrystalB.cut"
+      ],
+      "out": "abyssCloisterCrystalB",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.abyssCloisterArch",
+      "op": "decode",
+      "in": [
+        "src.abyssCloisterArch"
+      ],
+      "out": "abyssCloisterArch.dec"
+    },
+    {
+      "id": "cutProp.abyssCloisterArch",
+      "op": "cutProp",
+      "in": [
+        "abyssCloisterArch.dec"
+      ],
+      "out": "abyssCloisterArch.cut",
+      "params": {
+        "tolerance": 54,
+        "feather": 32,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.abyssCloisterArch",
+      "op": "trim",
+      "in": [
+        "abyssCloisterArch.cut"
+      ],
+      "out": "abyssCloisterArch",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.abyssCloisterLedge",
+      "op": "decode",
+      "in": [
+        "src.abyssCloisterLedge"
+      ],
+      "out": "abyssCloisterLedge.dec"
+    },
+    {
+      "id": "seamless.abyssCloisterLedge",
+      "op": "seamless",
+      "in": [
+        "abyssCloisterLedge.dec"
+      ],
+      "out": "abyssCloisterLedge",
+      "params": {
+        "method": "mirror-blend",
+        "width": 32
+      },
+      "seed": 42
+    },
+    {
+      "id": "decode.abyssCloisterBg",
+      "op": "decode",
+      "in": [
+        "src.abyssCloisterBg"
+      ],
+      "out": "abyssCloisterBg.dec"
+    },
+    {
+      "id": "seamless.abyssCloisterBg",
+      "op": "seamless",
+      "in": [
+        "abyssCloisterBg.dec"
+      ],
+      "out": "abyssCloisterBg",
+      "params": {
+        "method": "offset-crossfade",
+        "width": 48
+      },
+      "seed": 42
     }
   ],
   "outputs": [
@@ -5675,6 +6039,56 @@
     {
       "file": "assets/floor-cloister-hd.png",
       "from": "floorCloisterHd",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/balustrade-cloister-post.png",
+      "from": "balustradeCloisterPost",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/balustrade-cloister-rail-h.png",
+      "from": "balustradeCloisterRailH",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/balustrade-cloister-rail-v.png",
+      "from": "balustradeCloisterRailV",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-cloister-statue-a.png",
+      "from": "abyssCloisterStatueA",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-cloister-statue-b.png",
+      "from": "abyssCloisterStatueB",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-cloister-crystal-a.png",
+      "from": "abyssCloisterCrystalA",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-cloister-crystal-b.png",
+      "from": "abyssCloisterCrystalB",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-cloister-arch.png",
+      "from": "abyssCloisterArch",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-cloister-ledge.png",
+      "from": "abyssCloisterLedge",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-cloister-bg.png",
+      "from": "abyssCloisterBg",
       "kind": "generated"
     }
   ],
