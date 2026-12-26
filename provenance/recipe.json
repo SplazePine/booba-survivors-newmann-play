@@ -1257,6 +1257,36 @@
       "path": "sources/fx-shatter-nova-raw.jpg",
       "sha256": "e0201340324a4a66f3f632d89b0f00f9afc5c27bbc6844b0199553c45d5f6579",
       "description": "Grok Imagine Vespera Shatter Nova hollow radial glacial ice-crystal and silver cryo-rune shockwave ring on pure magenta background"
+    },
+    {
+      "id": "src.enemyRimeHusk",
+      "path": "sources/enemy-rime-husk-raw.jpg",
+      "sha256": "e0e89ab2a91caf142cd1f1115e2237660c6f74208680a19dfb8b25b622b4f7d9",
+      "description": "Grok Imagine Frostspire Conclave Rime-Husk Thrall fodder enemy sprite on pure magenta background"
+    },
+    {
+      "id": "src.enemyGlacialGolem",
+      "path": "sources/enemy-glacial-golem-raw.jpg",
+      "sha256": "e27cd27f72e8ac7c505e63a0aac0adbd30c8487c10dd4cc10d18b0da5d9e5996",
+      "description": "Grok Imagine Frostspire Conclave Glacial Golem bruiser enemy sprite on pure magenta background"
+    },
+    {
+      "id": "src.enemyMirrorSeer",
+      "path": "sources/enemy-mirror-seer-raw.jpg",
+      "sha256": "2e03b7ed26b509386ea4028161f753eb0c86d784a7960441ceffb34a6c0d247e",
+      "description": "Grok Imagine Frostspire Conclave Mirror-Seer ranged caster enemy sprite on pure magenta background"
+    },
+    {
+      "id": "src.enemyShardslayer",
+      "path": "sources/enemy-shardslayer-raw.jpg",
+      "sha256": "9b9fa3c4934f963fc9ad0f21108174e393836556628c144c99b13962dc893f26",
+      "description": "Grok Imagine Frostspire Conclave Shardslayer dasher assassin enemy sprite on pure magenta background"
+    },
+    {
+      "id": "src.fxFrostOrb",
+      "path": "sources/fx-frost-orb-raw.jpg",
+      "sha256": "cf41971560755e30283d8c9b40b2251eaf0a865571c394f058007bda14972de2",
+      "description": "Grok Imagine Mirror-Seer luminous pale-cyan crystalline frost orb projectile on pure magenta background"
     }
   ],
   "steps": [
@@ -5098,6 +5128,176 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "decode.enemyRimeHusk",
+      "op": "decode",
+      "in": [
+        "src.enemyRimeHusk"
+      ],
+      "out": "enemyRimeHusk.dec"
+    },
+    {
+      "id": "cutProp.enemyRimeHusk",
+      "op": "cutProp",
+      "in": [
+        "enemyRimeHusk.dec"
+      ],
+      "out": "enemyRimeHusk.cut",
+      "params": {
+        "tolerance": 56,
+        "feather": 32,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.enemyRimeHusk",
+      "op": "trim",
+      "in": [
+        "enemyRimeHusk.cut"
+      ],
+      "out": "enemyRimeHusk",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.enemyGlacialGolem",
+      "op": "decode",
+      "in": [
+        "src.enemyGlacialGolem"
+      ],
+      "out": "enemyGlacialGolem.dec"
+    },
+    {
+      "id": "cutProp.enemyGlacialGolem",
+      "op": "cutProp",
+      "in": [
+        "enemyGlacialGolem.dec"
+      ],
+      "out": "enemyGlacialGolem.cut",
+      "params": {
+        "tolerance": 56,
+        "feather": 32,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.enemyGlacialGolem",
+      "op": "trim",
+      "in": [
+        "enemyGlacialGolem.cut"
+      ],
+      "out": "enemyGlacialGolem",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.enemyMirrorSeer",
+      "op": "decode",
+      "in": [
+        "src.enemyMirrorSeer"
+      ],
+      "out": "enemyMirrorSeer.dec"
+    },
+    {
+      "id": "cutProp.enemyMirrorSeer",
+      "op": "cutProp",
+      "in": [
+        "enemyMirrorSeer.dec"
+      ],
+      "out": "enemyMirrorSeer.cut",
+      "params": {
+        "tolerance": 56,
+        "feather": 32,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.enemyMirrorSeer",
+      "op": "trim",
+      "in": [
+        "enemyMirrorSeer.cut"
+      ],
+      "out": "enemyMirrorSeer",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.enemyShardslayer",
+      "op": "decode",
+      "in": [
+        "src.enemyShardslayer"
+      ],
+      "out": "enemyShardslayer.dec"
+    },
+    {
+      "id": "cutProp.enemyShardslayer",
+      "op": "cutProp",
+      "in": [
+        "enemyShardslayer.dec"
+      ],
+      "out": "enemyShardslayer.cut",
+      "params": {
+        "tolerance": 56,
+        "feather": 32,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.enemyShardslayer",
+      "op": "trim",
+      "in": [
+        "enemyShardslayer.cut"
+      ],
+      "out": "enemyShardslayer",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.fxFrostOrb",
+      "op": "decode",
+      "in": [
+        "src.fxFrostOrb"
+      ],
+      "out": "fxFrostOrb.dec"
+    },
+    {
+      "id": "cutProp.fxFrostOrb",
+      "op": "cutProp",
+      "in": [
+        "fxFrostOrb.dec"
+      ],
+      "out": "fxFrostOrb.cut",
+      "params": {
+        "tolerance": 56,
+        "feather": 32,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.fxFrostOrb",
+      "op": "trim",
+      "in": [
+        "fxFrostOrb.cut"
+      ],
+      "out": "fxFrostOrb",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
     }
   ],
   "outputs": [
@@ -6224,6 +6424,31 @@
     {
       "file": "assets/fx-shatter-nova.png",
       "from": "fxShatterNova",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/enemy-rime-husk.png",
+      "from": "enemyRimeHusk",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/enemy-glacial-golem.png",
+      "from": "enemyGlacialGolem",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/enemy-mirror-seer.png",
+      "from": "enemyMirrorSeer",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/enemy-shardslayer.png",
+      "from": "enemyShardslayer",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/fx-frost-orb.png",
+      "from": "fxFrostOrb",
       "kind": "generated"
     }
   ],

@@ -1,10 +1,17 @@
 // Stage 2: The Glacial Cloister — declarative stage configuration.
-// Mirrors SCARLET_NAVE's schema so each layer (abyss, perimeter, hero combat kit & HUD, traps, simps,
-// enemies, enforcers, and Stage 2's Gorgon sister) lights up step-by-step on top of the shared core.
+// Mirrors SCARLET_NAVE's schema so each layer (abyss, perimeter, hero combat kit & HUD, enemies,
+// traps, simps, enforcers, and Stage 2's Gorgon sister) lights up step-by-step on top of the shared core.
 // Step 1 (2026-12-26): HD glacial tile floor + Vespera + obsidian-and-silver frost-lantern balustrade perimeter
 // + deep parallax Frozen Cathedral Chasm abyss.
 // Step 2 (2026-12-26): Vespera's Mesh Deformer animations, 3 LORE.md frost weapons (Glacial Lance, Frostbite Ring,
 // Shatter Nova + ?weapons=all preview), and midnight-sapphire & frost-silver Glacial HUD + minimap.
+// Step 3 (2026-12-26): 4 Frostspire Conclave creatures (Rime-Husk Thrall, Glacial Golem, Mirror-Seer, Shardslayer),
+// Mirror-Seer Frost Orb, live wave combat + frost telegraphs, XP/elixir drops, Vespera's gothic level-up choice cards,
+// and Death Screen (Retry Run vs Frost Pact Revive).
+
+const DR = (id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respawnSec) => ({
+  id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respawnSec,
+});
 
 export const GLACIAL_CLOISTER = Object.freeze({
   id: "cloister",
@@ -13,7 +20,7 @@ export const GLACIAL_CLOISTER = Object.freeze({
   stageRoman: "II",
   title: "THE GLACIAL CLOISTER",
   subtitle: "STAGE II · THE GLACIAL CLOISTER",
-  stripped: true,
+  stripped: false,
 
   map: Object.freeze({
     preset: "classic-dungeon",
@@ -68,6 +75,14 @@ export const GLACIAL_CLOISTER = Object.freeze({
     minimapRoom: "#88c9f2",
     minimapBorder: "#6ca8d4",
     minimapDot: "#7ce4ff",
+    telegraphFill: "rgba(72, 188, 255, 0.22)",
+    telegraphBorder: "#8ee8ff",
+    telegraphWarn: "#c8f6ff",
+    cardBg: "rgba(6, 14, 30, 0.96)",
+    cardEvoBg: "rgba(10, 28, 56, 0.97)",
+    cardBorder: "#5b98c6",
+    cardHover: "#c8f4ff",
+    cardEvoBorder: "#9beeff",
   }),
 
   assets: Object.freeze({
@@ -87,6 +102,28 @@ export const GLACIAL_CLOISTER = Object.freeze({
     fxGlacialLance: "./assets/fx-glacial-lance.png?v=vesperacombat1",
     fxFrostbiteShard: "./assets/fx-frostbite-shard.png?v=vesperacombat1",
     fxShatterNova: "./assets/fx-shatter-nova.png?v=vesperacombat1",
+    // Step 3: Frostspire Conclave creatures + Mirror-Seer Frost Orb
+    enemyRimeHusk: "./assets/enemy-rime-husk.png?v=cloistermobs1",
+    enemyGlacialGolem: "./assets/enemy-glacial-golem.png?v=cloistermobs1",
+    enemyMirrorSeer: "./assets/enemy-mirror-seer.png?v=cloistermobs1",
+    enemyShardslayer: "./assets/enemy-shardslayer.png?v=cloistermobs1",
+    fxFrostOrb: "./assets/fx-frost-orb.png?v=cloistermobs1",
+    // Pickups & Vespera Gothic Level-Up Card Strips
+    gemGreen: "./assets/xp-gem-green.png",
+    gemPurple: "./assets/xp-gem-purple.png",
+    gemGold: "./assets/xp-gem-gold.png",
+    healChalice: "./assets/heal-chalice.png",
+    waifuVespera: "./assets/waifu-vespera-select.png",
+    cardIceLance: "./assets/card-ice-lance-strip.png",
+    cardIceRing: "./assets/card-ice-ring-strip.png",
+    cardIceNova: "./assets/card-ice-nova-strip.png",
+    cardIceHeart: "./assets/card-ice-heart-strip.png",
+    cardIceHaste: "./assets/card-ice-haste-strip.png",
+    cardIceMagnet: "./assets/card-ice-magnet-strip.png",
+    cardElixir: "./assets/card-elixir-strip.png",
+    cardEvoCataclysm: "./assets/card-evo-cataclysm-strip.png",
+    cardEvoCrown: "./assets/card-evo-crown-strip.png",
+    cardEvoWinter: "./assets/card-evo-winter-strip.png",
   }),
 
   bakeHeights: Object.freeze({
@@ -95,6 +132,15 @@ export const GLACIAL_CLOISTER = Object.freeze({
     fxGlacialLance: 48,
     fxFrostbiteShard: 72,
     fxShatterNova: 256,
+    enemyRimeHusk: 120,
+    enemyGlacialGolem: 180,
+    enemyMirrorSeer: 150,
+    enemyShardslayer: 140,
+    fxFrostOrb: 64,
+    gemGreen: 36,
+    gemPurple: 40,
+    gemGold: 44,
+    healChalice: 48,
   }),
 
   // Step 1a: Frozen Cathedral Chasm abyss (Concept 1)
@@ -148,7 +194,7 @@ export const GLACIAL_CLOISTER = Object.freeze({
     ropeAttach: 0.36,
   }),
 
-  // Step 2: Vespera hero stats, Mesh Deformer animation profile, & 3 LORE.md frost weapons
+  // Step 2 + Step 3: Vespera hero stats, Mesh Deformer animation profile, & full LORE.md frost arsenal + passives
   hero: Object.freeze({
     id: "vespera",
     name: "VESPERA",
@@ -173,16 +219,42 @@ export const GLACIAL_CLOISTER = Object.freeze({
       ring: "fxFrostbiteShard",
       nova: "fxShatterNova",
     }),
+    cardArt: Object.freeze({
+      lance: "cardIceLance",
+      ring: "cardIceRing",
+      nova: "cardIceNova",
+      might: "cardIceLance",
+      haste: "cardIceHaste",
+      magnet: "cardIceMagnet",
+      heart: "cardIceHeart",
+      elixir: "cardElixir",
+      boreal_cataclysm: "cardEvoCataclysm",
+      empress_crown: "cardEvoCrown",
+      eternal_winter: "cardEvoWinter",
+    }),
+    cardInfo: Object.freeze({
+      lance: { name: "GLACIAL LANCE", icon: "fxGlacialLance" },
+      ring: { name: "FROSTBITE RING", icon: "fxFrostbiteShard" },
+      nova: { name: "SHATTER NOVA", icon: "fxShatterNova" },
+      might: { name: "ABSOLUTE ZERO", icon: "fxGlacialLance" },
+      haste: { name: "WINTER'S VEIL", icon: "fxFrostbiteShard" },
+      magnet: { name: "MIRROR RESONANCE", icon: "fxShatterNova" },
+      heart: { name: "GLACIAL PLATE", icon: "healChalice" },
+      elixir: { name: "FROST ELIXIR", icon: "healChalice" },
+      boreal_cataclysm: { name: "BOREAL CATACLYSM", icon: "fxGlacialLance" },
+      empress_crown: { name: "EMPRESS'S CROWN", icon: "fxFrostbiteShard" },
+      eternal_winter: { name: "ETERNAL WINTER", icon: "fxShatterNova" },
+    }),
     weaponConfig: {
       weapons: [
         {
           id: "lance", name: "GLACIAL LANCE", kind: "projectile", tags: ["lance", "frost"],
           levels: [
-            { damage: 4, cooldown: 0.95, speed: 520, count: 1, pierce: 2, knockback: 180, range: 430, scale: 1.00 },
-            { damage: 5, cooldown: 0.85, speed: 550, count: 1, pierce: 2, knockback: 190, range: 460, scale: 1.08 },
-            { damage: 6, cooldown: 0.75, speed: 580, count: 2, pierce: 3, knockback: 205, range: 495, scale: 1.16 },
-            { damage: 8, cooldown: 0.65, speed: 610, count: 3, pierce: 4, knockback: 220, range: 525, scale: 1.24 },
-            { damage: 10, cooldown: 0.55, speed: 640, count: 4, pierce: 5, knockback: 240, range: 560, scale: 1.32 },
+            { damage: 4, cooldown: 0.90, speed: 540, count: 1, pierce: 2, knockback: 185, range: 460, scale: 1.00 },
+            { damage: 5, cooldown: 0.80, speed: 565, count: 2, pierce: 2, knockback: 195, range: 490, scale: 1.08 },
+            { damage: 6, cooldown: 0.70, speed: 590, count: 2, pierce: 3, knockback: 210, range: 520, scale: 1.16 },
+            { damage: 8, cooldown: 0.62, speed: 620, count: 3, pierce: 4, knockback: 225, range: 550, scale: 1.24 },
+            { damage: 10, cooldown: 0.54, speed: 650, count: 4, pierce: 5, knockback: 245, range: 580, scale: 1.32 },
           ],
           visual: {
             1: { scale: 1.00, intensity: 0.36, palette: ["#e8fbff", "#7ce4ff", "#1e6fa8"], ribbonWidth: 4, trailLength: 8, vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
@@ -194,11 +266,11 @@ export const GLACIAL_CLOISTER = Object.freeze({
         {
           id: "ring", name: "FROSTBITE RING", kind: "orbital", tags: ["mirror", "frost"],
           levels: [
-            { damage: 2, cooldown: 0.45, reach: 82, area: 1.00, count: 3, speed: 2.35, knockback: 140 },
-            { damage: 3, cooldown: 0.42, reach: 88, area: 1.08, count: 4, speed: 2.65, knockback: 150 },
-            { damage: 4, cooldown: 0.39, reach: 94, area: 1.16, count: 5, speed: 2.95, knockback: 165 },
-            { damage: 5, cooldown: 0.36, reach: 100, area: 1.24, count: 6, speed: 3.25, knockback: 180 },
-            { damage: 7, cooldown: 0.32, reach: 106, area: 1.34, count: 7, speed: 3.55, knockback: 195 },
+            { damage: 3, cooldown: 0.42, reach: 82, area: 1.00, count: 3, speed: 2.45, knockback: 155 },
+            { damage: 4, cooldown: 0.39, reach: 88, area: 1.08, count: 4, speed: 2.75, knockback: 165 },
+            { damage: 5, cooldown: 0.36, reach: 94, area: 1.16, count: 5, speed: 3.05, knockback: 180 },
+            { damage: 6, cooldown: 0.33, reach: 100, area: 1.24, count: 6, speed: 3.35, knockback: 195 },
+            { damage: 8, cooldown: 0.29, reach: 106, area: 1.34, count: 7, speed: 3.65, knockback: 210 },
           ],
           visual: {
             1: { scale: 1.00, intensity: 0.34, palette: ["#e8fbff", "#78d8ff", "#1b5e94"], ribbonWidth: 5, trailLength: 8, vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
@@ -210,11 +282,11 @@ export const GLACIAL_CLOISTER = Object.freeze({
         {
           id: "nova", name: "SHATTER NOVA", kind: "aura", tags: ["nova", "frost"],
           levels: [
-            { damage: 5, cooldown: 2.80, reach: 150, area: 1.00, count: 1, knockback: 220, duration: 0.72 },
-            { damage: 6, cooldown: 2.55, reach: 175, area: 1.10, count: 1, knockback: 235, duration: 0.76 },
-            { damage: 8, cooldown: 2.30, reach: 200, area: 1.22, count: 2, knockback: 255, duration: 0.82 },
-            { damage: 10, cooldown: 2.00, reach: 225, area: 1.34, count: 2, knockback: 275, duration: 0.88 },
-            { damage: 13, cooldown: 1.70, reach: 250, area: 1.46, count: 3, knockback: 300, duration: 0.94 },
+            { damage: 5, cooldown: 2.75, reach: 155, area: 1.00, count: 1, knockback: 230, duration: 0.72 },
+            { damage: 7, cooldown: 2.50, reach: 180, area: 1.10, count: 1, knockback: 245, duration: 0.76 },
+            { damage: 9, cooldown: 2.25, reach: 205, area: 1.22, count: 2, knockback: 265, duration: 0.82 },
+            { damage: 11, cooldown: 1.95, reach: 230, area: 1.34, count: 2, knockback: 285, duration: 0.88 },
+            { damage: 14, cooldown: 1.65, reach: 255, area: 1.46, count: 3, knockback: 310, duration: 0.94 },
           ],
           visual: {
             1: { scale: 1.00, intensity: 0.38, palette: ["#e8fbff", "#7ce4ff", "#1c6ba6"], ribbonWidth: 4, trailLength: 6, vfxFlags: ["sparks"], particleBudget: 18, additiveBudget: 8 },
@@ -225,22 +297,69 @@ export const GLACIAL_CLOISTER = Object.freeze({
         },
       ],
       passives: [
-        { id: "heart", name: "GLACIAL AEGIS", maxLevel: 4, modifiers: { might: 0.08, maxHp: 2 } },
-        { id: "haste", name: "CRYSTAL CADENCE", maxLevel: 4, modifiers: { cooldown: -0.07, speed: 0.05 } },
-        { id: "magnet", name: "RIME ATTRACTION", maxLevel: 4, modifiers: { area: 0.08 } },
+        { id: "might", name: "ABSOLUTE ZERO", maxLevel: 4, modifiers: { might: 0.12 } },
+        { id: "haste", name: "WINTER'S VEIL", maxLevel: 4, modifiers: { haste: 0.08, moveSpeed: 0.08 } },
+        { id: "magnet", name: "MIRROR RESONANCE", maxLevel: 4, modifiers: { area: 0.10, pickupRange: 0.18 } },
+        { id: "heart", name: "GLACIAL PLATE", maxLevel: 4, modifiers: { armor: 0.08, maxHp: 2 } },
       ],
-      evolutions: [
-        { weapon: "lance", passive: "haste", result: { id: "boreal_cataclysm", name: "BOREAL CATACLYSM" } },
-        { weapon: "ring", passive: "magnet", result: { id: "empress_crown", name: "EMPRESS'S CROWN" } },
-        { weapon: "nova", passive: "heart", result: { id: "eternal_winter", name: "ETERNAL WINTER" } },
+      recipes: [
+        {
+          id: "boreal_cataclysm", name: "BOREAL CATACLYSM", baseWeapon: "lance",
+          requiresWeaponLevel: 5, catalystPassive: "haste", requiresPassiveLevel: 1,
+          evolvedStats: { damage: 15, cooldown: 0.42, speed: 700, count: 5, pierce: 6, knockback: 280, range: 640, scale: 1.45 },
+        },
+        {
+          id: "empress_crown", name: "EMPRESS'S CROWN", baseWeapon: "ring",
+          requiresWeaponLevel: 5, catalystPassive: "magnet", requiresPassiveLevel: 1,
+          evolvedStats: { damage: 12, cooldown: 0.24, reach: 118, area: 1.56, count: 8, speed: 4.35, knockback: 245 },
+        },
+        {
+          id: "eternal_winter", name: "ETERNAL WINTER", baseWeapon: "nova",
+          requiresWeaponLevel: 5, catalystPassive: "heart", requiresPassiveLevel: 1,
+          evolvedStats: { damage: 19, cooldown: 1.35, reach: 290, area: 1.65, count: 3, knockback: 350, duration: 1.02 },
+        },
       ],
+      startingWeapons: ["lance"],
+      startingPassives: [],
+      maxWeapons: 4,
+      maxPassives: 4,
+      guaranteedEvolution: true,
+      fallbackCard: { id: "elixir", name: "FROST ELIXIR", description: "INSTANT HEAL +5 HP" },
     },
   }),
 
-  // Remaining placeholder slots to light up step-by-step:
-  enemies: null,    // Next: Glacial Cloister enemy roster + wave density rings
+  // Step 3: Frostspire Conclave 4-role roster + wave density rings (mirrors SCARLET_NAVE.enemies)
+  enemies: Object.freeze({
+    info: Object.freeze({
+      fodder:  { name: "RIME-HUSK THRALL", sprite: "enemyRimeHusk",     w: 58,  h: 88,  r: 17, hop: { rate: 11,  height: 4.5 }, xp: 1 },
+      bruiser: { name: "GLACIAL GOLEM",    sprite: "enemyGlacialGolem", w: 102, h: 118, r: 27, hop: { rate: 5.5, height: 3.0 }, xp: 3 },
+      ranged:  { name: "MIRROR-SEER",      sprite: "enemyMirrorSeer",   w: 64,  h: 90,  r: 18, hop: { rate: 3.2, height: 5.5 }, xp: 2 },
+      dasher:  { name: "SHARDSLAYER",      sprite: "enemyShardslayer",  w: 80,  h: 86,  r: 19, hop: { rate: 9.5, height: 4.0 }, xp: 3 },
+    }),
+    stats: Object.freeze({
+      fodder:  { hp: 8,  speed: 108, dmg: 1, contactCd: 0.70 },
+      bruiser: { hp: 30, speed: 68,  dmg: 3, contactCd: 0.85, slamRange: 145, slamWindup: 0.95, slamRadius: 96, slamCd: 3.2 },
+      ranged:  { hp: 14, speed: 84,  dmg: 2, contactCd: 0.80, keepMin: 195, keepMax: 330, castWindup: 0.65, castCd: 2.6, orbSpeed: 295, orbRadius: 11 },
+      dasher:  { hp: 16, speed: 126, dmg: 2, contactCd: 0.70, dashTrigger: 260, dashWindup: 0.72, dashDur: 0.42, dashSpeed: 490, dashWidth: 34, dashLen: 235, dashCd: 2.9 },
+    }),
+    knockbackResist: Object.freeze({
+      fodder: 0, bruiser: 0.55, ranged: 0.12, dasher: 0.25,
+    }),
+    projectileSprite: "fxFrostOrb",
+    waveHpStep: 0.22,
+    activeCap: 76,
+    densityRings: [
+      DR("opening",       "Ring 0 - Rime Advance",     0,   10, 14,  1.6, { fodder: 10, bruiser: 1,  ranged: 1,  dasher: 1  }, { fodder: 4.5, bruiser: 1.5, ranged: 1.5, dasher: 1.2 }),
+      DR("first-pressure","Ring 1 - Frostspire Grip",  45,  18, 26,  1.3, { fodder: 18, bruiser: 3,  ranged: 3,  dasher: 2  }, { fodder: 5.5, bruiser: 2.0, ranged: 1.8, dasher: 1.5 }),
+      DR("mixed-threat",  "Ring 2 - Mirror Volley",    110, 30, 42,  1.1, { fodder: 28, bruiser: 5,  ranged: 5,  dasher: 4  }, { fodder: 6.5, bruiser: 2.0, ranged: 1.8, dasher: 1.6 }),
+      DR("elite-check",   "Ring 3 - Shattered Choir",  200, 46, 62,  0.9, { fodder: 42, bruiser: 8,  ranged: 8,  dasher: 6  }, { fodder: 7.5, bruiser: 2.2, ranged: 2.0, dasher: 1.8 }),
+      DR("swarm-squeeze", "Ring 4 - Absolute Winter",  310, 60, 76,  0.75,{ fodder: 54, bruiser: 10, ranged: 10, dasher: 8  }, { fodder: 8.5, bruiser: 2.4, ranged: 2.2, dasher: 2.0 }),
+    ],
+  }),
+
+  // Remaining placeholder slots to light up in upcoming steps:
   enforcers: null,  // Next: Stage 2 Enforcers
-  boss: null,       // Next: Stage 2 Gorgon sister + Hybrid Gate
+  boss: null,       // Next: Stage 2 Glacial Gorgon + Hybrid Gate
   traps: null,      // Next: Stage 2 environmental traps
   simps: null,      // Next: Stage 2 captive simps
   music: null,      // Audio always done last per owner preference

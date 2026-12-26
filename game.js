@@ -31,9 +31,9 @@ const params = new URLSearchParams(location.search);
 const SEED = Number(params.get("seed") || 42);
 const STAGE_PARAM = (params.get("stage") || "nave").toLowerCase();
 const STAGE = resolveStageConfig(STAGE_PARAM);
-const IS_CLOISTER = !!STAGE.stripped;
-// Full-stage runtime config fallback when running a stripped stage (only used by non-stripped boot path).
-const CFG = STAGE.stripped ? SCARLET_NAVE : STAGE;
+const IS_CLOISTER = STAGE.id === "cloister";
+// Full-stage runtime config fallback for Stage 1 module-scope constants when running Stage 2's declarative pipeline.
+const CFG = IS_CLOISTER ? SCARLET_NAVE : STAGE;
 const MAP_CFG = STAGE.map || SCARLET_NAVE.map;
 const ABYSS_CFG = STAGE.abyss || SCARLET_NAVE.abyss;
 const PERIM_CFG = STAGE.perimeter || SCARLET_NAVE.perimeter;
@@ -3597,31 +3597,53 @@ function trapsReport() {
 // Step 2: Vespera's Mesh Deformer v1.1 animations, 3 declarative LORE.md frost weapons (Glacial Lance, Frostbite Ring,
 // Shatter Nova + ?weapons=all preview), and midnight-sapphire & frost-silver Glacial HUD + minimap.
 // Still NO enemies, traps, boss, simps, or music yet (added step-by-step next).
-const VESPERA_H = STAGE.stripped ? STAGE.hero.h : 132;
-const VESPERA_CFG = STAGE.stripped ? STAGE.hero : null;
+const VESPERA_H = IS_CLOISTER ? STAGE.hero.h : 132;
+const VESPERA_CFG = IS_CLOISTER ? STAGE.hero : null;
 const VESPERA_PAL = STAGE.palette;
+const VESPERA_ENEMIES = IS_CLOISTER ? STAGE.enemies : null;
+const CLOISTER_CARD_ART = (VESPERA_CFG && VESPERA_CFG.cardArt) || {};
+const CLOISTER_CARD_INFO = (VESPERA_CFG && VESPERA_CFG.cardInfo) || {};
 const cloister = {
   musicOn: false,
   floorTiles: 0,
   wp: null,
   xp: null,
+  health: null,
   mesh: null,
   meshDrawn: 0,
   castT: -1,
   castDir: 1,
   aimX: 1,
   aimY: 0,
-  lanceCd: 0.32,
+  lanceCd: 0.30,
   novaCd: 0.55,
   ringAngle: 0,
+  hitstopT: 0,
+  spawnT: 0.45,
+  nextEnemyId: 1,
   lances: [],       // active Glacial Lance projectiles
   novas: [],        // active Shatter Nova expanding shockwave rings
   novaQueue: [],    // staggered concentric nova rings
   motes: [],        // pooled pale-cyan frost sparks & impact shards (drawRect only, zero raw canvas)
   ringPts: [],      // reusable orbit scratch array
+  orbs: [],         // Mirror-Seer Frost Orb enemy projectiles
+  afterimages: [],  // Shardslayer icy dash afterimages
+  gems: [],         // XP shard & Frost Elixir drops
+  popups: [],       // floating damage & status popups
   lancesFired: 0,
   novasFired: 0,
+  orbsFired: 0,
+  kills: 0,
+  ringIdx: 0,
+  cards: null,
+  levelQueue: 0,
+  revivesUsed: 0,
+  heroIframe: 0,
+  heroHurtT: 0,
+  bannerText: "",
+  bannerT: 0,
   hudRendered: false,
+  rolesSeen: new Set(),
 };
 
 function cloisterWeaponDef(id) {
@@ -3639,11 +3661,37 @@ function cloisterWeaponTier(id) {
   if (lv <= 0) return 0;
   return cloisterWeaponEvolved(id) ? 6 : clamp(lv, 1, 5);
 }
+function cloisterPassiveMods() {
+  if (!cloister.wp) return { might: 0, haste: 0, moveSpeed: 0, area: 0, pickupRange: 0, armor: 0 };
+  const mightLv = cloister.wp.getPassiveLevel("might") || 0;
+  const hasteLv = cloister.wp.getPassiveLevel("haste") || 0;
+  const magnetLv = cloister.wp.getPassiveLevel("magnet") || 0;
+  const heartLv = cloister.wp.getPassiveLevel("heart") || 0;
+  return {
+    might: mightLv * 0.12,
+    haste: hasteLv * 0.08,
+    moveSpeed: hasteLv * 0.08,
+    area: magnetLv * 0.10,
+    pickupRange: magnetLv * 0.18,
+    armor: Math.min(0.45, heartLv * 0.08),
+  };
+}
 function cloisterWeaponStats(id) {
   const def = cloisterWeaponDef(id);
   const lv = cloisterWeaponLevel(id);
   if (!def || lv <= 0) return null;
-  return resolveWeaponStats(def, lv, {});
+  const mods = cloisterPassiveMods();
+  let st = null;
+  if (cloisterWeaponEvolved(id) && VESPERA_CFG && VESPERA_CFG.weaponConfig && VESPERA_CFG.weaponConfig.recipes) {
+    const rec = VESPERA_CFG.weaponConfig.recipes.find((r) => r.baseWeapon === id);
+    if (rec && rec.evolvedStats) st = { ...rec.evolvedStats };
+  }
+  if (!st) st = resolveWeaponStats(def, lv, {});
+  const out = { ...st };
+  out.damage = Math.max(1, Math.round((out.damage || 1) * (1 + mods.might)));
+  out.cooldown = Math.max(0.18, (out.cooldown || 0.8) / (1 + mods.haste));
+  out.area = (out.area || 1) * (1 + mods.area);
+  return out;
 }
 function cloisterWeaponVisual(id) {
   const def = cloisterWeaponDef(id);
@@ -3657,12 +3705,20 @@ function grantCloisterWeapon(id, targetLv) {
   let guard = 0;
   while (cloister.wp.getWeaponLevel(id) < Math.min(5, targetLv) && guard++ < 6) cloister.wp.levelUpWeapon(id);
 }
+function cloisterBanner(text, dur) {
+  cloister.bannerText = String(text || "");
+  cloister.bannerT = dur || 1.9;
+}
+function cloisterPopup(x, y, text, color) {
+  if (cloister.popups.length >= 48) cloister.popups.shift();
+  cloister.popups.push({ x, y, text: String(text), color: color || "#b8f4ff", t: 0 });
+}
 function spawnCloisterMote(x, y, vx, vy, size, color, life) {
-  if (cloister.motes.length >= 140) return;
+  if (cloister.motes.length >= 160) return;
   cloister.motes.push({ x, y, vx, vy, size, color, t: 0, life });
 }
 function spawnCloisterFrostBurst(x, y, count, speedMul) {
-  const n = Math.min(18, count || 10);
+  const n = Math.min(20, count || 10);
   const sp = speedMul || 1;
   for (let i = 0; i < n; i++) {
     const h1 = hash01(i * 19 + tick * 7, Math.round(x), Math.round(y));
@@ -3684,35 +3740,377 @@ function findNearestCloisterEnemy(hx, hy, maxR) {
   }
   return best;
 }
+
+// ---------- Stage 2: Frostspire Conclave Spawning & AI ----------
+function cloisterRingForTime(t) {
+  const rings = (VESPERA_ENEMIES && VESPERA_ENEMIES.densityRings) || [];
+  let idx = 0;
+  for (let i = 0; i < rings.length; i++) {
+    if (t >= rings[i].atSec) idx = i;
+  }
+  cloister.ringIdx = idx;
+  return rings[idx] || null;
+}
+function spawnCloisterEnemy(roleId, x, y) {
+  if (!VESPERA_ENEMIES) return null;
+  const info = VESPERA_ENEMIES.info[roleId] || VESPERA_ENEMIES.info.fodder;
+  const st = VESPERA_ENEMIES.stats[roleId] || VESPERA_ENEMIES.stats.fodder;
+  const hpMul = 1 + cloister.ringIdx * (VESPERA_ENEMIES.waveHpStep || 0.22);
+  const maxHp = Math.max(4, Math.round(st.hp * hpMul));
+  const e = {
+    id: "c" + (cloister.nextEnemyId++),
+    role: roleId,
+    info,
+    st,
+    x, y, px: x, py: y,
+    vx: 0, vy: 0, kbVx: 0, kbVy: 0,
+    hp: maxHp, maxHp,
+    r: info.r,
+    facing: x >= hero.x ? -1 : 1,
+    hopPhase: E.rng() * Math.PI * 2,
+    hurtT: 0,
+    contactCd: 0.25,
+    state: "chase",     // chase | windup | dash | recover
+    stateT: 0,
+    atkCd: 0.7 + E.rng() * 1.1,
+    ringHitCd: 0,
+    dashDx: 1, dashDy: 0,
+    dashX0: x, dashY0: y,
+    afterT: 0,
+    dead: false,
+  };
+  enemies.push(e);
+  cloister.rolesSeen.add(roleId);
+  return e;
+}
+function findCloisterSpawnPoint() {
+  for (let tries = 0; tries < 20; tries++) {
+    const ang = E.rng() * Math.PI * 2;
+    const dist = 360 + E.rng() * 210;
+    const sx = clamp(hero.x + Math.cos(ang) * dist, 120, MAP_W - 120);
+    const sy = clamp(hero.y + Math.sin(ang) * dist, 120, MAP_H - 120);
+    if (isWalkableAt(sx, sy) && stageMap.getSDF(sx, sy) >= 34) return { x: sx, y: sy };
+  }
+  return null;
+}
+function stepCloisterSpawns(dt) {
+  if (!VESPERA_ENEMIES) return;
+  const ring = cloisterRingForTime(combat.time);
+  if (!ring) return;
+  const cap = Math.min(VESPERA_ENEMIES.activeCap || 76, ring.maxLive || 24);
+  cloister.spawnT -= dt;
+  const liveCount = enemies.length;
+  if (cloister.spawnT > 0 && liveCount >= (ring.minLive || 8)) return;
+  if (liveCount >= cap) { cloister.spawnT = 0.5; return; }
+  // Count active per role
+  const counts = { fodder: 0, bruiser: 0, ranged: 0, dasher: 0 };
+  for (let i = 0; i < enemies.length; i++) {
+    const r = enemies[i].role;
+    if (counts[r] !== undefined) counts[r]++;
+  }
+  const roleOrder = ["fodder", "bruiser", "ranged", "dasher"];
+  const batch = liveCount < (ring.minLive || 8) ? 3 : 2;
+  for (let b = 0; b < batch; b++) {
+    if (enemies.length >= cap) break;
+    // Prefer roles under their cap; ensure non-fodder roles appear cleanly early too
+    const candidates = [];
+    for (let i = 0; i < roleOrder.length; i++) {
+      const r = roleOrder[i];
+      const maxR = (ring.maxActiveByRole && ring.maxActiveByRole[r]) || 0;
+      if (counts[r] < maxR) {
+        const w = r === "fodder" ? 4 : (counts[r] === 0 ? 5 : 2);
+        for (let k = 0; k < w; k++) candidates.push(r);
+      }
+    }
+    if (!candidates.length) break;
+    const picked = candidates[Math.floor(E.rng() * candidates.length)];
+    const pt = findCloisterSpawnPoint();
+    if (pt) {
+      spawnCloisterEnemy(picked, pt.x, pt.y);
+      counts[picked]++;
+    }
+  }
+  cloister.spawnT = Math.max(0.45, ring.cooldown || 1.3);
+}
+
+function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce) {
+  if (!e || e.dead) return;
+  const amount = Math.max(1, Math.round(dmg));
+  e.hp -= amount;
+  e.hurtT = 0.14;
+  const resist = (VESPERA_ENEMIES && VESPERA_ENEMIES.knockbackResist && VESPERA_ENEMIES.knockbackResist[e.role]) || 0;
+  const kb = (kbForce || 160) * (1 - resist);
+  if (kb > 4) {
+    const d = norm(e.x - srcX, e.y - srcY);
+    e.kbVx += d.x * kb;
+    e.kbVy += d.y * kb;
+  }
+  cloister.hitstopT = Math.max(cloister.hitstopT, 0.022);
+  cloisterPopup(e.x + (E.rng() - 0.5) * 18, e.y - e.info.h * 0.75, "-" + amount, "#b8f4ff");
+  spawnCloisterFrostBurst(e.x, e.y - e.info.h * 0.45, 7, 0.85);
+  if (e.hp <= 0) {
+    e.dead = true;
+    cloister.kills++;
+    spawnCloisterFrostBurst(e.x, e.y - e.info.h * 0.45, 15, 1.3);
+    // Drop XP gem (and occasional Frost Elixir heal chalice)
+    const xpVal = e.info.xp || 1;
+    const gemKey = xpVal >= 5 ? "gemGold" : xpVal >= 2 ? "gemPurple" : "gemGreen";
+    cloister.gems.push({ kind: "xp", x: e.x, y: e.y - 6, xp: xpVal, sprite: gemKey, age: 0 });
+    if (E.rng() < 0.065 && hero.hp < hero.maxHp) {
+      cloister.gems.push({ kind: "heal", x: e.x + 12, y: e.y - 4, heal: 4, sprite: "healChalice", age: 0 });
+    }
+  }
+}
+
+function hurtCloisterHero(rawDmg, srcX, srcY) {
+  if (mode !== "play" || GOD || cloister.heroIframe > 0) return false;
+  const mods = cloisterPassiveMods();
+  const dmg = Math.max(1, Math.round(rawDmg * (1 - mods.armor)));
+  hero.hp = Math.max(0, hero.hp - dmg);
+  cloister.heroIframe = (VESPERA_CFG && VESPERA_CFG.iframeSec) || 0.7;
+  cloister.heroHurtT = 0.24;
+  const d = norm(hero.x - srcX, hero.y - srcY);
+  hero.vx += d.x * 160;
+  hero.vy += d.y * 160;
+  cloisterPopup(hero.x, hero.y - VESPERA_H - 6, "-" + dmg, "#82d8ff");
+  spawnCloisterFrostBurst(hero.x, hero.y - VESPERA_H * 0.45, 10, 1.1);
+  if (hero.hp <= 0) {
+    mode = "over";
+    luPointer.clicked = null;
+    deathPointer.clicked = null;
+  }
+  return true;
+}
+
+function stepCloisterEnemies(dt) {
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.dead) { enemies.splice(i, 1); continue; }
+    e.px = e.x; e.py = e.y;
+    if (e.hurtT > 0) e.hurtT = Math.max(0, e.hurtT - dt);
+    if (e.contactCd > 0) e.contactCd = Math.max(0, e.contactCd - dt);
+    if (e.atkCd > 0) e.atkCd = Math.max(0, e.atkCd - dt);
+    if (e.ringHitCd > 0) e.ringHitCd = Math.max(0, e.ringHitCd - dt);
+    e.hopPhase += dt * (e.info.hop ? e.info.hop.rate : 8);
+
+    const dx = hero.x - e.x, dy = hero.y - e.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = dx / dist, ny = dy / dist;
+    if (e.state !== "dash") e.facing = dx < 0 ? -1 : 1;
+
+    let moveX = 0, moveY = 0;
+    if (e.role === "bruiser") {
+      // Glacial Golem: lumbers in, winds up telegraphed Frost-Quake Slam
+      if (e.state === "windup") {
+        e.stateT += dt;
+        if (e.stateT >= e.st.slamWindup) {
+          // Commit Frost-Quake Slam
+          spawnCloisterFrostBurst(e.x, e.y - 10, 18, 1.55);
+          if (dist <= e.st.slamRadius + HERO_RADIUS) {
+            hurtCloisterHero(e.st.dmg, e.x, e.y);
+          }
+          e.state = "chase";
+          e.stateT = 0;
+          e.atkCd = e.st.slamCd;
+        }
+      } else {
+        if (dist <= e.st.slamRange && e.atkCd <= 0) {
+          e.state = "windup";
+          e.stateT = 0;
+        } else {
+          moveX = nx * e.st.speed;
+          moveY = ny * e.st.speed;
+        }
+      }
+    } else if (e.role === "ranged") {
+      // Mirror-Seer: kites at mid-range, charges, fires Mirror-Seer Frost Orb
+      if (e.state === "windup") {
+        e.stateT += dt;
+        if (e.stateT >= e.st.castWindup) {
+          const sx = e.x, sy = e.y - e.info.h * 0.48;
+          const aim = norm(hero.x - sx, (hero.y - VESPERA_H * 0.42) - sy);
+          cloister.orbs.push({
+            x: sx, y: sy, px: sx, py: sy,
+            vx: aim.x * e.st.orbSpeed, vy: aim.y * e.st.orbSpeed,
+            r: e.st.orbRadius || 11, dmg: e.st.dmg,
+            t: 0, life: 2.8, rot: Math.atan2(aim.y, aim.x),
+          });
+          cloister.orbsFired++;
+          spawnCloisterFrostBurst(sx, sy, 6, 0.7);
+          e.state = "chase";
+          e.stateT = 0;
+          e.atkCd = e.st.castCd;
+        }
+      } else {
+        if (dist < e.st.keepMin) { moveX = -nx * e.st.speed * 0.85; moveY = -ny * e.st.speed * 0.85; }
+        else if (dist > e.st.keepMax) { moveX = nx * e.st.speed; moveY = ny * e.st.speed; }
+        else if (e.atkCd <= 0) { e.state = "windup"; e.stateT = 0; }
+        else { moveX = -ny * e.st.speed * 0.45; moveY = nx * e.st.speed * 0.45; }
+      }
+    } else if (e.role === "dasher") {
+      // Shardslayer: locks cyan frost-lane dash telegraph, then skates with icy afterimages
+      if (e.state === "windup") {
+        e.stateT += dt;
+        if (e.stateT >= e.st.dashWindup) {
+          e.state = "dash";
+          e.stateT = 0;
+          e.afterT = 0;
+          spawnCloisterFrostBurst(e.x, e.y - 20, 8, 1.0);
+        }
+      } else if (e.state === "dash") {
+        e.stateT += dt;
+        e.afterT += dt;
+        moveX = e.dashDx * e.st.dashSpeed;
+        moveY = e.dashDy * e.st.dashSpeed;
+        if (e.afterT >= 0.055) {
+          e.afterT = 0;
+          if (cloister.afterimages.length < 28) {
+            cloister.afterimages.push({ x: e.x, y: e.y, sprite: e.info.sprite, w: e.info.w, h: e.info.h, facing: e.facing, t: 0, life: 0.24 });
+          }
+        }
+        if (e.stateT >= e.st.dashDur) {
+          e.state = "chase";
+          e.stateT = 0;
+          e.atkCd = e.st.dashCd;
+        }
+      } else {
+        if (dist <= e.st.dashTrigger && dist >= 70 && e.atkCd <= 0) {
+          e.state = "windup";
+          e.stateT = 0;
+          e.dashDx = nx; e.dashDy = ny;
+          e.dashX0 = e.x; e.dashY0 = e.y;
+          e.facing = nx < 0 ? -1 : 1;
+        } else {
+          moveX = nx * e.st.speed;
+          moveY = ny * e.st.speed;
+        }
+      }
+    } else {
+      // Rime-Husk Thrall (Fodder): relentless swarm
+      moveX = nx * e.st.speed;
+      moveY = ny * e.st.speed;
+    }
+
+    // Soft enemy-enemy separation
+    for (let j = 0; j < enemies.length; j++) {
+      if (i === j) continue;
+      const o = enemies[j];
+      if (o.dead) continue;
+      const sx = e.x - o.x, sy = e.y - o.y;
+      const minD = e.r + o.r;
+      const d2 = sx * sx + sy * sy;
+      if (d2 > 0.1 && d2 < minD * minD) {
+        const d = Math.sqrt(d2);
+        const push = ((minD - d) / minD) * 140;
+        moveX += (sx / d) * push;
+        moveY += (sy / d) * push;
+      }
+    }
+
+    // Apply knockback decay
+    e.kbVx *= Math.exp(-9 * dt);
+    e.kbVy *= Math.exp(-9 * dt);
+    const tx = clamp(e.x + (moveX + e.kbVx) * dt, e.r + 16, MAP_W - e.r - 16);
+    const ty = clamp(e.y + (moveY + e.kbVy) * dt, e.r + 16, MAP_H - e.r - 16);
+    const col = stageMap.resolveCircleCollision(tx, ty, e.r);
+    e.x = col.x; e.y = col.y;
+
+    // Contact damage with Vespera
+    const cdx = hero.x - e.x, cdy = hero.y - e.y;
+    const hitR = HERO_RADIUS + e.r * 0.85;
+    if (cdx * cdx + cdy * cdy <= hitR * hitR && e.contactCd <= 0) {
+      e.contactCd = e.st.contactCd || 0.75;
+      hurtCloisterHero(e.st.dmg, e.x, e.y);
+    }
+  }
+
+  // Advance Mirror-Seer Frost Orbs
+  for (let i = cloister.orbs.length - 1; i >= 0; i--) {
+    const o = cloister.orbs[i];
+    o.px = o.x; o.py = o.y;
+    o.t += dt;
+    o.x += o.vx * dt;
+    o.y += o.vy * dt;
+    o.rot += dt * 4.5;
+    const dx = hero.x - o.x, dy = (hero.y - VESPERA_H * 0.42) - o.y;
+    if (dx * dx + dy * dy <= (HERO_RADIUS + o.r) * (HERO_RADIUS + o.r)) {
+      hurtCloisterHero(o.dmg, o.x, o.y);
+      spawnCloisterFrostBurst(o.x, o.y, 8, 0.9);
+      cloister.orbs.splice(i, 1);
+      continue;
+    }
+    if (o.t >= o.life || !isWalkableAt(o.x, o.y)) {
+      spawnCloisterFrostBurst(o.x, o.y, 5, 0.6);
+      cloister.orbs.splice(i, 1);
+    }
+  }
+
+  // Advance Shardslayer afterimages
+  for (let i = cloister.afterimages.length - 1; i >= 0; i--) {
+    const af = cloister.afterimages[i];
+    af.t += dt;
+    if (af.t >= af.life) cloister.afterimages.splice(i, 1);
+  }
+}
+
+function stepCloisterPickups(dt) {
+  const mods = cloisterPassiveMods();
+  const pullR = 115 * (1 + mods.pickupRange);
+  const pullR2 = pullR * pullR;
+  for (let i = cloister.gems.length - 1; i >= 0; i--) {
+    const g = cloister.gems[i];
+    g.age += dt;
+    const dx = hero.x - g.x, dy = (hero.y - 18) - g.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= 28 * 28) {
+      if (g.kind === "heal") {
+        const before = hero.hp;
+        hero.hp = Math.min(hero.maxHp, hero.hp + (g.heal || 4));
+        cloisterPopup(hero.x, hero.y - VESPERA_H - 4, "+" + Math.round(hero.hp - before) + " HP", "#8ef7c8");
+      } else if (cloister.xp) {
+        const r = cloister.xp.collectGem(g.xp || 1);
+        for (let k = 0; k < r.levelUps.length; k++) cloister.levelQueue++;
+      }
+      cloister.gems.splice(i, 1);
+      continue;
+    }
+    if (d2 <= pullR2) {
+      const d = Math.sqrt(d2) || 1;
+      const spd = 290 + (1 - d / pullR) * 260;
+      g.x += (dx / d) * spd * dt;
+      g.y += (dy / d) * spd * dt;
+    }
+  }
+  if (cloister.levelQueue > 0 && !cloister.cards && mode === "play") {
+    openCloisterLevelUp();
+  }
+}
+
+// ---------- Stage 2: Vespera's Frost Weapons (Real Damage + Knockback + Hitstop) ----------
 function fireGlacialLance() {
   const st = cloisterWeaponStats("lance");
   if (!st) return;
   const vis = cloisterWeaponVisual("lance");
   const count = Math.max(1, Math.round(st.count || 1));
-  const speed = st.speed || 520;
-  const range = st.range || 440;
+  const speed = st.speed || 540;
+  const range = (st.range || 460) * (st.area || 1);
   const scale = (st.scale || 1) * (0.92 + 0.08 * (vis.scale || 1));
   const sx = hero.x + cloister.aimX * 16;
   const sy = hero.y - VESPERA_H * 0.46 + cloister.aimY * 8;
-  const tgt = findNearestCloisterEnemy(sx, sy, range + 60);
+  const tgt = findNearestCloisterEnemy(sx, sy, Math.max(580, range + 80));
   const baseAng = tgt ? Math.atan2(tgt.y - sy, tgt.x - sx) : Math.atan2(cloister.aimY, cloister.aimX);
-  const spread = count === 1 ? 0 : count === 2 ? 0.14 : 0.12;
+  const spread = count > 1 ? 0.14 : 0;
   for (let i = 0; i < count; i++) {
-    const offset = count === 1 ? 0 : (i - (count - 1) / 2) * spread;
-    const ang = baseAng + offset;
-    const dx = Math.cos(ang), dy = Math.sin(ang);
+    const off = (i - (count - 1) * 0.5) * spread;
+    const ang = baseAng + off;
     cloister.lances.push({
-      x: sx + dx * 12,
-      y: sy + dy * 12,
-      px: sx,
-      py: sy,
-      vx: dx * speed,
-      vy: dy * speed,
-      ang,
-      travel: 0,
-      maxRange: range,
-      scale,
-      tier: cloisterWeaponTier("lance"),
+      x: sx, y: sy, px: sx, py: sy,
+      vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+      ang, travel: 0, maxRange: range, scale,
+      damage: st.damage || 4,
+      knockback: st.knockback || 185,
+      pierceLeft: Math.max(1, Math.round(st.pierce || 2)),
+      hitIds: new Set(),
       moteAcc: 0,
     });
   }
@@ -3721,13 +4119,14 @@ function fireGlacialLance() {
   cloister.castDir = Math.cos(baseAng) < 0 ? -1 : 1;
   spawnCloisterFrostBurst(sx + Math.cos(baseAng) * 18, sy + Math.sin(baseAng) * 18, 5, 0.55);
 }
+
 function fireShatterNova() {
   const st = cloisterWeaponStats("nova");
   if (!st) return;
   const vis = cloisterWeaponVisual("nova");
   const rings = Math.max(1, Math.round(st.count || 1));
-  const reach = (st.reach || 160) * (st.area || 1);
-  const dur = st.duration || 0.78;
+  const reach = (st.reach || 155) * (st.area || 1);
+  const dur = st.duration || 0.76;
   const tier = cloisterWeaponTier("nova");
   for (let i = 0; i < rings; i++) {
     if (i === 0) {
@@ -3736,23 +4135,24 @@ function fireShatterNova() {
         t: 0, dur, reach: reach * (0.94 + 0.06 * (vis.scale || 1)),
         rot0: (cloister.novasFired * 0.45) % (Math.PI * 2),
         spin: i % 2 === 0 ? 1.15 : -1.15,
-        tier,
+        tier, damage: st.damage || 5, knockback: st.knockback || 230,
+        hitIds: new Set(),
       });
       cloister.novasFired++;
       spawnCloisterFrostBurst(hero.x, hero.y - VESPERA_H * 0.22, 12, 1.15);
     } else {
       cloister.novaQueue.push({
-        delay: i * 0.17,
-        dur: dur * 0.96,
+        delay: i * 0.17, dur: dur * 0.96,
         reach: reach * (0.86 + i * 0.12),
         spin: i % 2 === 0 ? 1.15 : -1.15,
-        tier,
+        tier, damage: st.damage || 5, knockback: st.knockback || 230,
       });
     }
   }
   cloister.castT = 0;
   cloister.castDir = hero.facing;
 }
+
 function stepCloisterWeapons(dt) {
   if (!cloister.wp) return;
   if (cloister.castT >= 0) {
@@ -3765,10 +4165,10 @@ function stepCloisterWeapons(dt) {
     cloister.lanceCd -= dt;
     if (cloister.lanceCd <= 0) {
       fireGlacialLance();
-      cloister.lanceCd = Math.max(0.22, lanceSt.cooldown || 0.95);
+      cloister.lanceCd = Math.max(0.20, lanceSt.cooldown || 0.90);
     }
   }
-  // Advance active Glacial Lances
+  // Advance active Glacial Lances & hit Frostspire Conclave enemies
   for (let i = cloister.lances.length - 1; i >= 0; i--) {
     const l = cloister.lances[i];
     l.px = l.x; l.py = l.y;
@@ -3778,48 +4178,65 @@ function stepCloisterWeapons(dt) {
     l.moteAcc += dt;
     if (l.moteAcc >= 0.032) {
       l.moteAcc = 0;
-      const jitter = (hash01(tick + i * 13, Math.round(l.x), Math.round(l.y)) - 0.5) * 10;
-      spawnCloisterMote(
-        l.x - Math.cos(l.ang) * 26 + Math.sin(l.ang) * jitter,
-        l.y - Math.sin(l.ang) * 26 - Math.cos(l.ang) * jitter,
-        -l.vx * 0.08, -l.vy * 0.08 - 8,
-        2.3, i % 2 === 0 ? "#a8f2ff" : "#5ac4ff", 0.22
-      );
+      spawnCloisterMote(l.x - Math.cos(l.ang) * 18, l.y - Math.sin(l.ang) * 18, -l.vx * 0.08, -l.vy * 0.08, 2.4 * l.scale, "#9eeeff", 0.20);
     }
-    const hitWall = !isWalkableAt(l.x, l.y);
-    if (hitWall || l.travel >= l.maxRange) {
-      spawnCloisterFrostBurst(l.x, l.y, hitWall ? 9 : 6, hitWall ? 0.85 : 0.6);
+    let expired = false;
+    for (let j = 0; j < enemies.length; j++) {
+      const e = enemies[j];
+      if (e.dead || l.hitIds.has(e.id)) continue;
+      const ex = e.x, ey = e.y - e.info.h * 0.44;
+      const hr = e.r + 16 * l.scale;
+      const dx = l.x - ex, dy = l.y - ey;
+      if (dx * dx + dy * dy <= hr * hr) {
+        l.hitIds.add(e.id);
+        damageCloisterEnemy(e, l.damage, l.x - l.vx * 0.02, l.y - l.vy * 0.02, l.knockback);
+        l.pierceLeft--;
+        if (l.pierceLeft <= 0) { expired = true; break; }
+      }
+    }
+    if (expired || l.travel >= l.maxRange || !isWalkableAt(l.x, l.y)) {
+      spawnCloisterFrostBurst(l.x, l.y, 7, 0.72);
       cloister.lances.splice(i, 1);
     }
   }
-  // 2. Frostbite Ring orbiting gothic crystal mirror shards
+
+  // 2. Frostbite Ring orbiting crystal shards + contact damage
   const ringSt = cloisterWeaponStats("ring");
   cloister.ringPts.length = 0;
   if (ringSt) {
     const vis = cloisterWeaponVisual("ring");
-    cloister.ringAngle = (cloister.ringAngle + (ringSt.speed || 2.5) * dt) % (Math.PI * 2);
     const count = Math.max(1, Math.round(ringSt.count || 3));
-    const rx = (ringSt.reach || 84) * (ringSt.area || 1);
-    const ry = rx * 0.56; // subtle top-down perspective ellipse around Vespera
+    const reach = (ringSt.reach || 84) * (ringSt.area || 1);
+    const rotSpd = ringSt.speed || 2.45;
+    cloister.ringAngle = (cloister.ringAngle + rotSpd * dt) % (Math.PI * 2);
     const cy = hero.y - VESPERA_H * 0.34;
-    const sc = vis.scale || 1;
+    const sc = 0.92 + 0.14 * (vis.scale || 1);
     for (let i = 0; i < count; i++) {
       const a = cloister.ringAngle + (i / count) * Math.PI * 2;
-      const sx = hero.x + Math.cos(a) * rx;
-      const sy = cy + Math.sin(a) * ry;
+      const sx = hero.x + Math.cos(a) * reach;
+      const sy = cy + Math.sin(a) * reach * 0.56;
       cloister.ringPts.push({ x: sx, y: sy, a, behind: Math.sin(a) < 0, scale: sc });
-      if ((tick + i * 3) % 7 === 0) {
-        spawnCloisterMote(sx, sy, -Math.sin(a) * 18, Math.cos(a) * 10 - 10, 2.0, "#9beeff", 0.24);
+      // Damage any enemy touched by this shard
+      for (let j = 0; j < enemies.length; j++) {
+        const e = enemies[j];
+        if (e.dead || e.ringHitCd > 0) continue;
+        const dx = sx - e.x, dy = sy - (e.y - e.info.h * 0.44);
+        const hr = e.r + 18 * sc;
+        if (dx * dx + dy * dy <= hr * hr) {
+          e.ringHitCd = Math.max(0.18, ringSt.cooldown || 0.38);
+          damageCloisterEnemy(e, ringSt.damage || 3, hero.x, hero.y, ringSt.knockback || 155);
+        }
       }
     }
   }
-  // 3. Shatter Nova periodic expanding cryo-crystal ring
+
+  // 3. Shatter Nova expanding shockwaves + wavefront damage
   const novaSt = cloisterWeaponStats("nova");
   if (novaSt) {
     cloister.novaCd -= dt;
     if (cloister.novaCd <= 0) {
       fireShatterNova();
-      cloister.novaCd = Math.max(0.85, novaSt.cooldown || 2.5);
+      cloister.novaCd = Math.max(0.75, novaSt.cooldown || 2.75);
     }
   }
   for (let i = cloister.novaQueue.length - 1; i >= 0; i--) {
@@ -3829,43 +4246,212 @@ function stepCloisterWeapons(dt) {
       cloister.novas.push({
         x: hero.x, y: hero.y - VESPERA_H * 0.22,
         t: 0, dur: q.dur, reach: q.reach,
-        rot0: (cloister.novasFired * 0.65) % (Math.PI * 2),
+        rot0: (cloister.novasFired * 0.55) % (Math.PI * 2),
         spin: q.spin, tier: q.tier,
+        damage: q.damage, knockback: q.knockback,
+        hitIds: new Set(),
       });
       cloister.novasFired++;
+      spawnCloisterFrostBurst(hero.x, hero.y - VESPERA_H * 0.22, 10, 1.0);
       cloister.novaQueue.splice(i, 1);
     }
   }
   for (let i = cloister.novas.length - 1; i >= 0; i--) {
     const n = cloister.novas[i];
     n.t += dt;
+    const u = clamp(n.t / n.dur, 0, 1);
+    const ease = 1 - Math.pow(1 - u, 2.4);
+    const curR = n.reach * (0.24 + 0.76 * ease);
+    for (let j = 0; j < enemies.length; j++) {
+      const e = enemies[j];
+      if (e.dead || n.hitIds.has(e.id)) continue;
+      const d = Math.hypot(e.x - n.x, (e.y - e.info.h * 0.35) - n.y);
+      if (d <= curR + e.r) {
+        n.hitIds.add(e.id);
+        damageCloisterEnemy(e, n.damage, n.x, n.y, n.knockback);
+      }
+    }
     if (n.t >= n.dur) cloister.novas.splice(i, 1);
   }
-  // 4. Advance frost motes
+
+  // 4. Advance frost motes & floating popups
   for (let i = cloister.motes.length - 1; i >= 0; i--) {
     const m = cloister.motes[i];
     m.t += dt;
-    m.x += m.vx * dt;
-    m.y += m.vy * dt;
-    m.vx *= 0.94;
-    m.vy *= 0.94;
+    m.x += m.vx * dt; m.y += m.vy * dt;
+    m.vx *= 0.94; m.vy *= 0.94;
     if (m.t >= m.life) cloister.motes.splice(i, 1);
   }
+  for (let i = cloister.popups.length - 1; i >= 0; i--) {
+    cloister.popups[i].t += dt;
+    if (cloister.popups[i].t >= 0.78) cloister.popups.splice(i, 1);
+  }
+}
+
+// ---------- Stage 2: Vespera's Gothic Level-Up Cards & Death Screen ----------
+function cloisterCardText(c) {
+  const id = c.targetId || c.id;
+  if (c.kind === "evolution") return "EVOLVED: " + String(c.name || id).toUpperCase();
+  if (id === "lance") return c.isNew ? "NEW: PIERCING ICE SPEAR" : "MORE LANCES + PIERCE · LV " + (c.toLevel || (cloisterWeaponLevel("lance") + 1));
+  if (id === "ring") return c.isNew ? "NEW: ORBITING MIRROR SHARDS" : "+1 SHARD + FASTER ORBIT · LV " + (c.toLevel || (cloisterWeaponLevel("ring") + 1));
+  if (id === "nova") return c.isNew ? "NEW: RADIAL CRYO SHOCKWAVE" : "WIDER + CHAINED NOVA · LV " + (c.toLevel || (cloisterWeaponLevel("nova") + 1));
+  if (id === "might") return "+12% FROST MIGHT";
+  if (id === "haste") return "+8% HASTE & MOVE SPEED";
+  if (id === "magnet") return "+10% AREA & +18% GEM PULL";
+  if (id === "heart") return "+2 MAX HP, HEAL 2, +8% ARMOR";
+  if (id === "elixir" || c.kind === "fallback") return "INSTANT HEAL +5 HP";
+  return String(c.description || c.name || "");
+}
+function openCloisterLevelUp() {
+  if (!cloister.wp) return;
+  let choices = [];
+  try { choices = cloister.wp.draftChoices({ count: 3, rng: E.rng }) || []; } catch (err) { choices = []; }
+  if (!choices.length) {
+    cloister.levelQueue = Math.max(0, cloister.levelQueue - 1);
+    hero.hp = Math.min(hero.maxHp, hero.hp + 4);
+    return;
+  }
+  cloister.cards = choices;
+  luPointer.clicked = null;
+  mode = "levelup";
+}
+function pickCloisterCard(i) {
+  if (!cloister.cards || !cloister.cards[i] || !cloister.wp) return false;
+  const c = cloister.cards[i];
+  try { cloister.wp.applyPick(c); } catch (err) { /* ignore invalid pick */ }
+  const id = c.targetId || c.id;
+  if (id === "heart") {
+    hero.maxHp += 2;
+    hero.hp = Math.min(hero.maxHp, hero.hp + 2);
+  }
+  if (id === "elixir" || c.kind === "fallback") {
+    hero.hp = Math.min(hero.maxHp, hero.hp + 5);
+  }
+  const tierNames = (VESPERA_CFG && VESPERA_CFG.tierNames) || {};
+  const baseId = id === "boreal_cataclysm" ? "lance" : id === "empress_crown" ? "ring" : id === "eternal_winter" ? "nova" : id;
+  const t = cloisterWeaponTier(baseId);
+  if (c.kind === "evolution") cloisterBanner("EVOLVED · " + String(c.name || id).toUpperCase(), 2.2);
+  else if (tierNames[id] && t > 0) cloisterBanner(tierNames[id][t] + "  LV " + t, 1.8);
+  else cloisterBanner(String((CLOISTER_CARD_INFO[id] && CLOISTER_CARD_INFO[id].name) || c.name || id).toUpperCase(), 1.6);
+  cloister.cards = null;
+  cloister.levelQueue = Math.max(0, cloister.levelQueue - 1);
+  luPointer.clicked = null;
+  mode = "play";
+  if (cloister.levelQueue > 0) openCloisterLevelUp();
+  return true;
+}
+function cloisterFrostPactAvailable() {
+  return cloister.revivesUsed < 1;
+}
+function retryCloisterRun() {
+  enemies.length = 0;
+  cloister.lances.length = 0;
+  cloister.novas.length = 0;
+  cloister.novaQueue.length = 0;
+  cloister.orbs.length = 0;
+  cloister.afterimages.length = 0;
+  cloister.gems.length = 0;
+  cloister.motes.length = 0;
+  cloister.popups.length = 0;
+  cloister.cards = null;
+  cloister.levelQueue = 0;
+  cloister.kills = 0;
+  cloister.revivesUsed = 0;
+  cloister.ringIdx = 0;
+  cloister.spawnT = 0.5;
+  cloister.heroIframe = 1.0;
+  cloister.heroHurtT = 0;
+  combat.time = 0;
+  hero.maxHp = (VESPERA_CFG && VESPERA_CFG.maxHp) || 20;
+  hero.hp = hero.maxHp;
+  hero.x = hero.px = stageMap.start.x;
+  hero.y = hero.py = stageMap.start.y;
+  hero.vx = 0; hero.vy = 0; hero.facing = 1; hero.moving = false;
+  cloister.xp = createXp({});
+  cloister.wp = VESPERA_CFG && VESPERA_CFG.weaponConfig ? createWeaponProgression(VESPERA_CFG.weaponConfig) : null;
+  if (cloister.wp) {
+    const starter = (VESPERA_CFG && VESPERA_CFG.starterWeapon) || "lance";
+    grantCloisterWeapon(starter, WEAPONS_ALL_PARAM ? 3 : 1);
+    if (WEAPONS_ALL_PARAM) { grantCloisterWeapon("ring", 3); grantCloisterWeapon("nova", 3); }
+  }
+  cam.jumpTo(hero.x, hero.y - VESPERA_H * 0.35);
+  prevCamX = cam.x; prevCamY = cam.y;
+  luPointer.clicked = null; deathPointer.clicked = null;
+  mode = "play";
+  cloisterBanner("THE GLACIAL CLOISTER · FRESH RUN", 1.8);
+  return true;
+}
+function reviveCloisterRun() {
+  if (!cloisterFrostPactAvailable()) return false;
+  cloister.revivesUsed++;
+  hero.hp = hero.maxHp;
+  cloister.heroIframe = 2.2;
+  cloister.heroHurtT = 0;
+  cloister.orbs.length = 0;
+  // Clearing frost pulse pushes nearby enemies away
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    const d = Math.hypot(e.x - hero.x, e.y - hero.y);
+    if (d > 240) continue;
+    const dir = norm(e.x - hero.x, e.y - hero.y);
+    const push = 160 + (1 - d / 240) * 140;
+    e.kbVx += dir.x * push;
+    e.kbVy += dir.y * push;
+  }
+  spawnCloisterFrostBurst(hero.x, hero.y - VESPERA_H * 0.35, 20, 1.6);
+  cloisterPopup(hero.x, hero.y - VESPERA_H - 10, "FROST PACT!", "#9eeeff");
+  luPointer.clicked = null; deathPointer.clicked = null;
+  mode = "play";
+  return true;
 }
 
 function stepCloister(dt) {
   tick++;
+  if (mode === "levelup") {
+    if (input.pressed("choose1")) { pickCloisterCard(0); return; }
+    if (input.pressed("choose2")) { pickCloisterCard(1); return; }
+    if (input.pressed("choose3")) { pickCloisterCard(2); return; }
+    if (luPointer.clicked) {
+      const { x, y } = luPointer.clicked; luPointer.clicked = null;
+      const cards = cloister.cards || [];
+      for (let i = 0; i < cards.length; i++) {
+        const r = levelCardRect(i);
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { pickCloisterCard(i); return; }
+      }
+    }
+    return;
+  }
+  if (mode === "over") {
+    if (input.pressed("choose1") || input.pressed("restart")) { retryCloisterRun(); return; }
+    if ((input.pressed("choose2") || input.pressed("interact")) && cloisterFrostPactAvailable()) { reviveCloisterRun(); return; }
+    if (deathPointer.clicked) {
+      const { x, y } = deathPointer.clicked; deathPointer.clicked = null;
+      const idx = deathChoiceAt(x, y);
+      if (idx === 0) retryCloisterRun();
+      else if (idx === 1 && cloisterFrostPactAvailable()) reviveCloisterRun();
+    }
+    return;
+  }
+  if (cloister.hitstopT > 0) {
+    cloister.hitstopT = Math.max(0, cloister.hitstopT - dt);
+    return;
+  }
   combat.time += dt;
-  if (cloister.musicOn) music.update(mode, dt); // stays silent unless toggled on with M
+  if (cloister.heroIframe > 0) cloister.heroIframe = Math.max(0, cloister.heroIframe - dt);
+  if (cloister.heroHurtT > 0) cloister.heroHurtT = Math.max(0, cloister.heroHurtT - dt);
+  if (cloister.bannerT > 0) cloister.bannerT = Math.max(0, cloister.bannerT - dt);
+
   hero.px = hero.x; hero.py = hero.y;
   prevCamX = cam.x; prevCamY = cam.y;
+  const mods = cloisterPassiveMods();
+  const moveSpd = HERO_SPEED * (1 + mods.moveSpeed);
   const mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
   const my = (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
   const dir = norm(mx, my);
   const moving = dir.len > 0;
   const k = 1 - Math.exp(-(moving ? 18 : 24) * dt);
-  hero.vx = lerp(hero.vx, dir.x * HERO_SPEED, k);
-  hero.vy = lerp(hero.vy, dir.y * HERO_SPEED, k);
+  hero.vx = lerp(hero.vx, dir.x * moveSpd, k);
+  hero.vy = lerp(hero.vy, dir.y * moveSpd, k);
   if (!moving && Math.abs(hero.vx) < 1 && Math.abs(hero.vy) < 1) { hero.vx = 0; hero.vy = 0; }
   const nx = clamp(hero.x + hero.vx * dt, HERO_RADIUS, MAP_W - HERO_RADIUS);
   const ny = clamp(hero.y + hero.vy * dt, HERO_RADIUS, MAP_H - HERO_RADIUS);
@@ -3876,11 +4462,17 @@ function stepCloister(dt) {
   else { cloister.aimX = hero.facing; cloister.aimY = 0; }
   hero.moving = moving;
   if (moving) hero.walkT += dt;
+
+  stepCloisterSpawns(dt);
+  stepCloisterEnemies(dt);
   stepCloisterWeapons(dt);
+  stepCloisterPickups(dt);
+
   cam.follow(hero.x, hero.y - VESPERA_H * 0.35);
   cam.pan(dt, 0, 0);
 }
 
+// ---------- Stage 2: Rendering (Pure Raw Sprites, Zero Raw Canvas Calls) ----------
 function drawVespera(hx, hy) {
   const img = IMG.vespera;
   if (!img) return;
@@ -3894,20 +4486,116 @@ function drawVespera(hx, hy) {
   resetMesh(mesh);
   const flip = hero.facing < 0 ? -1 : 1;
   const t = combat.time;
-  // Smooth idle/walk breathing & dress/hair sway via Mesh Deformer v1.1 (feet pinned at anchorY = 1)
   const breathe = (hero.moving ? 0.022 : 0.018) * Math.sin(t * (hero.moving ? 7.5 : 2.6));
   const swayBend = (hero.moving ? 0.042 * Math.sin(hero.walkT * 10.5) : 0.020 * Math.sin(t * 2.1));
   const leanAngle = hero.moving ? 0.038 * Math.sin(hero.walkT * 5.5) : 0.012 * Math.sin(t * 1.7);
   applyBendSway(mesh, { angle: leanAngle, bend: swayBend, breathe, anchorY: 1 });
-  // Subtle cast recoil/pulse when firing Glacial Lance or Shatter Nova
   if (cloister.castT >= 0) {
     applySwingFollowThrough(mesh, { dirX: cloister.castDir * flip, intensity: 0.42, phase: cloister.castT, anchorY: 1 });
+  }
+  if (cloister.heroHurtT > 0) {
+    applyHitRecoil(mesh, { dirX: -flip, intensity: 0.5, phase: (0.24 - cloister.heroHurtT) / 0.24, anchorY: 1 });
   }
   // Pure raw sprite: zero white outline, zero wash, zero tint, zero flash.
   withTransform(ctx, hx, hy, 0, flip, 1, () => {
     const st = drawDeformedSprite(ctx, img, mesh, { x: -w / 2, y: -VESPERA_H - Math.abs(bob), w, h: VESPERA_H }, { uvInsetPx: 1, clampUV: true });
     cloister.meshDrawn = st && st.drawn ? st.drawn : 0;
   });
+}
+
+function drawCloisterTelegraphs(vx, vy) {
+  const fill = VESPERA_PAL.telegraphFill || "rgba(72, 188, 255, 0.22)";
+  const border = VESPERA_PAL.telegraphBorder || "#8ee8ff";
+  const warn = VESPERA_PAL.telegraphWarn || "#c8f6ff";
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.dead || e.state !== "windup") continue;
+    if (!inView(e.x - 260, e.y - 260, e.x + 260, e.y + 260, vx, vy, 60)) continue;
+    if (e.role === "bruiser") {
+      // Glacial Golem Frost-Quake Slam expanding ring telegraph
+      const u = clamp(e.stateT / e.st.slamWindup, 0, 1);
+      const R = e.st.slamRadius;
+      drawEllipseStroke(ctx, e.x, e.y - 4, R, R * 0.62, { color: border, width: 2.2, alpha: 0.85 });
+      drawEllipseStroke(ctx, e.x, e.y - 4, R * u, R * 0.62 * u, { color: warn, width: 3.0, alpha: 0.92 });
+    } else if (e.role === "dasher") {
+      // Shardslayer Frost-Lane Dash telegraph
+      const u = clamp(e.stateT / e.st.dashWindup, 0, 1);
+      const len = e.st.dashLen || 235;
+      const w = e.st.dashWidth || 34;
+      const ang = Math.atan2(e.dashDy, e.dashDx);
+      withTransform(ctx, e.dashX0, e.dashY0 - 8, ang, 1, 1, () => {
+        drawRect(ctx, 0, -w * 0.5, len, w, fill, 0.55 + u * 0.35);
+        drawRect(ctx, 0, -w * 0.24, len * u, w * 0.48, warn, 0.35);
+        drawStrokeRect(ctx, 0, -w * 0.5, len, w, { color: border, width: 1.8 });
+      });
+    } else if (e.role === "ranged") {
+      // Mirror-Seer frost charge halo
+      const u = clamp(e.stateT / e.st.castWindup, 0, 1);
+      const r = 16 + (1 - u) * 20;
+      drawEllipseStroke(ctx, e.x, e.y - e.info.h * 0.46, r, r, { color: warn, width: 2, alpha: 0.78 });
+    }
+  }
+}
+
+function drawCloisterGems(vx, vy) {
+  for (let i = 0; i < cloister.gems.length; i++) {
+    const g = cloister.gems[i];
+    if (!inView(g.x - 24, g.y - 36, g.x + 24, g.y + 16, vx, vy, 30)) continue;
+    const img = IMG[g.sprite];
+    if (!img) continue;
+    const bob = Math.sin(combat.time * 5 + g.x * 0.05) * 3;
+    const h = g.kind === "heal" ? 28 : 22;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const w = h * (iw / ih);
+    if (IMG.shadow) drawDecal(ctx, IMG.shadow, Math.round(g.x), Math.round(g.y) + 4, 18, 8, 0.38);
+    drawSprite(ctx, img, g.x, g.y - h * 0.5 + bob, { w, h });
+  }
+}
+
+function drawCloisterAfterimages(vx, vy) {
+  for (let i = 0; i < cloister.afterimages.length; i++) {
+    const af = cloister.afterimages[i];
+    if (!inView(af.x - 60, af.y - af.h - 20, af.x + 60, af.y + 20, vx, vy, 40)) continue;
+    const img = IMG[af.sprite];
+    if (!img) continue;
+    const alpha = clamp(1 - af.t / af.life, 0, 1) * 0.38;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const w = af.h * (iw / ih);
+    drawSprite(ctx, img, af.x, af.y - af.h * 0.5, { w, h: af.h, flipX: af.facing < 0, alpha });
+  }
+}
+
+function drawCloisterEnemy(e, a) {
+  const ex = lerp(e.px, e.x, a), ey = lerp(e.py, e.y, a);
+  const img = IMG[e.info.sprite];
+  if (!img) return;
+  const sw = Math.max(30, e.r * 2.2);
+  if (IMG.shadow) drawDecal(ctx, IMG.shadow, Math.round(ex), Math.round(ey) + 3, sw, Math.round(sw * 0.42), 0.52);
+  const hop = e.info.hop ? Math.abs(Math.sin(e.hopPhase)) * e.info.hop.height : 0;
+  const recoilLift = e.hurtT > 0 ? Math.sin((e.hurtT / 0.14) * Math.PI) * 5 : 0;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const h = e.info.h;
+  const w = h * (iw / ih);
+  // Pure raw sprite: zero white outline, zero wash, zero tint, zero flash.
+  drawSprite(ctx, img, ex, ey - h * 0.5 - hop - recoilLift, { w, h, flipX: e.facing < 0 });
+  if (e.hp < e.maxHp) {
+    const bw = Math.min(54, Math.max(28, e.r * 1.9));
+    drawBar(ctx, ex - bw * 0.5, ey - h - 10, bw, 4, e.hp / e.maxHp, { bg: "rgba(5, 12, 26, 0.85)", fill: "#6cd8ff" });
+  }
+}
+
+function drawCloisterOrbs(a, vx, vy) {
+  const img = IMG.fxFrostOrb;
+  if (!img || !cloister.orbs.length) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  for (let i = 0; i < cloister.orbs.length; i++) {
+    const o = cloister.orbs[i];
+    const ox = lerp(o.px, o.x, a), oy = lerp(o.py, o.y, a);
+    if (!inView(ox - 32, oy - 32, ox + 32, oy + 32, vx, vy, 30)) continue;
+    const h = 30;
+    const w = h * (iw / ih);
+    drawSprite(ctx, img, ox, oy, { w, h, rot: o.rot });
+  }
 }
 
 function drawCloisterNovas(vx, vy) {
@@ -3923,11 +4611,7 @@ function drawCloisterNovas(vx, vy) {
     const alpha = u < 0.14 ? (u / 0.14) * 0.94 : (1 - (u - 0.14) / 0.86) * 0.94;
     const d = radius * 2;
     const h = d * (ih / iw);
-    drawSprite(ctx, img, n.x, n.y, {
-      w: d, h,
-      rot: n.rot0 + n.spin * u,
-      alpha: clamp(alpha, 0, 1),
-    });
+    drawSprite(ctx, img, n.x, n.y, { w: d, h, rot: n.rot0 + n.spin * u, alpha: clamp(alpha, 0, 1) });
   }
 }
 
@@ -3969,6 +4653,119 @@ function drawCloisterMotes(vx, vy) {
   }
 }
 
+function drawCloisterLevelUpCards() {
+  const p = VESPERA_PAL;
+  const xs = cloister.xp ? cloister.xp.snapshot() : { level: 1 };
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(3, 8, 18, 0.62)");
+  nameTag(ctx, VIEW_W / 2, 72, "LEVEL " + xs.level + "  -  CHOOSE A FROST UPGRADE", "#9eeeff", { font: "bold 24px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 96, "PRESS 1 / 2 / 3 OR CLICK A CARD", "#b8daf2", { font: "12px Georgia, serif" });
+
+  // Left Gothic Portrait Card (Vespera animated 12-frame strip)
+  const port = LU_PORT;
+  drawRect(ctx, port.x, port.y, port.w, port.h, p.cardBg || "rgba(6, 14, 30, 0.96)");
+  drawStrokeRect(ctx, port.x, port.y, port.w, port.h, { color: p.cardBorder || "#5b98c6", width: 2 });
+  drawStrokeRect(ctx, port.x + 4, port.y + 4, port.w - 8, port.h - 8, { color: "rgba(154, 216, 255, 0.45)", width: 1 });
+  const vArt = IMG.waifuVespera;
+  const aw = 162, ah = Math.round(aw * WAIFU_LAYOUT_ASPECT);
+  const ax = port.x + (port.w - aw) / 2, ay = port.y + 8;
+  drawRect(ctx, ax, ay, aw, ah, "#050b18");
+  if (vArt) {
+    const wf = waifuStripFrame(vArt);
+    drawSpriteFrame(ctx, vArt, cardAnimFrame(), wf.fw, wf.fh, ax + aw / 2, ay + ah / 2, { w: aw, h: ah });
+  }
+  drawStrokeRect(ctx, ax - 1, ay - 1, aw + 2, ah + 2, { color: "#8ad4ff", width: 2 });
+  nameTag(ctx, port.x + port.w / 2, port.y + 252, "VESPERA", "#e6f6ff", { font: "bold 15px Georgia, serif" });
+  nameTag(ctx, port.x + port.w / 2, port.y + 276, "LEVEL " + xs.level, "#8ad4ff", { font: "11px Georgia, serif" });
+
+  // 3 Gothic Sapphire-and-Silver Upgrade Cards
+  const cards = cloister.cards || [];
+  const ptr = levelUpPointer();
+  const frame = cardAnimFrame();
+  for (let i = 0; i < cards.length; i++) {
+    const c = cards[i];
+    const r = levelCardRect(i), x = r.x, y = r.y, cw = r.w, ch = r.h;
+    const isEvo = c.kind === "evolution";
+    const hover = ptr.active && ptr.x >= x && ptr.x <= x + cw && ptr.y >= y && ptr.y <= y + ch;
+    drawRect(ctx, x, y, cw, ch, isEvo ? (p.cardEvoBg || "rgba(10, 28, 56, 0.97)") : (p.cardBg || "rgba(6, 14, 30, 0.96)"));
+    drawStrokeRect(ctx, x, y, cw, ch, { color: isEvo ? (p.cardEvoBorder || "#9beeff") : (hover ? (p.cardHover || "#c8f4ff") : (p.cardBorder || "#5b98c6")), width: isEvo ? 3 : 2 });
+    if (isEvo) drawStrokeRect(ctx, x + 4, y + 4, cw - 8, ch - 8, { color: "#4ac4ff", width: 1.5 });
+    const id = c.targetId || c.id;
+    const info = CLOISTER_CARD_INFO[id] || { name: String(c.name || id).toUpperCase(), icon: "fxGlacialLance" };
+    const art = IMG[CLOISTER_CARD_ART[id]] || (c.kind === "fallback" ? IMG.cardElixir : null);
+    const caw = cw - 16, cah = Math.round(caw * CARD_LAYOUT_ASPECT);
+    const cax = x + 8, cay = y + 8;
+    drawRect(ctx, cax, cay, caw, cah, "#050b18");
+    if (art) {
+      const cf = cardStripFrame(art);
+      drawSpriteFrame(ctx, art, frame, cf.fw, cf.fh, cax + caw / 2, cay + cah / 2, { w: caw, h: cah });
+    } else {
+      const icon = IMG[info.icon];
+      if (icon) {
+        const iw = icon.naturalWidth || icon.width, ih = icon.naturalHeight || icon.height;
+        const sc = Math.min(120 / iw, 120 / ih);
+        drawSprite(ctx, icon, cax + caw / 2, cay + cah / 2, { w: iw * sc, h: ih * sc });
+      }
+    }
+    drawStrokeRect(ctx, cax - 1, cay - 1, caw + 2, cah + 2, { color: isEvo ? "#9beeff" : (hover ? "#d8f8ff" : "#6cb4e4"), width: 2 });
+    // Key badge
+    drawRect(ctx, x + 12, y + 12, 26, 22, isEvo ? "#14487a" : "#0b2242");
+    drawStrokeRect(ctx, x + 12, y + 12, 26, 22, { color: isEvo ? "#b8f4ff" : "#7cc4f0", width: 1.5 });
+    nameTag(ctx, x + 25, y + 23, String(i + 1), "#eaf8ff", { font: "bold 13px Georgia, serif" });
+    if (isEvo) {
+      drawRect(ctx, x + cw - 132, y + 12, 120, 22, "#124270");
+      drawStrokeRect(ctx, x + cw - 132, y + 12, 120, 22, { color: "#b8f4ff", width: 1.5 });
+      nameTag(ctx, x + cw - 72, y + 23, "EVOLUTION READY!", "#eafaff", { font: "bold 10px Georgia, serif" });
+    }
+    nameTag(ctx, x + cw / 2, y + 206, info.name, isEvo ? "#d8faff" : "#e6f6ff", { font: "bold 15px Georgia, serif" });
+    drawRect(ctx, x + 16, y + 222, cw - 32, 1, isEvo ? "rgba(155,238,255,0.65)" : "rgba(108,180,228,0.45)");
+    nameTag(ctx, x + cw / 2, y + 246, cloisterCardText(c), "#9ad8ff", { font: "11px Georgia, serif" });
+    nameTag(ctx, x + cw / 2, y + 288, "PRESS " + (i + 1), "#7ce4ff", { font: "bold 12px Georgia, serif" });
+  }
+}
+
+function drawCloisterDeathChoice() {
+  const p = VESPERA_PAL;
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(3, 8, 18, 0.76)");
+  const px = 110, py = 44, pw = 740, ph = 456;
+  drawRect(ctx, px, py, pw, ph, p.cardBg || "rgba(6, 14, 30, 0.96)");
+  drawStrokeRect(ctx, px, py, pw, ph, { color: p.cardBorder || "#5b98c6", width: 2 });
+  drawStrokeRect(ctx, px + 5, py + 5, pw - 10, ph - 10, { color: "rgba(154, 216, 255, 0.4)", width: 1 });
+  nameTag(ctx, VIEW_W / 2, py + 44, "VESPERA HAS FALLEN", "#8ad8ff", { font: "bold 32px Georgia, serif" });
+  const xs = cloister.xp ? cloister.xp.snapshot() : { level: 1 };
+  nameTag(ctx, VIEW_W / 2, py + 86, "TIME " + fmtRunTime(combat.time) + "     LEVEL " + xs.level + "     KILLS " + cloister.kills, "#d8f2ff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 114, "THE GLACIAL CLOISTER · FROSTSPIRE CONCLAVE", "#8ec4e8", { font: "13px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 140, "CHOOSE YOUR FATE", "#b8e6ff", { font: "bold 13px Georgia, serif" });
+  const ptr = levelUpPointer();
+  for (let i = 0; i < 2; i++) {
+    const r = deathCardRect(i), x = r.x, y = r.y, cw = r.w, ch = r.h, cx = x + cw / 2;
+    const spent = i === 1 && !cloisterFrostPactAvailable();
+    const hover = !spent && ptr.active && deathChoiceAt(ptr.x, ptr.y) === i;
+    drawRect(ctx, x, y, cw, ch, spent ? "rgba(8, 12, 20, 0.96)" : (i === 1 ? "rgba(10, 28, 54, 0.97)" : "rgba(6, 16, 34, 0.96)"));
+    drawStrokeRect(ctx, x, y, cw, ch, { color: spent ? "#3d4e5e" : (hover ? "#d8f8ff" : (i === 1 ? "#8ad8ff" : "#5b98c6")), width: hover ? 3 : 2 });
+    const bx = cx, by = y + 44;
+    drawRect(ctx, bx - 20, by - 20, 40, 40, spent ? "rgba(22, 30, 40, 0.9)" : "rgba(14, 48, 86, 0.95)");
+    drawStrokeRect(ctx, bx - 20, by - 20, 40, 40, { color: spent ? "#506478" : "#9ad8ff", width: 2 });
+    nameTag(ctx, bx, by, String(i + 1), spent ? "#7a8ea0" : "#eaf8ff", { font: "bold 24px Georgia, serif" });
+    if (i === 0) {
+      nameTag(ctx, cx, y + 98, "RETRY RUN", "#9eeeff", { font: "bold 26px Georgia, serif" });
+      nameTag(ctx, cx, y + 132, "START A FRESH RUN", "#d8f2ff", { font: "bold 14px Georgia, serif" });
+      nameTag(ctx, cx, y + 158, "FULL HP  -  LEVEL 1  -  GLACIAL LANCE", "#8ec4e8", { font: "13px Georgia, serif" });
+      nameTag(ctx, cx, y + 222, "PRESS [1] OR [R]  -  OR CLICK", "#9ad8ff", { font: "bold 13px Georgia, serif" });
+    } else if (!spent) {
+      nameTag(ctx, cx, y + 98, "FROST PACT", "#7ce4ff", { font: "bold 26px Georgia, serif" });
+      nameTag(ctx, cx, y + 124, "REVIVE", "#c8f6ff", { font: "bold 18px Georgia, serif" });
+      nameTag(ctx, cx, y + 156, "1 PER RUN  -  KEEPS LEVEL & WEAPONS", "#d8f2ff", { font: "bold 13px Georgia, serif" });
+      nameTag(ctx, cx, y + 180, "FULL HP  -  2.2s WARD  -  CRYO PULSE", "#8ec4e8", { font: "12px Georgia, serif" });
+      nameTag(ctx, cx, y + 222, "PRESS [2] OR [E]  -  OR CLICK", "#9ad8ff", { font: "bold 13px Georgia, serif" });
+    } else {
+      nameTag(ctx, cx, y + 98, "FROST PACT", "#60768a", { font: "bold 26px Georgia, serif" });
+      nameTag(ctx, cx, y + 130, "PACT SPENT", "#7e96aa", { font: "bold 20px Georgia, serif" });
+      nameTag(ctx, cx, y + 160, "ALREADY USED THIS RUN", "#60768a", { font: "13px Georgia, serif" });
+      nameTag(ctx, cx, y + 222, "CHOOSE RETRY RUN", "#60768a", { font: "bold 13px Georgia, serif" });
+    }
+  }
+}
+
 function drawCloisterMinimap(hx, hy) {
   const p = VESPERA_PAL;
   if (minimapCache) drawSprite(ctx, minimapCache, MM_X - MM_PAD, MM_Y - MM_PAD, { anchorX: 0, anchorY: 0, w: MM_W + MM_PAD * 2, h: MM_H + MM_PAD * 2 });
@@ -3987,17 +4784,16 @@ function drawCloisterMinimap(hx, hy) {
 function drawCloisterHud() {
   const p = VESPERA_PAL;
   const xs = cloister.xp ? cloister.xp.snapshot() : { level: 1, progress: 0 };
-  // Top-left midnight-sapphire & frost-silver HP / XP / Stage panel
-  drawRect(ctx, 12, 12, 248, 56, p.hudBg || "rgba(5, 11, 24, 0.84)");
-  drawStrokeRect(ctx, 12, 12, 248, 56, { color: p.hudBorder || "#6ca8d4", width: 1.4 });
-  drawStrokeRect(ctx, 14, 14, 244, 52, { color: p.hudInnerBorder || "#2b5c8a", width: 0.8 });
-  drawBar(ctx, 20, 19, 232, 14, hero.hp / hero.maxHp, { bg: p.hpBg || "rgba(8, 22, 42, 0.94)", fill: p.hpFill || "#2f94d4" });
-  nameTag(ctx, 136, 26, Math.ceil(hero.hp) + " / " + hero.maxHp, p.hpText || "#eaf7ff", { font: "bold 10px Georgia, serif" });
-  drawBar(ctx, 20, 38, 232, 8, xs.progress, { bg: p.xpBg || "rgba(6, 18, 34, 0.92)", fill: p.xpFill || "#7ce4ff" });
-  nameTag(ctx, 20, 56, "LV " + xs.level, p.hudAccent || "#b8e6ff", { font: "bold 10px Georgia, serif", align: "left" });
-  nameTag(ctx, 252, 56, STAGE.subtitle, p.hudSub || "#8ec4e8", { font: "bold 9px Georgia, serif", align: "right" });
+  drawRect(ctx, 12, 12, 268, 56, p.hudBg || "rgba(5, 11, 24, 0.84)");
+  drawStrokeRect(ctx, 12, 12, 268, 56, { color: p.hudBorder || "#6ca8d4", width: 1.4 });
+  drawStrokeRect(ctx, 14, 14, 264, 52, { color: p.hudInnerBorder || "#2b5c8a", width: 0.8 });
+  drawBar(ctx, 20, 19, 252, 14, hero.hp / hero.maxHp, { bg: p.hpBg || "rgba(8, 22, 42, 0.94)", fill: p.hpFill || "#2f94d4" });
+  nameTag(ctx, 146, 26, Math.ceil(hero.hp) + " / " + hero.maxHp, p.hpText || "#eaf7ff", { font: "bold 10px Georgia, serif" });
+  drawBar(ctx, 20, 38, 252, 8, xs.progress, { bg: p.xpBg || "rgba(6, 18, 34, 0.92)", fill: p.xpFill || "#7ce4ff" });
+  nameTag(ctx, 20, 56, "LV " + xs.level + " · KILLS " + cloister.kills, p.hudAccent || "#b8e6ff", { font: "bold 10px Georgia, serif", align: "left" });
+  nameTag(ctx, 272, 56, "STAGE II · CLOISTER", p.hudSub || "#8ec4e8", { font: "bold 9px Georgia, serif", align: "right" });
 
-  // Active Frost Weapon Slot Badges (below top-left panel)
+  // Active Frost Weapon Slot Badges
   const order = (VESPERA_CFG && VESPERA_CFG.weaponOrder) || ["lance", "ring", "nova"];
   const tierNames = (VESPERA_CFG && VESPERA_CFG.tierNames) || {};
   const sprites = (VESPERA_CFG && VESPERA_CFG.weaponSprites) || {};
@@ -4014,8 +4810,7 @@ function drawCloisterHud() {
     const icon = sKey ? IMG[sKey] : null;
     if (icon) {
       const iw = icon.naturalWidth || icon.width, ih = icon.naturalHeight || icon.height;
-      const maxW = 28, maxH = 17;
-      const sc = Math.min(maxW / iw, maxH / ih);
+      const sc = Math.min(28 / iw, 17 / ih);
       drawSprite(ctx, icon, 27, wy + 12, { w: iw * sc, h: ih * sc, alpha: active ? 1 : 0.32 });
     }
     nameTag(ctx, 44, wy + 12, label, active ? (p.hudAccent || "#b8e6ff") : "#587690", { font: "bold 9px Georgia, serif", align: "left" });
@@ -4023,12 +4818,19 @@ function drawCloisterHud() {
     wy += 28;
   }
 
-  // Top-center timer badge
+  // Top-center timer & wave badge
   const mm = Math.floor(combat.time / 60), ss = Math.floor(combat.time % 60);
-  drawRect(ctx, VIEW_W / 2 - 110, 12, 220, 26, p.hudBg || "rgba(5, 11, 24, 0.84)");
-  drawStrokeRect(ctx, VIEW_W / 2 - 110, 12, 220, 26, { color: p.hudBorder || "#6ca8d4", width: 1.2 });
-  const centerLabel = "VESPERA   " + mm + ":" + String(ss).padStart(2, "0") + (WEAPONS_ALL_PARAM ? "   FULL KIT" : "");
+  drawRect(ctx, VIEW_W / 2 - 130, 12, 260, 26, p.hudBg || "rgba(5, 11, 24, 0.84)");
+  drawStrokeRect(ctx, VIEW_W / 2 - 130, 12, 260, 26, { color: p.hudBorder || "#6ca8d4", width: 1.2 });
+  const centerLabel = "VESPERA   " + mm + ":" + String(ss).padStart(2, "0") + "   FOES " + enemies.length + (WEAPONS_ALL_PARAM ? "   FULL KIT" : "");
   nameTag(ctx, VIEW_W / 2, 25, centerLabel, p.hudAccent || "#b8e6ff", { font: "bold 11px Georgia, serif" });
+
+  if (cloister.bannerT > 0 && cloister.bannerText) {
+    const ba = clamp(cloister.bannerT / 0.4, 0, 1);
+    drawRect(ctx, VIEW_W / 2 - 200, 48, 400, 28, "rgba(6, 16, 36, 0.9)", ba);
+    drawStrokeRect(ctx, VIEW_W / 2 - 200, 48, 400, 28, { color: "#8ad8ff", width: 1.4 });
+    nameTag(ctx, VIEW_W / 2, 62, cloister.bannerText, "#d8f8ff", { font: "bold 12px Georgia, serif" });
+  }
   cloister.hudRendered = true;
 }
 
@@ -4047,7 +4849,10 @@ function renderCloister(alpha) {
       draws += drawGoldAbyss(vx, vy);
       draws += drawFloorCached(vx, vy);
       drawPostShadows(vx, vy);
+      drawCloisterTelegraphs(vx, vy);
       drawCloisterNovas(vx, vy);
+      drawCloisterGems(vx, vy);
+      drawCloisterAfterimages(vx, vy);
       _renderCount = 0;
       const pushItem = (kind, sy, ref) => {
         let it = _renderPool[_renderCount];
@@ -4055,6 +4860,7 @@ function renderCloister(alpha) {
         it.kind = kind; it.sy = sy; it.r = null; it.p = null; it.tr = null; it.a = null; it.e = null;
         if (kind === "rope") it.r = ref;
         else if (kind === "post") it.p = ref;
+        else if (kind === "enemy") it.e = ref;
         _renderItems[_renderCount++] = it;
       };
       for (let i = 0; i < ropes.length; i++) {
@@ -4069,19 +4875,30 @@ function renderCloister(alpha) {
         if (!inView(p.x - 60, p.y - POST_H - 20, p.x + 60, p.y + 20, vx, vy, 60)) continue;
         pushItem("post", p.y, p);
       }
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        if (!inView(e.x - 90, e.y - e.info.h - 20, e.x + 90, e.y + 30, vx, vy, 60)) continue;
+        pushItem("enemy", e.y, e);
+      }
       pushItem("hero", hy, null);
       _renderItems.length = _renderCount;
       for (const it of sortByY(_renderItems, (d) => d.sy)) {
         if (it.kind === "rope") drawRope(it.r);
         else if (it.kind === "post") drawPost(it.p);
+        else if (it.kind === "enemy") drawCloisterEnemy(it.e, a);
         else { drawCloisterRing(true); drawVespera(hx, hy); drawCloisterRing(false); }
         draws++;
       }
       drawCloisterLances(a, vx, vy);
+      drawCloisterOrbs(a, vx, vy);
       drawCloisterMotes(vx, vy);
+      if (cloister.popups.length) drawPopups(ctx, cloister.popups);
     });
     drawCloisterMinimap(hx, hy);
     drawCloisterHud();
+    if (mode === "levelup") drawCloisterLevelUpCards();
+    else if (mode === "over") drawCloisterDeathChoice();
   });
   stats.frames++;
   stats.drawCount = draws;
@@ -4221,13 +5038,24 @@ if (typeof window !== "undefined") {
     cloisterCombat() {
       if (!IS_CLOISTER) return null;
       const room = roomAt(hero.x, hero.y);
+      const xs = cloister.xp ? cloister.xp.snapshot() : { level: 1, xp: 0, progress: 0 };
+      const roleCounts = { fodder: 0, bruiser: 0, ranged: 0, dasher: 0 };
+      for (let i = 0; i < enemies.length; i++) {
+        const r = enemies[i].role;
+        if (roleCounts[r] !== undefined) roleCounts[r]++;
+      }
       return {
-        hp: hero.hp, maxHp: hero.maxHp,
+        mode, hp: hero.hp, maxHp: hero.maxHp,
+        level: xs.level, xp: xs.xp, kills: cloister.kills,
         facing: hero.facing, moving: hero.moving,
         aim: { x: +cloister.aimX.toFixed(2), y: +cloister.aimY.toFixed(2) },
         meshDrawn: cloister.meshDrawn, castT: +cloister.castT.toFixed(3),
         hudRendered: cloister.hudRendered, minimapCached: !!minimapCache,
         room: room ? room.name : null,
+        enemies: enemies.length,
+        roleCounts,
+        rolesSeen: Array.from(cloister.rolesSeen),
+        cards: cloister.cards ? cloister.cards.map((c) => ({ id: c.targetId || c.id, name: c.name, kind: c.kind })) : null,
         weapons: {
           lance: cloisterWeaponLevel("lance"),
           ring: cloisterWeaponLevel("ring"),
@@ -4237,14 +5065,34 @@ if (typeof window !== "undefined") {
           lances: cloister.lances.length,
           ringShards: cloister.ringPts.length,
           novas: cloister.novas.length,
+          orbs: cloister.orbs.length,
+          gems: cloister.gems.length,
           motes: cloister.motes.length,
         },
         totals: {
           lancesFired: cloister.lancesFired,
           novasFired: cloister.novasFired,
+          orbsFired: cloister.orbsFired,
+          revivesUsed: cloister.revivesUsed,
         },
       };
     },
+    cloisterSpawn(role, x, y) {
+      if (!IS_CLOISTER) return null;
+      const e = spawnCloisterEnemy(String(role), Number(x), Number(y));
+      return e ? e.id : null;
+    },
+    cloisterGiveXp(n) {
+      if (!IS_CLOISTER || !cloister.xp) return null;
+      const r = cloister.xp.gain(Math.max(0, Math.round(Number(n) || 0)));
+      for (let i = 0; i < r.levelUps.length; i++) cloister.levelQueue++;
+      if (cloister.levelQueue > 0 && !cloister.cards && mode === "play") openCloisterLevelUp();
+      return cloister.xp.snapshot();
+    },
+    cloisterPickCard(i) { return IS_CLOISTER ? pickCloisterCard(Number(i)) : false; },
+    cloisterHurtHero(dmg) { return IS_CLOISTER ? hurtCloisterHero(Number(dmg) || 1, hero.x + 20, hero.y) : false; },
+    cloisterRetry() { return IS_CLOISTER ? retryCloisterRun() : false; },
+    cloisterRevive() { return IS_CLOISTER ? reviveCloisterRun() : false; },
     heroAnim() {
       return {
         clip: heroAnim.clip, frame: heroAnim.frame, idleT: +heroAnim.idleT.toFixed(3), runPhase: +heroAnim.runPhase.toFixed(3),
