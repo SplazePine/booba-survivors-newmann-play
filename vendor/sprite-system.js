@@ -1265,4 +1265,214 @@ export function drawEllipseStroke(ctx, x, y, rx, ry, opts) {
   return true;
 }
 
-export default { createSprites, parseClips, parseColor, sheetName, SpriteSystemError, NAME, VERSION, DEFAULTS, EFFECT_LIMITS, RELEASE, SUN, windAt, swaySkew, rustleStep, walksThrough, occludes, sortByY, createWorldFX, clipFrame, hopOffset, flapScale, breatheScale, swingCurve, bobOffset, swingAngle, alphaMask, alphaMaskFromRGBA, alphaMaskFromRows, alphaAt, spriteBounds, hitAlpha, hitAlphaBox, pickAlpha, OVERLAY_DEFAULTS, contactShadow, selectionRing, nameTag, popupAlpha, popupY, drawPopups, clearFrame, FRIEND_HEART_DEFAULTS, friendHeartY, drawFriendHeart, getCanvas2D, loadAssets, drawSprite, drawSpriteFrame, drawDecal, drawTiledFloor, drawBar, drawRect, drawScreenFlash, drawArcStroke, withTransform, DRAW_RELEASE, DRAW_DEFAULTS , drawStrokeRect, drawEllipseStroke };
+// ---- v2.8 additions (2026-12-26, PROPOSED): socketed child sprites ----
+// Pure socket transform core for weapons, shields and multi-part boss limbs. Works for stateless drawSprite / drawSpriteFrame
+// loops and for createSprites() placements. Mesh internals stay in sprite-mesh-deformer: a parent may carry a plain
+// meshSample object ({ nx, ny, angle, scaleX, scaleY, backFacing, flipX }) from sampleMeshSocket(); this file never reads mesh vertices.
+// Non-finite numbers never reach a canvas transform: resolveSocket returns visible: false with finite fallback values,
+// and the draw helpers skip the draw.
+export const SOCKET_RELEASE = "0.2.8-proposed";
+
+const skFin = (v) => typeof v === "number" && Number.isFinite(v);
+const skObj = (o) => (o !== null && typeof o === "object" ? o : {});
+function skBad(v) { return typeof v === "number" && !Number.isFinite(v); }
+
+function skScale(p, axis) {
+  const s = skFin(p.scale) ? p.scale : 1;
+  return skFin(p[axis]) ? p[axis] : s;
+}
+
+function skSwapLayer(layer) {
+  if (typeof layer === "number") return layer === 0 ? 0 : -layer;
+  if (layer === "back") return "front";
+  if (layer === "front") return "back";
+  return layer;
+}
+
+/** Numeric sort key of a resolved layer: "back" = -1, "front" = 0, a number = itself. Back group: key < 0. */
+export function socketLayerKey(layer) {
+  if (typeof layer === "number" && Number.isFinite(layer)) return layer;
+  return layer === "back" ? -1 : 0;
+}
+
+/**
+ * resolveSocket(parent, socket, opts?) -> { x, y, angle, flipX, scaleX, scaleY, layer, backFacing, visible, w, h, anchorX, anchorY }
+ * parent: { x, y, w = 0, h = 0, anchorX = 0.5, anchorY = 0.5, angle = 0, flipX = false, scale = 1, scaleX, scaleY, meshSample?, backFacing? }
+ *   (x, y) is the parent's anchor point, the same point drawSprite places the parent at. w, h are the parent's drawn size before scale.
+ *   A result of resolveSocket is itself a valid parent (chained sockets).
+ * socket: { u?, v?, ox = 0, oy = 0, angle = 0, mirrorAngle = true, mirrorOffset = true, inheritRotation = true, inheritScale = true,
+ *   inheritFlip = true, flipX = false, scaleX = 1, scaleY = 1, layer = "front", flipLayerOnBackFacing = true, visible = true }
+ *   (u, v): normalized point on the parent rect (0..1, rest pose). Replaced by parent.meshSample.nx/ny when a meshSample is given
+ *   (or opts.meshSample). (ox, oy): pixel nudge from that point in parent-local pixels, scaled by the parent's scale when inheritScale.
+ *   With no u/v and no meshSample, the socket starts at the parent's anchor, so (ox, oy) alone is an offset from the anchor.
+ * flipX: parent.flipX mirrors the local x offset and negates the local angle (socket.angle + meshSample.angle), then parent.angle rotates.
+ *   mirrorOffset / mirrorAngle false opt out. Child flipX = socket.flipX XOR parent.flipX (when inheritFlip).
+ * layer: "front", "back" or a number (< 0 = behind the parent). Swapped front <-> back (number negated) when backFacing and flipLayerOnBackFacing.
+ * backFacing: meshSample.backFacing, else parent.backFacing, else false.
+ * w, h, anchorX, anchorY: child size for chaining, from opts.child or socket.child ({ w, h, anchorX, anchorY }); default w/h 0, anchor 0.5.
+ * Non-finite numeric input, or a meshSample without finite nx/ny: visible false, all numbers finite.
+ */
+export function resolveSocket(parent, socket, opts = {}) {
+  const p = skObj(parent), s = skObj(socket), o = skObj(opts);
+  const ms = skObj(o.meshSample !== undefined ? o.meshSample : p.meshSample);
+  const hasMesh = (o.meshSample !== undefined && o.meshSample !== null) || (p.meshSample !== undefined && p.meshSample !== null);
+  const child = skObj(o.child !== undefined ? o.child : s.child);
+  const safe = (x, d) => (skFin(x) ? x : d);
+  const out = {
+    x: safe(p.x, 0), y: safe(p.y, 0), angle: 0, flipX: false, scaleX: 1, scaleY: 1,
+    layer: typeof s.layer === "string" || typeof s.layer === "number" ? s.layer : "front",
+    backFacing: false, visible: false,
+    w: safe(child.w, 0), h: safe(child.h, 0),
+    anchorX: safe(child.anchorX, 0.5), anchorY: safe(child.anchorY, 0.5),
+  };
+  const nums = [p.x, p.y, p.w, p.h, p.anchorX, p.anchorY, p.angle, p.scale, p.scaleX, p.scaleY,
+    s.u, s.v, s.ox, s.oy, s.angle, s.scaleX, s.scaleY, s.layer,
+    child.w, child.h, child.anchorX, child.anchorY];
+  if (!skFin(p.x) || !skFin(p.y)) return out;
+  if (nums.some(skBad)) return out;
+  if (hasMesh && (!skFin(ms.nx) || !skFin(ms.ny) || skBad(ms.angle) || skBad(ms.scaleX) || skBad(ms.scaleY))) return out;
+
+  const ax = skFin(p.anchorX) ? p.anchorX : 0.5, ay = skFin(p.anchorY) ? p.anchorY : 0.5;
+  const pw = skFin(p.w) ? p.w : 0, ph = skFin(p.h) ? p.h : 0;
+  const pkx = skScale(p, "scaleX"), pky = skScale(p, "scaleY");
+  const inheritScale = s.inheritScale !== false;
+  const kx = inheritScale ? pkx : 1, ky = inheritScale ? pky : 1;
+
+  let nx, ny;
+  if (hasMesh) { nx = ms.nx; ny = ms.ny; }
+  else if (s.u !== undefined || s.v !== undefined) {
+    nx = skFin(s.u) ? s.u : ax;
+    ny = skFin(s.v) ? s.v : ay;
+  } else { nx = ax; ny = ay; }
+
+  let lx = (nx - ax) * pw * kx;
+  let ly = (ny - ay) * ph * ky;
+  let ox = (skFin(s.ox) ? s.ox : 0) * kx;
+  let oy = (skFin(s.oy) ? s.oy : 0) * ky;
+  const mirrored = p.flipX === true;
+  if (mirrored && s.mirrorOffset !== false) { lx = -lx; ox = -ox; }
+  lx += ox; ly += oy;
+
+  const pang = skFin(p.angle) ? p.angle : 0;
+  if (s.inheritRotation !== false && pang !== 0) {
+    const c = Math.cos(pang), sn = Math.sin(pang);
+    const rx = lx * c - ly * sn, ry = lx * sn + ly * c;
+    lx = rx; ly = ry;
+  }
+  out.x = p.x + lx;
+  out.y = p.y + ly;
+
+  const meshAngle = hasMesh && skFin(ms.angle) ? ms.angle : 0;
+  const meshAlreadyMirrored = hasMesh && ms.flipX === true;
+  let local = (skFin(s.angle) ? s.angle : 0) + meshAngle;
+  if (mirrored && s.mirrorAngle !== false) {
+    // The mesh sample's angle is already negated when it was sampled with flipX; do not negate it twice.
+    local = meshAlreadyMirrored ? -(skFin(s.angle) ? s.angle : 0) + meshAngle : -local;
+  }
+  out.angle = local + (s.inheritRotation !== false ? pang : 0);
+
+  let flip = s.flipX === true;
+  if (s.inheritFlip !== false && mirrored) flip = !flip;
+  if (hasMesh && ms.flipX === true && p.flipX === undefined && s.inheritFlip !== false) flip = !flip;
+  out.flipX = flip;
+
+  const msx = hasMesh && skFin(ms.scaleX) ? Math.abs(ms.scaleX) : 1;
+  const msy = hasMesh && skFin(ms.scaleY) ? Math.abs(ms.scaleY) : 1;
+  out.scaleX = Math.abs(kx) * msx * (skFin(s.scaleX) ? s.scaleX : 1);
+  out.scaleY = Math.abs(ky) * msy * (skFin(s.scaleY) ? s.scaleY : 1);
+
+  const back = hasMesh ? ms.backFacing === true : p.backFacing === true;
+  out.backFacing = back;
+  let layer = out.layer;
+  if (back && s.flipLayerOnBackFacing !== false) layer = skSwapLayer(layer);
+  out.layer = layer;
+  out.visible = s.visible !== false && p.visible !== false;
+  if (![out.x, out.y, out.angle, out.scaleX, out.scaleY].every(Number.isFinite)) {
+    out.x = p.x; out.y = p.y; out.angle = 0; out.scaleX = 1; out.scaleY = 1; out.visible = false;
+  }
+  return out;
+}
+
+function skChildOpts(childOpts, res) {
+  const c = skObj(childOpts);
+  const o = { ...c };
+  const base = skFin(c.scale) ? c.scale : 1;
+  o.scaleX = (skFin(c.scaleX) ? c.scaleX : base) * res.scaleX;
+  o.scaleY = (skFin(c.scaleY) ? c.scaleY : base) * res.scaleY;
+  delete o.scale;
+  o.angle = res.angle + (skFin(c.angle) ? c.angle : 0);
+  o.flipX = (c.flipX === true) !== (res.flipX === true);
+  return o;
+}
+
+function skAttach(res, childOpts) {
+  const c = skObj(childOpts);
+  if (skFin(c.w)) res.w = c.w * res.scaleX;
+  if (skFin(c.h)) res.h = c.h * res.scaleY;
+  if (skFin(c.anchorX)) res.anchorX = c.anchorX; // drawSprite keeps the anchor point fixed under flipX
+  if (skFin(c.anchorY)) res.anchorY = c.anchorY;
+  return res;
+}
+
+/**
+ * drawSocketedChild(ctx, img, parent, socket, childOpts?) -> resolved socket transform.
+ * Draws img with drawSprite so the child's own anchor (childOpts.anchorX/anchorY, e.g. the sword hilt) sits on the resolved (x, y).
+ * childOpts: drawSprite opts (w, h, anchorX, anchorY, angle added to the socket angle, flipX toggles the socket flip, scale...).
+ * Skips drawing when resolved.visible is false. The returned transform is parent-compatible for a grandchild socket
+ * (its w/h are the child's drawn size, its anchor is the child's grip).
+ */
+export function drawSocketedChild(ctx, img, parent, socket, childOpts = {}) {
+  const res = resolveSocket(parent, socket, skObj(childOpts).socketOpts);
+  skAttach(res, childOpts);
+  if (!res.visible) return res;
+  const o = skChildOpts(childOpts, res);
+  res.drawn = drawSprite(ctx, img, res.x, res.y, o);
+  return res;
+}
+
+/** drawSocketedChildFrame(ctx, sheet, frameIndex, frameW, frameH, parent, socket, childOpts?) -> resolved socket transform. As drawSocketedChild, via drawSpriteFrame. */
+export function drawSocketedChildFrame(ctx, sheet, frameIndex, frameW, frameH, parent, socket, childOpts = {}) {
+  const res = resolveSocket(parent, socket, skObj(childOpts).socketOpts);
+  skAttach(res, childOpts);
+  if (skBad(frameIndex) || skBad(frameW) || skBad(frameH)) { res.visible = false; res.drawn = false; return res; }
+  if (!res.visible) return res;
+  const o = skChildOpts(childOpts, res);
+  res.drawn = drawSpriteFrame(ctx, sheet, frameIndex, frameW, frameH, res.x, res.y, o);
+  return res;
+}
+
+/**
+ * drawWithSockets(ctx, drawParentFn, parent, children) -> [{ ...resolved, index, drawn }]
+ * 3 passes: "back" children (layer "back" or number < 0, sorted by layer key, stable) -> drawParentFn(ctx, parent) ->
+ * "front" children (sorted, stable). Layer swaps on backFacing are already applied by resolveSocket.
+ * Each child: { img, socket, opts } | { sheet, frameIndex, frameW, frameH, socket, opts } | { socket, draw(ctx, resolved), opts }.
+ * opts.child / opts.socketOpts as in drawSocketedChild. Invisible children are not drawn.
+ */
+export function drawWithSockets(ctx, drawParentFn, parent, children) {
+  const list = Array.isArray(children) ? children : [];
+  const items = list.map((ch, index) => {
+    const c = skObj(ch);
+    const opts = skObj(c.opts);
+    const resolved = resolveSocket(parent, c.socket, opts.socketOpts !== undefined ? opts.socketOpts : (c.socketOpts || {}));
+    skAttach(resolved, opts);
+    return { ch: c, opts, resolved, index, key: socketLayerKey(resolved.layer) };
+  });
+  const byKey = (a, b) => (a.key - b.key) || (a.index - b.index);
+  const back = items.filter((it) => it.key < 0).sort(byKey);
+  const front = items.filter((it) => !(it.key < 0)).sort(byKey);
+  const drawOne = (it) => {
+    const { ch, opts, resolved } = it;
+    resolved.drawn = false;
+    if (!resolved.visible) return;
+    if (typeof ch.draw === "function") { ch.draw(ctx, resolved); resolved.drawn = true; return; }
+    const o = skChildOpts(opts, resolved);
+    if (ch.sheet !== undefined) resolved.drawn = drawSpriteFrame(ctx, ch.sheet, ch.frameIndex ?? 0, ch.frameW, ch.frameH, resolved.x, resolved.y, o);
+    else if (ch.img !== undefined) resolved.drawn = drawSprite(ctx, ch.img, resolved.x, resolved.y, o);
+  };
+  for (const it of back) drawOne(it);
+  if (typeof drawParentFn === "function") drawParentFn(ctx, parent);
+  for (const it of front) drawOne(it);
+  return items.map((it) => ({ ...it.resolved, index: it.index }));
+}
+
+export default { createSprites, parseClips, parseColor, sheetName, SpriteSystemError, NAME, VERSION, DEFAULTS, EFFECT_LIMITS, RELEASE, SUN, windAt, swaySkew, rustleStep, walksThrough, occludes, sortByY, createWorldFX, clipFrame, hopOffset, flapScale, breatheScale, swingCurve, bobOffset, swingAngle, alphaMask, alphaMaskFromRGBA, alphaMaskFromRows, alphaAt, spriteBounds, hitAlpha, hitAlphaBox, pickAlpha, OVERLAY_DEFAULTS, contactShadow, selectionRing, nameTag, popupAlpha, popupY, drawPopups, clearFrame, FRIEND_HEART_DEFAULTS, friendHeartY, drawFriendHeart, getCanvas2D, loadAssets, drawSprite, drawSpriteFrame, drawDecal, drawTiledFloor, drawBar, drawRect, drawScreenFlash, drawArcStroke, withTransform, DRAW_RELEASE, DRAW_DEFAULTS , drawStrokeRect, drawEllipseStroke, resolveSocket, drawSocketedChild, drawSocketedChildFrame, drawWithSockets, socketLayerKey, SOCKET_RELEASE };

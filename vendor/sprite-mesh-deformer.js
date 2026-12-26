@@ -771,4 +771,138 @@ export function createSpriteMeshDeformer(opts = {}) {
   return api;
 }
 
+// ---------------------------------------------------------------------------
+// v1.1 (PROPOSED, 2026-12-26): mesh sockets. Where a point (u, v) of the rest sprite lands after deformation,
+// plus the local tangent angle, stretch and facing of the triangle that holds it. Used to pin child sprites
+// (weapons, shields, boss limbs) to a deforming parent. Pure math: never touches a canvas.
+// ---------------------------------------------------------------------------
+
+export const SOCKET_RELEASE = "1.1.0-proposed";
+
+function sockArea(a, b, c) {
+  return ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+}
+
+/**
+ * sampleMeshSocket(mesh, u, v, destRect, opts?) -> { x, y, u, v, nx, ny, angle, scaleX, scaleY, backFacing, cell, triangle, degenerate }
+ * u, v: rest-pose normalized sprite coords. Finite values are clamped to [0, 1]; non-finite u or v throws RangeError.
+ * destRect: { x, y, w, h } as passed to drawDeformedSprite (non-finite fields fall back like the draw path: x/y 0, w/h 1).
+ * Lookup: O(1) grid cell (i, j); triangle [a, b, c] when lu + lv <= 1, else [b, d, c]
+ *   (a = j*stride+i, b = a+1, c = a+stride, d = c+1), exactly createMeshGrid's triangulation.
+ *   (nx, ny) = barycentric interpolation of the triangle's deformed vertices: the same affine map drawMeshTriangles uses.
+ * opts.flipX: mirror horizontally inside destRect: x = r.x + (1 - nx) * r.w. A negative r.w already mirrors, so the two compose
+ *   (flipX with negative w lands where no flip with positive w would): never a double flip.
+ * x, y: canvas px. angle: tangent angle (radians) of the deformed surface along opts.tangentAxis ("u" default, or "v"),
+ *   in canvas space (y down), negated under the effective mirror. 0 at rest.
+ * scaleX, scaleY: local stretch magnitudes ||dP/du|| / |r.w| and ||dP/dv|| / |r.h| (1 at rest, 0 when that rect side is 0).
+ * backFacing: the triangle's destination signed area has the opposite sign to the rest winding (times sign(r.w * r.h));
+ *   flips past 90 degrees of applyTurn25D yaw. degenerate: true when the triangle has ~zero area or non-finite vertices.
+ * Zero / degenerate destRect or a broken mesh never returns NaN: finite fallback (angle 0, scales 0 or 1, backFacing false).
+ */
+export function sampleMeshSocket(mesh, u, v, destRect, opts = {}) {
+  assertMesh(mesh);
+  if (typeof u !== "number" || !Number.isFinite(u)) throw new RangeError("sampleMeshSocket: u must be a finite number, got " + String(u));
+  if (typeof v !== "number" || !Number.isFinite(v)) throw new RangeError("sampleMeshSocket: v must be a finite number, got " + String(v));
+  const o = opts && typeof opts === "object" ? opts : {};
+  const cu = clamp(u, 0, 1), cv = clamp(v, 0, 1);
+  const r = rectOf(destRect);
+  const cols = Math.floor(mesh.cols), rows = Math.floor(mesh.rows);
+  const flip = o.flipX === true;
+  const out = { x: r.x, y: r.y, u: cu, v: cv, nx: cu, ny: cv, angle: 0, scaleX: 1, scaleY: 1, backFacing: false, flipX: flip, cell: [0, 0], triangle: 0, degenerate: false };
+  if (!(cols >= 1) || !(rows >= 1)) { out.degenerate = true; out.scaleX = 0; out.scaleY = 0; return out; }
+  let i = Math.floor(cu * cols), j = Math.floor(cv * rows);
+  if (i > cols - 1) i = cols - 1; if (i < 0) i = 0;
+  if (j > rows - 1) j = rows - 1; if (j < 0) j = 0;
+  const lu = cu * cols - i, lv = cv * rows - j;
+  const stride = cols + 1;
+  const ia = j * stride + i, ib = ia + 1, ic = ia + stride, id = ic + 1;
+  const upper = lu + lv <= 1;
+  const V = mesh.vertices;
+  const t0 = upper ? V[ia] : V[ib], t1 = upper ? V[ib] : V[id], t2 = upper ? V[ic] : V[ic];
+  out.cell = [i, j];
+  out.triangle = (j * cols + i) * 2 + (upper ? 0 : 1);
+  const place = (nx, ny) => {
+    const fx = flip ? 1 - nx : nx;
+    const x = r.x + fx * r.w, y = r.y + ny * r.h;
+    return [Number.isFinite(x) ? x : 0, Number.isFinite(y) ? y : 0];
+  };
+  if (!t0 || !t1 || !t2 || ![t0.x, t0.y, t1.x, t1.y, t2.x, t2.y].every(Number.isFinite)) {
+    const [x, y] = place(cu, cv);
+    out.x = x; out.y = y; out.degenerate = true; out.scaleX = 0; out.scaleY = 0;
+    return out;
+  }
+  let nx, ny, dux, duy, dvx, dvy;
+  if (upper) {
+    // P = a + lu (b - a) + lv (c - a)
+    nx = t0.x + lu * (t1.x - t0.x) + lv * (t2.x - t0.x);
+    ny = t0.y + lu * (t1.y - t0.y) + lv * (t2.y - t0.y);
+    dux = (t1.x - t0.x) * cols; duy = (t1.y - t0.y) * cols;
+    dvx = (t2.x - t0.x) * rows; dvy = (t2.y - t0.y) * rows;
+  } else {
+    // t0 = b, t1 = d, t2 = c. P = (1 - lv) b + (lu + lv - 1) d + (1 - lu) c
+    const wd = lu + lv - 1;
+    nx = (1 - lv) * t0.x + wd * t1.x + (1 - lu) * t2.x;
+    ny = (1 - lv) * t0.y + wd * t1.y + (1 - lu) * t2.y;
+    dux = (t1.x - t2.x) * cols; duy = (t1.y - t2.y) * cols;   // dP/dlu = d - c
+    dvx = (t1.x - t0.x) * rows; dvy = (t1.y - t0.y) * rows;   // dP/dlv = d - b
+  }
+  if (!Number.isFinite(nx)) nx = cu;
+  if (!Number.isFinite(ny)) ny = cv;
+  out.nx = nx; out.ny = ny;
+  const [x, y] = place(nx, ny);
+  out.x = x; out.y = y;
+
+  // Facing: destination signed area vs rest winding (+), corrected for a mirrored destRect.
+  // Normalized deformed space: independent of destRect sign and flipX (a mirror is not a back face).
+  const da = sockArea(t0, t1, t2);
+  const restArea = 1 / (2 * cols * rows);
+  out.degenerate = !Number.isFinite(da) || Math.abs(da) <= restArea * 1e-9;
+  out.backFacing = !out.degenerate && da < 0;
+
+  // Tangent in canvas px.
+  const useV = o.tangentAxis === "v";
+  let tx = useV ? r.w * dvx : r.w * dux;
+  let ty = useV ? r.h * dvy : r.h * duy;
+  if (flip) tx = -tx;
+  // Signed tilt away from the rest tangent direction for this rect and mirror, so rest = 0 and flipX negates the tilt.
+  const restX = useV ? 0 : (flip ? -r.w : r.w);
+  const restY = useV ? r.h : 0;
+  let angle = 0;
+  if ([tx, ty, restX, restY].every(Number.isFinite) && Math.hypot(tx, ty) > 1e-12 && Math.hypot(restX, restY) > 0) {
+    angle = Math.atan2(restX * ty - restY * tx, restX * tx + restY * ty);
+  }
+  out.angle = Number.isFinite(angle) ? angle : 0;
+
+  const sx = Math.hypot(r.w * dux, r.h * duy) / Math.abs(r.w);
+  const sy = Math.hypot(r.w * dvx, r.h * dvy) / Math.abs(r.h);
+  out.scaleX = r.w !== 0 && Number.isFinite(sx) ? sx : 0;
+  out.scaleY = r.h !== 0 && Number.isFinite(sy) ? sy : 0;
+  if (r.w === 0) out.scaleX = 0;
+  if (r.h === 0) out.scaleY = 0;
+  return out;
+}
+
+/**
+ * sampleMeshSockets(mesh, socketMap, destRect, opts?) -> { [name]: sampleMeshSocket(...) }
+ * socketMap: { name: { u, v, flipX?, tangentAxis? } } or { name: [u, v] }. Per-socket flipX / tangentAxis override opts.
+ */
+export function sampleMeshSockets(mesh, socketMap, destRect, opts = {}) {
+  assertMesh(mesh);
+  if (!socketMap || typeof socketMap !== "object") throw new TypeError("sampleMeshSockets: socketMap must be an object of { name: { u, v } }");
+  const base = opts && typeof opts === "object" ? opts : {};
+  const out = {};
+  for (const name of Object.keys(socketMap)) {
+    const s = socketMap[name];
+    let u, v, so = {};
+    if (Array.isArray(s)) { u = s[0]; v = s[1]; }
+    else if (s && typeof s === "object") { u = s.u; v = s.v; so = s; }
+    else throw new TypeError("sampleMeshSockets: socket " + name + " must be { u, v } or [u, v]");
+    out[name] = sampleMeshSocket(mesh, u, v, destRect, {
+      flipX: so.flipX !== undefined ? so.flipX : base.flipX,
+      tangentAxis: so.tangentAxis !== undefined ? so.tangentAxis : base.tangentAxis,
+    });
+  }
+  return out;
+}
+
 export default createSpriteMeshDeformer;

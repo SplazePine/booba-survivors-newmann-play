@@ -19,6 +19,8 @@ import {
   createAudio,
   // Crimson combo animation (2026-12-25): sprite-mesh swing follow-through + hit recoil.
   createMeshGrid, resetMesh, drawDeformedSprite, applyHitRecoil, applySwingFollowThrough, MESH_PRESETS,
+  // Crimson socketed sword (?v=crimsonsockets1, 2026-12-26): Sprite Mesh Deformer v1.1 hand socket + Sprite System v2.8 socketed child.
+  sampleMeshSocket, resolveSocket, drawSocketedChildFrame,
 } from "./vendor/newmann.js";
 import * as SPRITE_HELPERS from "./vendor/newmann.js";
 // Scarlet Nave stage theme (2026-12-23): deterministic SNES-style track played through the engine Audio System music bus.
@@ -2709,18 +2711,14 @@ function triggerHeroRecoil(dirX) {
 const HERO_SWORD_DUR = 0.26;
 const HERO_SWORD_RAISED = 160 * Math.PI / 180;   // canvas angle (clockwise +): tip straight up, left-facing local space
 const HERO_SWORD_LOW = -52 * Math.PI / 180;      // tip down in front, past the resting down-left carry
-// Grip pivot per frame, cell px, measured from the guard end of each cut sword.
-// Pivot is the grip inside her fist (shifted from the guard along the blade axis into the hand) so the hilt stays in her hand through the swing.
-// Hilt pivot per frame, cell px: the grip-end pixel of each cut sword that touches her fist at rest.
-// sprite-system dPlace applies translate(x, y) -> rotate(angle) -> scale(kx, ky) -> draw at (-anchorX*dw, -anchorY*dh).
-// A cell point c maps to (x, y) + R(angle) * (kx*(c.x/CELL_W - anchorX)*dw, ky*(c.y/CELL_H - anchorY)*dh).
-// Setting anchorX = hilt.x/CELL_W, anchorY = hilt.y/CELL_H makes the rotated offset zero, so the hilt lands on (x, y)
-// at every angle. Setting (x, y) to the hilt's rest position (-dw/2 + hilt.x*dw/CELL_W, topLocal + hilt.y*dh/CELL_H)
-// therefore pins the hilt where it rests in her hand. The sword is not flipped inside dPlace (kx = 1); the facing
-// mirror is the outer withTransform scaleX = flip, which mirrors body and sword together, so the pin holds for
-// facing -1 (flip 1) and facing 1 (flip -1) alike. (The old pivot sat in the fist, ~8-9 cell px off the hilt, so the
-// hilt orbited it as the sword rotated and drifted off her hand at the top and mid-chop.)
-const HERO_SWORD_PIVOT = {
+// Hand socket per frame, cell px: the grip-end pixel of each cut sword that rests in her gloved fist. These are the
+// rest-pose socket points; the engine moves them with the deformed body mesh.
+// (?v=crimsonsockets1, 2026-12-26) The sword is a socketed child sprite. Sprite Mesh Deformer v1.1 sampleMeshSocket()
+// reads where that hand point landed on the deformed body mesh (swing follow-through / hit recoil), and Sprite System
+// v2.8 resolveSocket() + drawSocketedChildFrame() place the sword frame's own hilt anchor on that sampled socket, with
+// the overhead-to-downward swing angle added on top of the socket transform. This replaces the manual hilt-pivot
+// placement and the old hand-written mesh-displacement formula.
+const HERO_HAND_SOCKET = {
   idle: [[186, 180], [185, 181], [186, 181], [185, 182], [185, 182], [184, 182], [185, 182], [184, 181], [182, 180], [182, 180], [182, 180], [185, 179]],
   run: [[215, 173], [216, 166], [215, 180], [222, 179], [224, 180], [227, 177], [226, 172], [225, 168], [210, 181], [210, 185], [214, 186], [213, 176]],
 };
@@ -2732,35 +2730,33 @@ function heroSwordAngle(t) {
   if (u < 0.62) return HERO_SWORD_RAISED + (HERO_SWORD_LOW - HERO_SWORD_RAISED) * heroSwordEase((u - 0.24) / 0.38);
   return HERO_SWORD_LOW * (1 - heroSwordEase((u - 0.62) / 0.38));
 }
-// The body is drawn through the swing follow-through (or hit recoil) mesh, which slides the hand sideways; the sword is a
-// plain sprite, so its grip must ride the same mesh displacement or the hand slides out from under the pinned hilt
-// (worst at mid-chop, when the lunge lean is largest). Same formulas as applySwingFollowThrough / applyHitRecoil:
-// x' = 0.5 + (u - 0.5) * sx + lean * h*h (swing) or lean * h * (0.6 + 0.4*h) (recoil), h = clamp(1 - v, 0, 2).
-function heroGripMeshShift(u, v, dw) {
-  const mesh = heroAnim.mesh;
-  if (!mesh) return 0;
-  const h = clamp(1 - v, 0, 2);
-  if (heroAnim.lastMesh === "swingFollowThrough" && mesh.lastSwing) {
-    const m = mesh.lastSwing;
-    return ((u - 0.5) * (m.sx - 1) + m.lean * h * h) * dw;
-  }
-  if (heroAnim.lastMesh === "hitRecoil" && mesh.lastHitRecoil) {
-    const m = mesh.lastHitRecoil;
-    return ((u - 0.5) * (m.sx - 1) + m.lean * h * (0.6 + 0.4 * h)) * dw;
-  }
-  return 0;
-}
 function drawHeroSword(running, frame, dw, dh, topLocal, angle, alpha) {
   const img = running ? IMG.heroRunSword : IMG.heroIdleSword;
-  if (!img) return;
-  const table = HERO_SWORD_PIVOT[running ? "run" : "idle"];
-  const piv = table[frame] || table[0];
-  const px = -dw / 2 + piv[0] * dw / HERO_CELL_W + heroGripMeshShift(piv[0] / HERO_CELL_W, piv[1] / HERO_CELL_H, dw);
-  const py = topLocal + piv[1] * dh / HERO_CELL_H;
-  drawSpriteFrame(ctx, img, frame, HERO_CELL_W, HERO_CELL_H, px, py, {
-    w: dw, h: dh, anchorX: piv[0] / HERO_CELL_W, anchorY: piv[1] / HERO_CELL_H, angle, alpha,
-  });
+  const mesh = heroAnim.mesh;
+  if (!img || !mesh) return;
+  const table = HERO_HAND_SOCKET[running ? "run" : "idle"];
+  const hand = table[frame] || table[0];
+  const u = hand[0] / HERO_CELL_W, v = hand[1] / HERO_CELL_H;
+  // Same dest rect the body mesh is drawn into. This runs inside the hero-local withTransform, whose scaleX = flip
+  // mirrors body and sword together for a right-facing Crimson, so the socket is sampled unmirrored (flipX false) and
+  // the outer mirror carries it to the right-facing side. tangentAxis "v" follows the body's vertical lean.
+  const bodyRect = { x: -dw / 2, y: topLocal, w: dw, h: dh };
+  const flipX = false;
+  const meshSample = sampleMeshSocket(mesh, u, v, bodyRect, { flipX, tangentAxis: "v" });
+  // Parent = the body rect, anchored at its centre (anchor 0.5), carrying the sampled hand socket.
+  const parent = {
+    x: bodyRect.x + dw / 2, y: bodyRect.y + dh / 2, w: dw, h: dh,
+    anchorX: 0.5, anchorY: 0.5, angle: 0, flipX, meshSample,
+  };
+  // The swing angle rides on the socket, on top of the mesh tangent the socket inherits.
+  const socket = { u, v, angle };
+  // Child anchor = the sword's own hilt pixel, so the hilt sits on the resolved hand socket at every swing angle.
+  // inheritScale false: the sword keeps its painted size; the socket supplies position, mirror and angle only.
+  const childOpts = { w: dw, h: dh, anchorX: u, anchorY: v, alpha };
+  const resolved = resolveSocket(parent, socket);
+  const sword = drawSocketedChildFrame(ctx, img, frame, HERO_CELL_W, HERO_CELL_H, parent, socket, childOpts);
   heroAnim.swordAngle = angle;
+  heroAnim.swordSocket = resolved.visible ? { x: resolved.x, y: resolved.y, angle: resolved.angle, drawn: !!(sword && sword.drawn) } : null;
 }
 
 function drawHero(hx, hy) {

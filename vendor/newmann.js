@@ -37,7 +37,7 @@ import * as spatialGrid from "./spatial-grid.js";
 import * as smartTile from "./smart-tile.js";
 import * as spriteMeshDeformer from "./sprite-mesh-deformer.js";
 
-export const FRONTDOOR_VERSION = "1.16.0-proposed";
+export const FRONTDOOR_VERSION = "1.18.0-proposed";
 export const modules = Object.freeze({
   splazeloop, mathLibrary, inputSystem, eventSystem, hitCheck, weightImpact, effectsSystem,
   lightingSystem, spriteSystem, sidescrollCamera, audioSystem, uiSystem, gameplayPresets, entityBehaviors,
@@ -76,6 +76,7 @@ export {
   FRIEND_HEART_DEFAULTS, friendHeartY, drawFriendHeart,
   DRAW_DEFAULTS, getCanvas2D, loadAssets, drawSprite, drawSpriteFrame, drawDecal, drawTiledFloor, drawBar, drawRect,
   drawScreenFlash, drawArcStroke, drawStrokeRect, drawEllipseStroke, withTransform,
+  resolveSocket, drawSocketedChild, drawSocketedChildFrame, drawWithSockets, socketLayerKey,
 } from "./sprite-system.js";
 // sidescroll-camera
 export { createCamera, dampY } from "./sidescroll-camera.js";
@@ -396,6 +397,7 @@ export {
   applyCageOffsets, clampDisplacement, computeMaxDisplacement, computeMeshBounds, lockFootPlant, measureFootPlant,
   checkMeshWinding, preventFoldOver, drawDeformedSprite, createPresetDriver, createSpriteMeshDeformer,
   applyHitRecoil, applySwingFollowThrough, MESH_PRESETS, getScratchCanvasInfo,
+  sampleMeshSocket, sampleMeshSockets, SOCKET_RELEASE,
   SPRITE_MESH_DEFORMER_VERSION, DEFAULT_MAX_DISPLACEMENT, DEFAULT_BLEED_PX,
 } from "./sprite-mesh-deformer.js";
 
