@@ -275,8 +275,12 @@ const ART = {
   stanchionVelvetRopeH: "./assets/stanchion-velvet-rope-h.png",
   stanchionVelvetRopeV: "./assets/stanchion-velvet-rope-v.png",
   hero: "./assets/hero.png",
-  heroIdle: "./assets/hero-idle-strip.png?v=crimsonanim1",
-  heroRun: "./assets/hero-run-strip.png?v=crimsonanim1",
+  heroIdle: "./assets/hero-idle-strip.png?v=crimsonanim2",
+  heroRun: "./assets/hero-run-strip.png?v=crimsonanim2",
+  heroIdleBody: "./assets/hero-idle-body-strip.png?v=crimsonanim2",
+  heroRunBody: "./assets/hero-run-body-strip.png?v=crimsonanim2",
+  heroIdleSword: "./assets/hero-idle-sword-strip.png?v=crimsonanim2",
+  heroRunSword: "./assets/hero-run-sword-strip.png?v=crimsonanim2",
   shadow: "./assets/shadow.png",
   thrall: "./assets/covenant-thrall.png",
   warden: "./assets/covenant-warden.png",
@@ -2649,7 +2653,7 @@ function drawPost(p) {
   drawSprite(ctx, IMG.stanchionVelvetPost, Math.round(p.x), Math.round(p.y) + 2, { w: postWidth(), h: POST_H, anchorY: 1 });
 }
 
-// ======================= Crimson combo animation (?v=crimsonanim1, 2026-12-25) =======================
+// ======================= Crimson combo animation (?v=crimsonanim2, 2026-12-25) =======================
 // Grok Imagine Idle (12 frames, ping-pong) and Run (12 frames, seamless loop) strips, 478x422 cells, feet planted on a
 // shared bottom anchor (y=1252). Layered with the engine's sprite-mesh swing follow-through (each Crimson Cleave) and
 // hit recoil (each hurtHero). Pure raw sprites: no tint, flash, outline or wash.
@@ -2663,7 +2667,7 @@ const HERO_IDLE_FPS = 9;
 const HERO_SWING_DUR = 0.9, HERO_RECOIL_DUR = 0.6;
 const heroAnim = {
   idleT: 0, runPhase: 0, clip: "idle", frame: 0,
-  swingT: -1, swingDir: 1, recoilT: -1, recoilDir: 1,
+  swingT: -1, swingDir: 1, recoilT: -1, recoilDir: 1, swordT: -1, swordAngle: 0, flip: 1, swordSwings: 0,
   swings: 0, recoils: 0, mesh: null, lastMesh: "none", lastDrawn: 0,
 };
 function heroStripReady() { return !!(IMG.heroIdle && IMG.heroRun); }
@@ -2685,12 +2689,78 @@ function stepHeroAnim(dt) {
   }
   if (heroAnim.swingT >= 0) { heroAnim.swingT += dt; if (heroAnim.swingT > HERO_SWING_DUR) heroAnim.swingT = -1; }
   if (heroAnim.recoilT >= 0) { heroAnim.recoilT += dt; if (heroAnim.recoilT > HERO_RECOIL_DUR) heroAnim.recoilT = -1; }
+  if (heroAnim.swordT >= 0) { heroAnim.swordT += dt; if (heroAnim.swordT > HERO_SWORD_DUR) { heroAnim.swordT = -1; heroAnim.swordAngle = 0; } }
 }
 function triggerHeroSwing(dirX) {
   heroAnim.swingT = 0; heroAnim.swingDir = dirX < 0 ? -1 : 1; heroAnim.swings++;
+  heroAnim.swordT = 0; heroAnim.swordSwings++;
 }
 function triggerHeroRecoil(dirX) {
   heroAnim.recoilT = 0; heroAnim.recoilDir = dirX < 0 ? -1 : 1; heroAnim.recoils++;
+}
+
+
+// ======================= Crimson up-down sword swing (?v=crimsonanim2, 2026-12-25) =======================
+// Splaze: "make sure she faces left when running left and right when running right. Also can the sword swing up down
+// when it attacks, a simple swing". Crimson's own crimson greatsword was cut out of every Idle/Run frame (body strips +
+// sword strips, same 478x422 cells). At rest the sword stays part of the original strip frame; on every Crimson Cleave
+// the body strip (sword removed) is drawn and her cut sword pivots at her grip: rest -> raised overhead -> brisk
+// downward chop -> back to rest over HERO_SWORD_DUR seconds. Pure raw sprites via drawSpriteFrame; no tint/flash/outline.
+const HERO_SWORD_DUR = 0.26;
+const HERO_SWORD_RAISED = 160 * Math.PI / 180;   // canvas angle (clockwise +): tip straight up, left-facing local space
+const HERO_SWORD_LOW = -52 * Math.PI / 180;      // tip down in front, past the resting down-left carry
+// Grip pivot per frame, cell px, measured from the guard end of each cut sword.
+// Pivot is the grip inside her fist (shifted from the guard along the blade axis into the hand) so the hilt stays in her hand through the swing.
+// Hilt pivot per frame, cell px: the grip-end pixel of each cut sword that touches her fist at rest.
+// sprite-system dPlace applies translate(x, y) -> rotate(angle) -> scale(kx, ky) -> draw at (-anchorX*dw, -anchorY*dh).
+// A cell point c maps to (x, y) + R(angle) * (kx*(c.x/CELL_W - anchorX)*dw, ky*(c.y/CELL_H - anchorY)*dh).
+// Setting anchorX = hilt.x/CELL_W, anchorY = hilt.y/CELL_H makes the rotated offset zero, so the hilt lands on (x, y)
+// at every angle. Setting (x, y) to the hilt's rest position (-dw/2 + hilt.x*dw/CELL_W, topLocal + hilt.y*dh/CELL_H)
+// therefore pins the hilt where it rests in her hand. The sword is not flipped inside dPlace (kx = 1); the facing
+// mirror is the outer withTransform scaleX = flip, which mirrors body and sword together, so the pin holds for
+// facing -1 (flip 1) and facing 1 (flip -1) alike. (The old pivot sat in the fist, ~8-9 cell px off the hilt, so the
+// hilt orbited it as the sword rotated and drifted off her hand at the top and mid-chop.)
+const HERO_SWORD_PIVOT = {
+  idle: [[186, 180], [185, 181], [186, 181], [185, 182], [185, 182], [184, 182], [185, 182], [184, 181], [182, 180], [182, 180], [182, 180], [185, 179]],
+  run: [[215, 173], [216, 166], [215, 180], [222, 179], [224, 180], [227, 177], [226, 172], [225, 168], [210, 181], [210, 185], [214, 186], [213, 176]],
+};
+function heroSwordEase(k) { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }
+function heroSwordAngle(t) {
+  if (!(t >= 0) || t >= HERO_SWORD_DUR) return 0;
+  const u = t / HERO_SWORD_DUR;
+  if (u < 0.24) return HERO_SWORD_RAISED * heroSwordEase(u / 0.24);
+  if (u < 0.62) return HERO_SWORD_RAISED + (HERO_SWORD_LOW - HERO_SWORD_RAISED) * heroSwordEase((u - 0.24) / 0.38);
+  return HERO_SWORD_LOW * (1 - heroSwordEase((u - 0.62) / 0.38));
+}
+// The body is drawn through the swing follow-through (or hit recoil) mesh, which slides the hand sideways; the sword is a
+// plain sprite, so its grip must ride the same mesh displacement or the hand slides out from under the pinned hilt
+// (worst at mid-chop, when the lunge lean is largest). Same formulas as applySwingFollowThrough / applyHitRecoil:
+// x' = 0.5 + (u - 0.5) * sx + lean * h*h (swing) or lean * h * (0.6 + 0.4*h) (recoil), h = clamp(1 - v, 0, 2).
+function heroGripMeshShift(u, v, dw) {
+  const mesh = heroAnim.mesh;
+  if (!mesh) return 0;
+  const h = clamp(1 - v, 0, 2);
+  if (heroAnim.lastMesh === "swingFollowThrough" && mesh.lastSwing) {
+    const m = mesh.lastSwing;
+    return ((u - 0.5) * (m.sx - 1) + m.lean * h * h) * dw;
+  }
+  if (heroAnim.lastMesh === "hitRecoil" && mesh.lastHitRecoil) {
+    const m = mesh.lastHitRecoil;
+    return ((u - 0.5) * (m.sx - 1) + m.lean * h * (0.6 + 0.4 * h)) * dw;
+  }
+  return 0;
+}
+function drawHeroSword(running, frame, dw, dh, topLocal, angle, alpha) {
+  const img = running ? IMG.heroRunSword : IMG.heroIdleSword;
+  if (!img) return;
+  const table = HERO_SWORD_PIVOT[running ? "run" : "idle"];
+  const piv = table[frame] || table[0];
+  const px = -dw / 2 + piv[0] * dw / HERO_CELL_W + heroGripMeshShift(piv[0] / HERO_CELL_W, piv[1] / HERO_CELL_H, dw);
+  const py = topLocal + piv[1] * dh / HERO_CELL_H;
+  drawSpriteFrame(ctx, img, frame, HERO_CELL_W, HERO_CELL_H, px, py, {
+    w: dw, h: dh, anchorX: piv[0] / HERO_CELL_W, anchorY: piv[1] / HERO_CELL_H, angle, alpha,
+  });
+  heroAnim.swordAngle = angle;
 }
 
 function drawHero(hx, hy) {
@@ -2704,7 +2774,7 @@ function drawHero(hx, hy) {
     const w = HERO_H * iw / ih;
     // Pure raw sprite: no tint, no flash, no rim.
     const hurt = combat.heroHurtT > 0 ? combat.heroHurtT / 0.18 : 0;
-    drawSprite(ctx, img, hx, hy - Math.abs(bob), { w: w * (1 + 0.08 * hurt), h: HERO_H * (1 - 0.07 * hurt), anchorY: 1, flipX: hero.facing < 0, alpha: blink });
+    drawSprite(ctx, img, hx, hy - Math.abs(bob), { w: w * (1 + 0.08 * hurt), h: HERO_H * (1 - 0.07 * hurt), anchorY: 1, flipX: hero.facing > 0, alpha: blink });
     return;
   }
   const running = !!hero.moving;
@@ -2723,20 +2793,22 @@ function drawHero(hx, hy) {
   mesh.source = { sx: frame * HERO_CELL_W, sy: 0, sw: HERO_CELL_W, sh: HERO_CELL_H };
   resetMesh(mesh);
   // Recoil wins over a swing while both are active (a hit interrupts the follow-through).
-  let pose = "none";
-  if (heroAnim.recoilT >= 0) {
-    applyHitRecoil(mesh, { dirX: heroAnim.recoilDir, intensity: 1, phase: heroAnim.recoilT, anchorY: 1 });
-    pose = "hitRecoil";
-  } else if (heroAnim.swingT >= 0) {
-    applySwingFollowThrough(mesh, { dirX: heroAnim.swingDir, intensity: 1, phase: heroAnim.swingT, anchorY: 1 });
-    pose = "swingFollowThrough";
-  }
-  heroAnim.lastMesh = pose;
-  const flip = hero.facing < 0 ? -1 : 1;
-  // Draw in hero-local space so a left-facing flip mirrors the mesh pose together with the sprite.
+  // The pose itself is applied below, after the facing mirror is known.
+  heroAnim.lastMesh = heroAnim.recoilT >= 0 ? "hitRecoil" : heroAnim.swingT >= 0 ? "swingFollowThrough" : "none";
+  // Both strips are drawn facing LEFT (sword, head and stride point left; hair/cape trail right), so mirror only when
+  // she faces RIGHT. Idle and Run share this rule, so stopping never flips her.
+  const flip = hero.facing > 0 ? -1 : 1;
+  // Mesh leans are authored in local (unflipped) space; convert the world-space direction through the mirror.
+  if (heroAnim.recoilT >= 0) applyHitRecoil(mesh, { dirX: heroAnim.recoilDir * flip, intensity: 1, phase: heroAnim.recoilT, anchorY: 1 });
+  else if (heroAnim.swingT >= 0) applySwingFollowThrough(mesh, { dirX: heroAnim.swingDir * flip, intensity: 1, phase: heroAnim.swingT, anchorY: 1 });
+  heroAnim.flip = flip;
+  const swinging = heroAnim.swordT >= 0 && !!(running ? IMG.heroRunBody && IMG.heroRunSword : IMG.heroIdleBody && IMG.heroIdleSword);
+  const bodySheet = swinging ? (running ? IMG.heroRunBody : IMG.heroIdleBody) : sheet;
+  // Draw in hero-local space so a right-facing flip mirrors the mesh pose together with the sprite and sword.
   withTransform(ctx, hx, hy, 0, flip, 1, () => {
-    const st = drawDeformedSprite(ctx, sheet, mesh, { x: -dw / 2, y: top - hy, w: dw, h: dh }, { alpha: blink, uvInsetPx: 1, clampUV: true });
+    const st = drawDeformedSprite(ctx, bodySheet, mesh, { x: -dw / 2, y: top - hy, w: dw, h: dh }, { alpha: blink, uvInsetPx: 1, clampUV: true });
     heroAnim.lastDrawn = st && st.drawn ? st.drawn : 0;
+    if (swinging) drawHeroSword(running, frame, dw, dh, top - hy, heroSwordAngle(heroAnim.swordT), blink);
   });
 }
 
@@ -3474,6 +3546,8 @@ if (typeof window !== "undefined") {
         moving: hero.moving, facing: hero.facing, speed: +Math.hypot(hero.vx, hero.vy).toFixed(1),
         mesh: heroAnim.lastMesh, swingT: +heroAnim.swingT.toFixed(3), recoilT: +heroAnim.recoilT.toFixed(3),
         swings: heroAnim.swings, recoils: heroAnim.recoils, triangles: heroAnim.lastDrawn,
+        flip: heroAnim.flip, swordT: +heroAnim.swordT.toFixed(3), swordAngle: +heroAnim.swordAngle.toFixed(3), swordSwings: heroAnim.swordSwings,
+        swordLayers: !!(IMG.heroIdleBody && IMG.heroRunBody && IMG.heroIdleSword && IMG.heroRunSword),
         strips: heroStripReady(), mode,
         idle: IMG.heroIdle ? [IMG.heroIdle.naturalWidth || IMG.heroIdle.width, IMG.heroIdle.naturalHeight || IMG.heroIdle.height] : null,
         run: IMG.heroRun ? [IMG.heroRun.naturalWidth || IMG.heroRun.width, IMG.heroRun.naturalHeight || IMG.heroRun.height] : null,

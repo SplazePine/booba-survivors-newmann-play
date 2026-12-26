@@ -1147,6 +1147,30 @@
       "path": "sources/hero-run-strip-raw.png",
       "sha256": "55b67eb6e9c04c2b7364cbff8215600fa254a295145e0d130ff622b9a8370c81",
       "note": "Grok Imagine Video (built-in GenerateVideo) Crimson run loop from assets/hero.png placed on a flat chroma backdrop (crimson-anim sources/crimson-run-blue-v3.mp4), 12 frames (seamless run cycle; source frames [106, 107, 109, 110, 111, 113, 114, 115, 117, 118, 119, 121]), each cut with Sprite Maker v1.2 cut-prop + green despill, aligned to one bottom-center foot anchor (y=1252) in uniform 1434x1265 cells, packed into one 17208x1265 horizontal strip, lossless RGBA; adopted via Sprite Maker v1.2; game.js draws frames with the engine sprite-mesh drawDeformedSprite (frame source crop); downscaled per cell with premultiplied Lanczos to 478x422 cells (5736x422 strip) because Sprite Maker v1.2 decode limit is 8192 px per side; still ~4x the in-game draw size"
+    },
+    {
+      "id": "src.herostrip.idleBody",
+      "path": "sources/hero-idle-body-strip-raw.png",
+      "sha256": "e427ebcb1159315401332604c81713bb71a1a2e46ea638901af470180a05d35e",
+      "note": "Crimson idleBody strip cut from the crimsonanim1 hero strip (crimsonanim2 up-down sword swing): same 12 frames, 478x422 cells, lossless RGBA. Body strips = the frame with Crimson's greatsword removed; sword strips = only her greatsword. Split by a sword mask warped per frame from the frame-0 sword silhouette traced along the blade, plus small leftover guard islands. Adopted via Sprite Maker v1.2; game.js draws the cut sword with drawSpriteFrame rotated about her grip during each Cleave."
+    },
+    {
+      "id": "src.herostrip.runBody",
+      "path": "sources/hero-run-body-strip-raw.png",
+      "sha256": "70cf1dbaf708931dcd10cc4bb9abd4cc3efb89e97fab671ec254a95259039e75",
+      "note": "Crimson runBody strip cut from the crimsonanim1 hero strip (crimsonanim2 up-down sword swing): same 12 frames, 478x422 cells, lossless RGBA. Body strips = the frame with Crimson's greatsword removed; sword strips = only her greatsword. Split by a sword mask warped per frame from the frame-0 sword silhouette traced along the blade, plus small leftover guard islands. Adopted via Sprite Maker v1.2; game.js draws the cut sword with drawSpriteFrame rotated about her grip during each Cleave."
+    },
+    {
+      "id": "src.herostrip.idleSword",
+      "path": "sources/hero-idle-sword-strip-raw.png",
+      "sha256": "aa41da70e569fea1d1c3081b3d56526a4bc9155121574fcf76a656d7730bc8ba",
+      "note": "Crimson idleSword strip cut from the crimsonanim1 hero strip (crimsonanim2 up-down sword swing): same 12 frames, 478x422 cells, lossless RGBA. Body strips = the frame with Crimson's greatsword removed; sword strips = only her greatsword. Split by a sword mask warped per frame from the frame-0 sword silhouette traced along the blade, plus small leftover guard islands. Adopted via Sprite Maker v1.2; game.js draws the cut sword with drawSpriteFrame rotated about her grip during each Cleave."
+    },
+    {
+      "id": "src.herostrip.runSword",
+      "path": "sources/hero-run-sword-strip-raw.png",
+      "sha256": "bf5ec21e4609ee63229c33fdbb2d213d496a8ee3b5d7de609dfce24d932dc7a5",
+      "note": "Crimson runSword strip cut from the crimsonanim1 hero strip (crimsonanim2 up-down sword swing): same 12 frames, 478x422 cells, lossless RGBA. Body strips = the frame with Crimson's greatsword removed; sword strips = only her greatsword. Split by a sword mask warped per frame from the frame-0 sword silhouette traced along the blade, plus small leftover guard islands. Adopted via Sprite Maker v1.2; game.js draws the cut sword with drawSpriteFrame rotated about her grip during each Cleave."
     }
   ],
   "steps": [
@@ -4435,6 +4459,54 @@
         "expectWidth": 5736,
         "expectHeight": 422
       }
+    },
+    {
+      "id": "adopt.herostrip.idleBody",
+      "op": "adopt",
+      "in": [
+        "src.herostrip.idleBody"
+      ],
+      "out": "hero-idle-body-strip",
+      "params": {
+        "expectWidth": 5736,
+        "expectHeight": 422
+      }
+    },
+    {
+      "id": "adopt.herostrip.runBody",
+      "op": "adopt",
+      "in": [
+        "src.herostrip.runBody"
+      ],
+      "out": "hero-run-body-strip",
+      "params": {
+        "expectWidth": 5736,
+        "expectHeight": 422
+      }
+    },
+    {
+      "id": "adopt.herostrip.idleSword",
+      "op": "adopt",
+      "in": [
+        "src.herostrip.idleSword"
+      ],
+      "out": "hero-idle-sword-strip",
+      "params": {
+        "expectWidth": 5736,
+        "expectHeight": 422
+      }
+    },
+    {
+      "id": "adopt.herostrip.runSword",
+      "op": "adopt",
+      "in": [
+        "src.herostrip.runSword"
+      ],
+      "out": "hero-run-sword-strip",
+      "params": {
+        "expectWidth": 5736,
+        "expectHeight": 422
+      }
     }
   ],
   "outputs": [
@@ -5461,6 +5533,26 @@
     {
       "file": "assets/hero-run-strip.png",
       "from": "hero-run-strip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/hero-idle-body-strip.png",
+      "from": "hero-idle-body-strip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/hero-run-body-strip.png",
+      "from": "hero-run-body-strip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/hero-idle-sword-strip.png",
+      "from": "hero-idle-sword-strip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/hero-run-sword-strip.png",
+      "from": "hero-run-sword-strip",
       "kind": "declared-source"
     }
   ],
