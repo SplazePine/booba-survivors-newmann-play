@@ -23,56 +23,49 @@ import {
   sampleMeshSocket, resolveSocket, drawSocketedChildFrame,
 } from "./vendor/newmann.js";
 import * as SPRITE_HELPERS from "./vendor/newmann.js";
-// Scarlet Nave stage theme (2026-12-23): deterministic SNES-style track played through the engine Audio System music bus.
-import { createScarletNaveMusic } from "./audio/scarlet-nave-theme.js";
+// Stage registry & resolver: every stage supplies its own declarative config (map, floor, abyss, perimeter, hero, enemies, enforcers, boss, traps, simps, music).
+import { resolveStageConfig, SCARLET_NAVE } from "./stages/index.js";
 
 const VIEW_W = 960, VIEW_H = 540;
-const VOID = "#0c0608";
-const FLOOR_TILE = 320;            // floor-stone-a.png (1024 px, seamless) drawn at 320 world px per repeat
-
-// Velvet stanchion perimeter (Option 3: antique gold museum stanchions + sagging crimson velvet ropes)
-const POST_H = 76;                 // drawn post height (world px)
-const SPACING = 125;               // target post-to-post spacing
-const ROPE_ATTACH = 0.36;          // rope hook height as a fraction of post height above the post base
-
-// Crimson
-const HERO_H = 104;
-const HERO_SPEED = 230;
-const HERO_RADIUS = 16;            // foot radius used for wall / rope-line collision
-
 const params = new URLSearchParams(location.search);
 const SEED = Number(params.get("seed") || 42);
-// Stage select (2026-12-26): default / ?stage=nave is Stage 1 Scarlet Nave, unchanged. ?stage=cloister (or ?stage=2) is
-// Stage 2 The Glacial Cloister, stripped down to ONLY the seamless HD glacial tile floor + Vespera walking on it.
 const STAGE_PARAM = (params.get("stage") || "nave").toLowerCase();
-const IS_CLOISTER = STAGE_PARAM === "cloister" || STAGE_PARAM === "glacial" || STAGE_PARAM === "stage2" || STAGE_PARAM === "2";
+const STAGE = resolveStageConfig(STAGE_PARAM);
+const IS_CLOISTER = !!STAGE.stripped;
+// Full-stage runtime config fallback when running a stripped stage (only used by non-stripped boot path).
+const CFG = STAGE.stripped ? SCARLET_NAVE : STAGE;
 
-// ======================= Stage layout: Survivors Map v1.4, Scarlet Nave (same settings as the pre-strip build) =======================
-// Stage expansion (2026-12-25): Scarlet Nave grown from 4000x3200 to 5400x4320 (~35% larger per side, ~1.82x area).
-const MAP_W = 5400, MAP_H = 4320;
+const VOID = STAGE.palette.voidColor;
+const FLOOR_TILE = STAGE.map.floorTileSize;
+
+// Perimeter (e.g. velvet stanchions on Stage 1; swappable per stage)
+const POST_H = CFG.perimeter.postH;
+const SPACING = CFG.perimeter.spacing;
+const ROPE_ATTACH = CFG.perimeter.ropeAttach;
+
+// Active stage hero dimensions & physics
+const HERO_H = CFG.hero.h;
+const HERO_SPEED = CFG.hero.speed;
+const HERO_RADIUS = CFG.hero.radius;
+
+// ======================= Stage layout: Survivors Map v1.4 =======================
+const MAP_W = CFG.map.width, MAP_H = CFG.map.height;
 const stageMap = createSurvivorsMap({
-  preset: "classic-dungeon",
-  seed: SEED + 101,
+  preset: CFG.map.preset,
+  seed: SEED + CFG.map.seedOffset,
   width: MAP_W,
   height: MAP_H,
-  cellSize: 40,
-  pillars: false,
-  rockIslands: false,
-  roomStyle: "architectural",
-  idlePingSec: 0,
-  sconceSpacingCells: 5,
-  poiLabels: {
-    poi_hatchery_chest: "COVENANT RELIQUARY",
-    poi_evolution_chest: "CRIMSON RELIQUARY",
-    poi_shrine_north: "CAPTIVE SIMP (HASTE)",
-    poi_shrine_south: "CAPTIVE SIMP (FURY)",
-    shrine: "CAPTIVE SIMP",
-  },
-  bossDenLabel: "SANCTUM OF THE ABBOT",
+  cellSize: CFG.map.cellSize,
+  pillars: CFG.map.pillars,
+  rockIslands: CFG.map.rockIslands,
+  roomStyle: CFG.map.roomStyle,
+  idlePingSec: CFG.map.idlePingSec,
+  sconceSpacingCells: CFG.map.sconceSpacingCells,
+  poiLabels: CFG.map.poiLabels,
+  bossDenLabel: CFG.map.bossDenLabel,
 });
-// Same stage-grid smoothing the pre-strip Scarlet Nave used: straightens small <=2-cell wall jogs into clean straight runs.
-function smoothDungeonStageGrid(dmap) { return smoothCrimsonStageGrid(dmap); }
-function smoothCrimsonStageGrid(dmap) {
+// Stage-grid smoothing: straightens small <=2-cell wall jogs into clean straight runs.
+function smoothStageGrid(dmap) {
   if (!dmap || !dmap._internal || !dmap._internal.grid || !dmap._internal.cellTypes) return null;
   const cols = dmap.cols, rows = dmap.rows;
   const grid = dmap._internal.grid;
@@ -80,7 +73,6 @@ function smoothCrimsonStageGrid(dmap) {
   const JOG = 2;
   const isFloor = (gx, gy) => gx >= 0 && gy >= 0 && gx < cols && gy < rows && grid[gy * cols + gx] === 1;
   const isBarricade = (i) => cellTypes[i] === 3 || cellTypes[i] === 4;
-  // line access: axis 0 = rows (line i is row i, position j is column), axis 1 = columns
   const at = (axis, i, j) => axis === 0 ? isFloor(j, i) : isFloor(i, j);
   const lineRuns = (axis, i) => {
     const n = axis === 0 ? cols : rows;
@@ -184,7 +176,7 @@ function smoothCrimsonStageGrid(dmap) {
   dmap._crimsonGridSmoothed = added;
   return added;
 }
-const smoothedCells = smoothDungeonStageGrid(stageMap);
+const smoothedCells = smoothStageGrid(stageMap);
 // No combat in the stripped core, so the two rubble barricade shortcuts are open: every corridor between rooms is walkable.
 for (const b of stageMap.barricades.slice()) stageMap.breakBarricade(b.id);
 const COLS = stageMap.cols, ROWS = stageMap.rows, CS = stageMap.cellSize;
@@ -192,19 +184,7 @@ const GRID = stageMap._internal.grid;
 const floorCell = (gx, gy) => gx >= 0 && gy >= 0 && gx < COLS && gy < ROWS && GRID[gy * COLS + gx] === 1;
 function isWalkableAt(x, y) { return floorCell(Math.floor(x / CS), Math.floor(y / CS)); }
 
-const ROOM_NAMES = Object.freeze({
-  start: "WESTERN NAVE (START)",
-  c_nw: "NORTHWEST CHAPEL",
-  c_sw: "SOUTHWEST CHAPEL",
-  c_mid_n: "NORTH TRANSEPT",
-  c_mid_c: "CENTRAL NAVE",
-  c_mid_s: "SOUTH TRANSEPT",
-  c_ne: "NORTHEAST CHAPEL",
-  c_se: "SOUTHEAST CHAPEL",
-  boss_den: "SANCTUM OF THE ABBOT",
-  pocket_hatchery: "COVENANT RELIQUARY",
-  pocket_vault: "CRIMSON RELIQUARY",
-});
+const ROOM_NAMES = CFG.map.roomNames;
 const chambers = (stageMap.chambers || []).map((c) => ({ id: c.id, name: ROOM_NAMES[c.id] || String(c.id).toUpperCase(), x: c.x, y: c.y, radius: c.radius || 350, bounds: c.bounds }));
 function roomAt(x, y) {
   let best = null, bestD = Infinity;
@@ -275,96 +255,10 @@ function rebakeHdCaches() {
   for (const fn of hdCaches) fn();
 }
 
-const ART = {
-  floorStoneA: "./assets/floor-stone-a.png",
-  stanchionVelvetPost: "./assets/stanchion-velvet-post.png",
-  stanchionVelvetRopeH: "./assets/stanchion-velvet-rope-h.png",
-  stanchionVelvetRopeV: "./assets/stanchion-velvet-rope-v.png",
-  hero: "./assets/hero.png",
-  heroIdle: "./assets/hero-idle-strip.png?v=crimsonanim2",
-  heroRun: "./assets/hero-run-strip.png?v=crimsonanim2",
-  heroIdleBody: "./assets/hero-idle-body-strip.png?v=crimsonanim2",
-  heroRunBody: "./assets/hero-run-body-strip.png?v=crimsonanim2",
-  heroIdleSword: "./assets/hero-idle-sword-strip.png?v=crimsonanim2",
-  heroRunSword: "./assets/hero-run-sword-strip.png?v=crimsonanim2",
-  shadow: "./assets/shadow.png",
-  thrall: "./assets/covenant-thrall.png",
-  warden: "./assets/covenant-warden.png",
-  hexer: "./assets/covenant-hexer.png",
-  vowhunter: "./assets/covenant-vowhunter.png",
-  overlord: "./assets/boss-overlord.png?v=hd2",
-  matriarch: "./assets/boss-matriarch.png?v=hd2",
-  crimsonGorgon: "./assets/boss-crimson-gorgon.png?v=crimsongorgon1",
-  crimsonViper: "./assets/enemy-crimson-viper.png?v=crimsongorgon1",
-  slashArc: "./assets/slash-arc.png",
-  bolt: "./assets/scarlet-bolt.png",
-  sigil: "./assets/blood-sigil.png",
-  rune: "./assets/rune-circle.png",
-  aura: "./assets/aura-ring.png",
-  gemGreen: "./assets/xp-gem-green.png",
-  gemPurple: "./assets/xp-gem-purple.png",
-  gemGold: "./assets/xp-gem-gold.png",
-  heal: "./assets/heal-chalice.png",
-  iconCleave: "./assets/icon-cleave-2x.png",
-  iconSigil: "./assets/icon-sigil-2x.png",
-  // Bouncy animated card strips restored (2026-12-23): Grok Imagine Video strips, 12 unique 288x216 frames each, drawn only on the level-up cards.
-  cardCleave: "./assets/card-cleave-strip.png?v=hd2",
-  cardSigil: "./assets/card-sigil-strip.png?v=hd2",
-  cardBolt: "./assets/card-bolt-strip.png?v=hd2",
-  cardHaste: "./assets/card-haste-strip.png?v=hd2",
-  cardHeart: "./assets/card-heart-strip.png?v=hd2",
-  cardMagnet: "./assets/card-magnet-strip.png?v=hd2",
-  cardElixir: "./assets/card-elixir-strip.png?v=hd2",
-  cardEvoNova: "./assets/card-evo-nova-strip.png?v=hd2",
-  cardEvoHalo: "./assets/card-evo-halo-strip.png?v=hd2",
-  cardEvoBarrage: "./assets/card-evo-barrage-strip.png?v=hd2",
-  // Crimson's animated bouncy showcase portrait, 12 frames of 240x320, shown on the level-up screen.
-  waifuCrimson: "./assets/waifu-crimson-select.png?v=hd2",
-  // Simps (2026-12-25): captive + freed companion sprites (Grok Imagine, Sprite Maker v1.2 cutProp + trim + defringe) and two
-  // animated 12-frame choice card strips (Grok Imagine Video), drawn with drawSpriteFrame ping-pong like the level-up cards.
-  simpCaptive: "./assets/simp-captive.png?v=stagesimps1",
-  simpAlly: "./assets/simp-ally.png?v=stagesimps1",
-  cardSimpConsume: "./assets/card-simp-consume-strip.png?v=stagesimps1",
-  cardSimpAlly: "./assets/card-simp-ally-strip.png?v=stagesimps1",
-  // Enforcers (2026-12-23): Iron Golem + the shattered abyss pit he pounds into the floor (Grok Imagine, Sprite Maker v1.2 cutProp).
-  ironGolem: "./assets/enforcer-iron-golem.png",
-  bloodCantor: "./assets/enforcer-blood-cantor.png",
-  // Gold abyss (2026-12-25): the crater shaft now shows dimmed gold, a goblet and a sword deep below (Grok Imagine edit, Sprite Maker cutProp).
-  abyssPit: "./assets/abyss-pit-crater-gold.png?v=goldabyss2",
-  // Gold abyss (2026-12-25): seamless Grok Imagine treasure hoard + carved slate underside ledge (Sprite Maker v1.2 seamless / crop).
-  // Gold abyss v2 (2026-12-25): high-altitude coin-sea base + three distant treasure landmark clusters (Grok Imagine, Sprite Maker v1.2).
-  abyssCoinSea: "./assets/abyss-coin-sea.png?v=goldabyss2",
-  abyssLandmarkArmor: "./assets/abyss-landmark-armor.png?v=goldabyss2",
-  abyssLandmarkChalices: "./assets/abyss-landmark-chalices.png?v=goldabyss2",
-  abyssLandmarkBlades: "./assets/abyss-landmark-blades.png?v=goldabyss2",
-  abyssStoneLedge: "./assets/abyss-stone-ledge.png?v=goldabyss2",
-  // Gold abyss v3 (2026-12-25): dark stone treasure-vault floor + three new treasure-pile props (Grok Imagine, Sprite Maker v1.2).
-  abyssVaultFloor: "./assets/abyss-vault-floor.png?v=goldabyss3",
-  abyssPileCoinsLarge: "./assets/abyss-pile-coins-large.png?v=goldabyss3",
-  abyssPileChestHoard: "./assets/abyss-pile-chest-hoard.png?v=goldabyss3",
-  abyssPileCrownRelics: "./assets/abyss-pile-crown-relics.png?v=goldabyss3",
-  // Scarlet Nave traps (2026-12-25): Grok Imagine spike grates + gargoyle dart emitter + dart bolt, Sprite Maker v1.2 cutProp.
-  trapSpikeIdle: "./assets/trap-spike-idle.png?v=traps1",
-  trapSpikeWarn: "./assets/trap-spike-warn.png?v=traps1",
-  trapSpikeActive: "./assets/trap-spike-active.png?v=traps1",
-  trapSpikeBlades: "./assets/trap-spike-blades.png?v=goldabyss2-spikes2",
-  trapSpikeBlade: "./assets/trap-spike-blade.png?v=goldabyss2-spikes2",
-  trapDartEmitter: "./assets/trap-dart-emitter.png?v=traps1",
-  trapDartBolt: "./assets/trap-dart-bolt.png?v=traps1",
-};
-// Stage 2 stripped Glacial Cloister art (only requested when ?stage=cloister / ?stage=2, so Stage 1 loads exactly as before).
-if (IS_CLOISTER) {
-  ART.floorCloisterHd = "./assets/floor-cloister-hd.png?v=cloisterstrip1";
-  delete ART.floorStoneA; // Stage 2 never draws the Scarlet Nave floor
-  ART.vespera = "./assets/hero-vespera.png?v=cloisterstrip1";
-}
+const ART = STAGE.assets;
 let IMG = {};
-// Combat sprites are 500-1100 px sources drawn at 15-200 px. Downscaling them every frame is costly on a software renderer,
-// so each one is baked ONCE at startup into a small offscreen canvas near its largest on-screen size (Sprite System drawSprite).
-const BAKE_H = { thrall: 128, warden: 208, hexer: 184, vowhunter: 164, overlord: 288, matriarch: 360, slashArc: 420, bolt: 64, sigil: 96,
-  rune: 420, aura: 420, gemGreen: 48, gemPurple: 48, gemGold: 56, heal: 56, shadow: 128,
-  ironGolem: 280, abyssPit: 320, bloodCantor: 280, crimsonGorgon: 720, crimsonViper: 160,
-  trapSpikeIdle: 150, trapSpikeWarn: 150, trapSpikeActive: 170, trapDartEmitter: 150, trapDartBolt: 24 };
+// Combat sprites are baked once at startup into offscreen canvases near their largest on-screen size.
+const BAKE_H = STAGE.bakeHeights;
 // The 1024 px floor tile is drawn at 320 world px, so every frame paid a 1024 -> 320 downscale per tile. Bake it once at 320 px.
 function bakeFloorTile() {
   const img = IMG.floorStoneA;
@@ -561,110 +455,23 @@ const DEBUG_TIERS = params.get("debug") === "1" || WEAPON_LV_PARAM !== null;
 const NO_SPAWN = params.get("nospawn") === "1";
 const GOD = params.get("god") === "1";
 const BOSS_PARAM = params.get("boss");
-const HYBRID_GATE_LEVEL = 20, HYBRID_GATE_TIME = 480;
-const GORGON_REGEN_PER_SEC = 18, GORGON_MAX_VIPERS = 12, GORGON_CROWD_CAP = 8;
-const GORGON_PETRIFY_SEC = 1.8, GORGON_PETRIFY_GRACE = 0.8;
+const HYBRID_GATE_LEVEL = CFG.boss.hybridGate.level, HYBRID_GATE_TIME = CFG.boss.hybridGate.timeSec;
+const GORGON_REGEN_PER_SEC = CFG.boss.regenPerSec, GORGON_MAX_VIPERS = CFG.boss.maxVipers, GORGON_CROWD_CAP = CFG.boss.crowdCap;
+const GORGON_PETRIFY_SEC = CFG.boss.petrifySec, GORGON_PETRIFY_GRACE = CFG.boss.petrifyGraceSec;
 
-// ---------- Enemy roster (pre-strip Scarlet Covenant stats) ----------
-const ENEMY_INFO = Object.freeze({
-  fodder:   { name: "BLOOD THRALL",    sprite: "thrall",    w: 66,  h: 61,  r: 16, hop: { rate: 13, height: 5 }, xp: 1 },
-  bruiser:  { name: "SANCTUM WARDEN",  sprite: "warden",   w: 96,  h: 101, r: 24, hop: { rate: 6,  height: 3 }, xp: 2 },
-  ranged:   { name: "CHOIR HEXER",     sprite: "hexer",    w: 46,  h: 88,  r: 18, hop: { rate: 3,  height: 5 }, xp: 2 },
-  dasher:   { name: "VOW-HUNTER",      sprite: "vowhunter", w: 76, h: 79,  r: 19, hop: { rate: 9,  height: 4 }, xp: 3 },
-  miniboss: { name: "ARCH-INQUISITOR", sprite: "overlord", w: 104, h: 140, r: 34, hop: { rate: 5,  height: 3 }, xp: 8 },
-  final:    { name: "THE CRIMSON GORGON", sprite: "crimsonGorgon", w: 140, h: 215, r: 44, hop: { rate: 3.2, height: 2 }, xp: 0 },
-  gorgon_viper: { name: "CRIMSON VIPER", sprite: "crimsonViper", w: 54, h: 46, r: 15, hop: { rate: 11, height: 3.5 }, xp: 1 },
-  enforcer_iron_golem: { name: "IRON GOLEM", sprite: "ironGolem", w: 120, h: 130, r: 36, hop: { rate: 4, height: 2.5 }, xp: 12 },
-  enforcer_blood_cantor: { name: "BLOOD CANTOR", sprite: "bloodCantor", w: 112, h: 142, r: 34, hop: { rate: 3.5, height: 3 }, xp: 16 },
-});
-// Role attack patterns straight from the pre-strip build's Enemy Roles v1 defaults, with the Covenant's own HP / speed.
-const roleRegistry = createRoleRegistry({
-  roles: {
-    fodder:   { id: "fodder", name: "Blood Thrall", hp: 4, contactDamage: 2, speed: 100, threatWeight: 0.25, knockbackResist: 0, poise: 0, radius: 16, iframeSec: 0.6, contactIframeSec: 0.6, attacks: [] },
-    bruiser:  { id: "bruiser", name: "Sanctum Warden", hp: 32, contactDamage: 2, speed: 46, threatWeight: 5, knockbackResist: 0.7, poise: 14, poiseRecoverSec: 3, staggerSec: 0.8, radius: 24, iframeSec: 0.8, contactIframeSec: 0.8,
-      attacks: [{ id: "slam", kind: "circle", anchor: "self", windupSec: 0.9, commitSec: 0.15, recoverySec: 1.1, damage: 3, range: 95, radius: 105, iframeSec: 0.8 }] },
-    ranged:   { id: "ranged", name: "Choir Hexer", hp: 9, contactDamage: 2, speed: 72, threatWeight: 3, knockbackResist: 0.1, poise: 0, radius: 18, iframeSec: 0.6, contactIframeSec: 0.6,
-      band: { min: 220, max: 300, orbitSpeed: 0.9 },
-      attacks: [{ id: "shot", kind: "lane", windupSec: 0.7, commitSec: 0.1, recoverySec: 0.8, damage: 2, range: 340, length: 360, width: 14, projectileSpeed: 310, projectileRadius: 6, iframeSec: 0.6 }] },
-    dasher:   { id: "dasher", name: "Vow-Hunter", hp: 20, contactDamage: 3, speed: 62, threatWeight: 4, knockbackResist: 0.3, poise: 8, poiseRecoverSec: 3, staggerSec: 0.6, radius: 20, iframeSec: 0.8, contactIframeSec: 0.8,
-      attacks: [{ id: "lunge", kind: "lane", windupSec: 0.6, commitSec: 0.55, recoverySec: 0.8, damage: 3, range: 300, length: 260, width: 44, dashSpeed: 420, iframeSec: 0.8 }] },
-    miniboss: { id: "miniboss", name: "Arch-Inquisitor", hp: 220, contactDamage: 4, speed: 66, threatWeight: 10, knockbackResist: 0.9, poise: 28, poiseRecoverSec: 4, staggerSec: 1.0, radius: 34, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
-      attacks: [
-        { id: "heavy-slam", kind: "circle", anchor: "target", windupSec: 1.0, commitSec: 0.2, recoverySec: 1.2, damage: 4, range: 260, radius: 120, iframeSec: 1.0 },
-        { id: "charge", kind: "lane", windupSec: 0.85, commitSec: 0.6, recoverySec: 1.0, damage: 4, range: 380, length: 340, width: 60, dashSpeed: 460, iframeSec: 1.0 },
-        { id: "sweep", kind: "arc", windupSec: 0.8, commitSec: 0.25, recoverySec: 1.0, damage: 3, range: 150, radius: 160, arcSpan: 2.2, iframeSec: 1.0 },
-      ] },
-    // Enforcer class (2026-12-23): Enforcers borrow the miniboss archetype so the engine keeps its >= 0.65 s minimum windup
-    // fairness and the full APPROACH -> WINDUP -> COMMIT -> RECOVERY -> STAGGER -> DEAD state machine.
-    enforcer_iron_golem: { id: "enforcer_iron_golem", name: "Iron Golem", baseRole: "miniboss", hp: 170, contactDamage: 3, speed: 82, threatWeight: 12, knockbackResist: 0.92, poise: 32, armor: 0.45, poiseRecoverSec: 4, staggerSec: 0.9, radius: 36, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
-      attacks: [
-        // Movement check: locks onto Crimson at windup start and pounds a persistent lethal abyss pit there.
-        { id: "pit-pound", kind: "circle", anchor: "target", windupSec: 1.15, commitSec: 0.25, recoverySec: 0.7, damage: 5, range: 280, radius: 62, iframeSec: 1.0 },
-        // Anti-melee check: a devastating close-range ground stomp around himself.
-        { id: "seismic-stomp", kind: "circle", anchor: "self", windupSec: 0.95, commitSec: 0.25, recoverySec: 0.75, damage: 12, range: 170, radius: 135, iframeSec: 1.0 },
-      ] },
-    // Second Enforcer (2026-12-23): the Blood Cantor checks attack speed / DPS uptime by mending himself and nearby thralls
-    // unless Crimson keeps hitting him (rapid hits suppress his healing).
-    enforcer_blood_cantor: { id: "enforcer_blood_cantor", name: "Blood Cantor", baseRole: "miniboss", hp: 210, contactDamage: 3, speed: 62, threatWeight: 12, knockbackResist: 0.9, poise: 26, poiseRecoverSec: 4, staggerSec: 0.9, radius: 34, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
-      attacks: [
-        // DPS-uptime check: a long-reach hymn that heals the Cantor and nearby enemies.
-        { id: "mending-hymn", kind: "circle", anchor: "self", windupSec: 1.0, commitSec: 0.35, recoverySec: 1.1, damage: 1, range: 520, radius: 175, iframeSec: 1.0 },
-        // Drain: a marked circle under Crimson that hurts her and siphons blood back to the Cantor.
-        { id: "chalice-siphon", kind: "circle", anchor: "target", windupSec: 0.95, commitSec: 0.25, recoverySec: 1.0, damage: 6, range: 340, radius: 82, iframeSec: 1.0 },
-      ] },
-    gorgon_viper: { id: "gorgon_viper", name: "Crimson Viper", hp: 35, contactDamage: 3, speed: 155, threatWeight: 0.5, knockbackResist: 0.15, poise: 0, radius: 15, iframeSec: 0.6, contactIframeSec: 0.6, attacks: [] },
-    final: { id: "final", name: "The Crimson Gorgon", baseRole: "miniboss", hp: 4800, contactDamage: 5, speed: 72, threatWeight: 12, knockbackResist: 0.98, poise: 75, poiseRecoverSec: 4.5, staggerSec: 1.4, radius: 44, iframeSec: 1.0, contactIframeSec: 1.0, attackChoice: "cycle",
-      attacks: [
-        // 1. Short-Range Stone Glare: 0.85 s molten-gold cone telegraph (~210 px, +/-50 deg) that petrifies Crimson for 1.8 s.
-        { id: "gorgon-glare", kind: "arc", windupSec: 0.85, commitSec: 0.30, recoverySec: 1.15, damage: 3, range: 225, radius: 210, arcSpan: 1.745, iframeSec: 0.9 },
-        // 2. Snake Toss: hurls a fan of 3 (Phase 1) or 5 (Phase 2) live HD Crimson Vipers.
-        { id: "gorgon-snakes", kind: "arc", windupSec: 0.78, commitSec: 0.25, recoverySec: 1.05, damage: 2, range: 460, radius: 170, arcSpan: 1.4, iframeSec: 0.9 },
-        // 3. Cursed Ruby Spear Thrust & Sweep: telegraphed crimson-gold crescent sweep + forward lunge.
-        { id: "gorgon-spear", kind: "arc", windupSec: 0.82, commitSec: 0.28, recoverySec: 1.0, damage: 7, range: 210, radius: 195, arcSpan: 2.35, iframeSec: 1.0 },
-        // 4. Tail Slither Dash: rapid slither across the Nave floor to close distance and set up Stone Glare.
-        { id: "gorgon-slither", kind: "lane", windupSec: 0.72, commitSec: 0.52, recoverySec: 0.85, damage: 6, range: 440, length: 340, width: 68, dashSpeed: 540, iframeSec: 1.0 },
-      ] },
-  },
-});
+// ---------- Enemy roster (stage-config driven) ----------
+const ENEMY_INFO = CFG.enemies.info;
+const roleRegistry = createRoleRegistry({ roles: CFG.enemies.roles });
 const roles = createRoleController({ rng: E.rng, registry: roleRegistry });
-// ---------- Defense & wave scaling (2026-12-23) ----------
-// Role armor lives in game code: the Enemy Roles registry validates and freezes its own fields and drops unknown keys such
-// as "armor", so per-role armor is kept here (the Iron Golem's 0.45 stays as his baseline / fallback).
-const ROLE_ARMOR = Object.freeze({
-  fodder: 0, ranged: 0, dasher: 0.20, bruiser: 0.40, miniboss: 0.35, final: 0.55, gorgon_viper: 0,
-  enforcer_iron_golem: 0.45, enforcer_blood_cantor: 0,
-});
-// Iron Golem defense split (2026-12-25): 2x his baseline 0.45 against ranged attacks, weaker against melee.
-//   ranged ("bolt" blood bolts, "dart" trap darts): 0.90 -> takes 10% of the hit, rounded, at least 1.
-//   melee  ("cleave" slash + its Lv 5 shockwave, "sigil" orbiting sigils, "spike" spike grates): 0.20 -> takes 80%, at least 1.
-// Both drop to 0 while armorExposed(e) is true (STAGGER or his 2 s post-stomp EXPOSED window).
-// Unknown / omitted sources fall back to the ROLE_ARMOR baseline.
-const ROLE_ARMOR_BY_TYPE = Object.freeze({
-  enforcer_iron_golem: Object.freeze({ ranged: 0.90, melee: 0.20 }),
-});
-const ATTACK_TYPE_BY_SRC = Object.freeze({ bolt: "ranged", dart: "ranged", cleave: "melee", sigil: "melee", spike: "melee" });
-// Wave HP scaling for every non-Enforcer role (bosses included): 1 + 0.25 * ring, ring = ringIndex().
-// ringIndex() at the Arch-Inquisitor (2:30 = 150 s) is 2 -> 1.50x (220 -> 330 HP);
-// at the Crimson Matriarch (6:00 = 360 s) it is 4 -> 2.00x (1100 -> 2200 HP). Rings top out at 5 (2.25x).
-const WAVE_HP_STEP = 0.25;
+// ---------- Defense & wave scaling ----------
+const ROLE_ARMOR = CFG.enemies.armor;
+const ROLE_ARMOR_BY_TYPE = CFG.enemies.armorByType;
+const ATTACK_TYPE_BY_SRC = CFG.enemies.attackTypeBySrc;
+const WAVE_HP_STEP = CFG.enemies.waveHpStep;
 function waveHpScale(ring) { return 1 + WAVE_HP_STEP * ring; }
-// Repeat Enforcers: each repeat appearance of an Enforcer type adds +30% of its base HP (1st = 1.0x, 2nd = 1.3x, 3rd = 1.6x).
-const REPEAT_ENFORCER_HP_STEP = 0.30;
-// Active non-boss crowd cap (was 46).
-const ACTIVE_CAP = 80;
-// Crowd cap 80 (2026-12-23): the engine's default density rings stop late crowds at a threat budget of 88 (about 45 bodies),
-// so the late rings get a bigger threat budget and higher heavy-role caps. Rings 0-2 (before 2:30) are the engine defaults,
-// so early waves are unchanged. Same ring ids / start times / spawn intervals / role weights as the defaults.
-const DR = (id, name, startSec, maxConcurrent, threatBudget, spawnIntervalSec, roleCaps, roleWeights) =>
-  ({ id, name, startSec, maxConcurrent, threatBudget, spawnIntervalSec, roleCaps, roleWeights });
-const DENSITY_RINGS_80 = [
-  DR("opening", "Ring 0 - Opening", 0, 8, 8, 2.4, { fodder: 8, bruiser: 0, ranged: 0, dasher: 0, miniboss: 0 }, { fodder: 6, bruiser: 0, ranged: 0, dasher: 0, miniboss: 0 }),
-  DR("first-pressure", "Ring 1 - First Pressure", 60, 16, 22, 1.8, { fodder: 16, bruiser: 3, ranged: 0, dasher: 0, miniboss: 0 }, { fodder: 6, bruiser: 2, ranged: 0, dasher: 0, miniboss: 0 }),
-  DR("mixed-threat", "Ring 2 - Mixed Threat", 150, 28, 36, 1.35, { fodder: 28, bruiser: 4, ranged: 4, dasher: 0, miniboss: 0 }, { fodder: 6, bruiser: 2, ranged: 1.5, dasher: 0, miniboss: 0 }),
-  DR("elite-check", "Ring 3 - Elite Check", 270, 58, 84, 1.05, { fodder: 58, bruiser: 9, ranged: 8, dasher: 5, miniboss: 1 }, { fodder: 7, bruiser: 2, ranged: 1.5, dasher: 1, miniboss: 0 }),
-  DR("swarm-squeeze", "Ring 4 - Swarm Squeeze", 390, 68, 118, 0.8, { fodder: 68, bruiser: 12, ranged: 11, dasher: 8, miniboss: 1 }, { fodder: 8, bruiser: 2, ranged: 1.5, dasher: 1.2, miniboss: 0 }),
-  DR("boss-gate", "Ring 5 - Boss Gate", 510, 84, 200, 0.7, { fodder: 84, bruiser: 16, ranged: 15, dasher: 12, miniboss: 1 }, { fodder: 9, bruiser: 2, ranged: 1.5, dasher: 1.5, miniboss: 0 }),
-];
+const REPEAT_ENFORCER_HP_STEP = CFG.enemies.repeatEnforcerHpStep;
+const ACTIVE_CAP = CFG.enemies.activeCap;
+const DENSITY_RINGS_80 = CFG.enemies.densityRings;
 const swarm = createSwarmDirector({ rng: E.rng, table: { rings: DENSITY_RINGS_80 } });
 const waves = waveSpawner({
   seed: SEED + 11, viewport: { w: VIEW_W, h: VIEW_H }, margin: 60,
@@ -673,80 +480,21 @@ const waves = waveSpawner({
 });
 const enemyGrid = createSpatialHashGrid({ cell: 96 });
 const enemyById = new Map();
-function nearEnemies(x, y, r) { const out = []; for (const id of enemyGrid.queryRadius(x, y, r)) { const e = enemyById.get(id); if (e) out.push(e); } return out; }
+const _nearOut = [], _liveEnemies = [];
+function nearEnemies(x, y, r) {
+  _nearOut.length = 0;
+  for (const id of enemyGrid.queryRadius(x, y, r)) {
+    const e = enemyById.get(id);
+    if (e) _nearOut.push(e);
+  }
+  return _nearOut;
+}
 
-// ---------- Crimson's kit: Weapon Progression v1, same Crimson config as the pre-strip build ----------
-const WP_CONFIG_CRIMSON = {
-  weapons: [
-    {
-      id: "cleave", name: "CRIMSON CLEAVE", kind: "melee", tags: ["blade", "crimson"],
-      levels: [
-        { damage: 3, cooldown: 0.75, reach: 50, area: 1.00, count: 1, pierce: 99, knockback: 260, halfArc: 0.46 },
-        { damage: 4, cooldown: 0.67, reach: 88, area: 1.12, count: 1, pierce: 99, knockback: 270, halfArc: 0.72 },
-        { damage: 5, cooldown: 0.59, reach: 128, area: 1.24, count: 1, pierce: 99, knockback: 280, halfArc: 1.00 },
-        { damage: 6, cooldown: 0.51, reach: 170, area: 1.36, count: 1, pierce: 99, knockback: 290, halfArc: 1.28 },
-        { damage: 7, cooldown: 0.43, reach: 212, area: 1.48, count: 1, pierce: 99, knockback: 300, halfArc: 1.58 },
-      ],
-      visual: {
-        1: { scale: 1.00, intensity: 0.30, palette: ["#fff1c8", "#ff3a5a", "#a00820"], ribbonWidth: 2, trailLength: 6, vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
-        3: { scale: 1.30, intensity: 0.58, palette: ["#ffe39c", "#ff4d6d", "#b80c2e"], ribbonWidth: 5, trailLength: 10, vfxFlags: ["glowLight", "doubleArc"], particleBudget: 28, additiveBudget: 14 },
-        5: { scale: 1.56, intensity: 0.80, palette: ["#fff4d6", "#ff6b3d", "#c8102e"], ribbonWidth: 8, trailLength: 14, vfxFlags: ["shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
-        evolved: { scale: 1.78, intensity: 0.96, palette: ["#ffffff", "#ffd166", "#ff2a6d", "#6e0b3a"], ribbonWidth: 11, trailLength: 18, vfxFlags: ["evolvedNova"], particleBudget: 56, additiveBudget: 30 },
-      },
-    },
-    {
-      id: "sigil", name: "BLOOD SIGILS", kind: "orbital", tags: ["arcane", "crimson"],
-      levels: [
-        { damage: 2, cooldown: 0.45, reach: 74, area: 1.00, count: 2, speed: 2.70, knockback: 150 },
-        { damage: 3, cooldown: 0.42, reach: 80, area: 1.12, count: 3, speed: 3.05, knockback: 160 },
-        { damage: 4, cooldown: 0.39, reach: 86, area: 1.24, count: 4, speed: 3.40, knockback: 170 },
-        { damage: 5, cooldown: 0.36, reach: 92, area: 1.36, count: 5, speed: 3.75, knockback: 180 },
-        { damage: 6, cooldown: 0.33, reach: 98, area: 1.48, count: 6, speed: 4.10, knockback: 190 },
-      ],
-      visual: {
-        1: { scale: 1.00, intensity: 0.30, palette: ["#ffd0e4", "#ff2a55", "#7a0820"], ribbonWidth: 6, trailLength: 8, vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
-        3: { scale: 1.20, intensity: 0.58, palette: ["#ffe3f0", "#ff4d88", "#9e0b36"], ribbonWidth: 8, trailLength: 12, vfxFlags: ["glowLight"], particleBudget: 26, additiveBudget: 14 },
-        5: { scale: 1.40, intensity: 0.80, palette: ["#ffffff", "#ff66aa", "#c81048"], ribbonWidth: 10, trailLength: 15, vfxFlags: ["hitSparks"], particleBudget: 38, additiveBudget: 20 },
-        evolved: { scale: 1.72, intensity: 0.96, palette: ["#ffffff", "#ffe8f5", "#ff2a7a", "#780b48"], ribbonWidth: 13, trailLength: 20, vfxFlags: ["evolvedHalo"], particleBudget: 54, additiveBudget: 28 },
-      },
-    },
-    {
-      id: "bolt", name: "SCARLET BOLTS", kind: "projectile", tags: ["lance", "crimson"],
-      levels: [
-        { damage: 4, cooldown: 1.05, speed: 460, count: 1, pierce: 1, knockback: 180 },
-        { damage: 5, cooldown: 0.94, speed: 485, count: 2, pierce: 1, knockback: 190 },
-        { damage: 6, cooldown: 0.83, speed: 510, count: 2, pierce: 2, knockback: 200 },
-        { damage: 7, cooldown: 0.72, speed: 535, count: 3, pierce: 2, knockback: 210 },
-        { damage: 8, cooldown: 0.61, speed: 560, count: 4, pierce: 3, knockback: 225 },
-      ],
-      visual: {
-        1: { scale: 1.00, intensity: 0.32, palette: ["#ffffff", "#ff5a8a", "#c8102e"], ribbonWidth: 5, trailLength: 8, vfxFlags: ["sparks"], particleBudget: 16, additiveBudget: 8 },
-        3: { scale: 1.22, intensity: 0.58, palette: ["#fff0c8", "#ff4d7a", "#a80c2c"], ribbonWidth: 7, trailLength: 12, vfxFlags: ["glowLight"], particleBudget: 28, additiveBudget: 14 },
-        5: { scale: 1.44, intensity: 0.80, palette: ["#ffffff", "#ffd27a", "#ff2a55"], ribbonWidth: 9, trailLength: 15, vfxFlags: ["shockwaveOnHit"], particleBudget: 40, additiveBudget: 22 },
-        evolved: { scale: 1.76, intensity: 0.96, palette: ["#ffffff", "#ffe08a", "#ff2a6d", "#800828"], ribbonWidth: 12, trailLength: 20, vfxFlags: ["evolvedBarrage"], particleBudget: 56, additiveBudget: 30 },
-      },
-    },
-  ],
-  passives: [
-    { id: "heart", name: "CRIMSON VITALITY", maxLevel: 4, modifiers: { might: 0.08, maxHp: 2 } },
-    { id: "haste", name: "FLEET HEELS", maxLevel: 4, modifiers: { haste: 0.07, moveSpeed: 0.08 } },
-    { id: "magnet", name: "SOUL MAGNET", maxLevel: 3, modifiers: { area: 0.08, pickupRange: 0.15 } },
-  ],
-  recipes: [
-    { id: "sanguine_nova", name: "SANGUINE NOVA", baseWeapon: "cleave", requiresWeaponLevel: 5, catalystPassive: "heart", requiresPassiveLevel: 1, evolvedStats: { damage: 13, cooldown: 0.36, reach: 248, area: 1.85, count: 2, pierce: 99, knockback: 350, halfArc: 1.85 } },
-    { id: "covenant_halo", name: "COVENANT HALO", baseWeapon: "sigil", requiresWeaponLevel: 5, catalystPassive: "haste", requiresPassiveLevel: 1, evolvedStats: { damage: 11, cooldown: 0.25, reach: 114, area: 1.80, count: 7, speed: 5.00, knockback: 230 } },
-    { id: "crimson_barrage", name: "CRIMSON BARRAGE", baseWeapon: "bolt", requiresWeaponLevel: 5, catalystPassive: "magnet", requiresPassiveLevel: 1, evolvedStats: { damage: 14, cooldown: 0.44, speed: 640, count: 5, pierce: 5, knockback: 260 } },
-  ],
-  startingWeapons: ["cleave"],
-  startingPassives: [],
-  maxWeapons: 4,
-  maxPassives: 4,
-  guaranteedEvolution: true,
-  fallbackCard: { id: "elixir", name: "BLOOD ELIXIR", description: "INSTANT HEAL +5 HP" },
-};
+// ---------- Hero kit: Weapon Progression v1 ----------
+const WP_CONFIG_CRIMSON = CFG.hero.weaponConfig;
 const wp = createWeaponProgression(WP_CONFIG_CRIMSON);
 const xpSys = createXp({});
-const health = createHealth({ maxHp: 20, iframeSec: 0.7 });
+const health = createHealth({ maxHp: CFG.hero.maxHp, iframeSec: CFG.hero.iframeSec });
 // Death choice (2026-12-25): starter snapshots so RETRY RUN can rebuild a truly fresh run. health.heal() refuses to heal
 // the dead (progression-system createHealth: "The dead cannot be healed"), so a retry after death used to restart at 0 HP.
 // hydrate() sets HP directly and revives, so the fresh run restores these exact starter states.
@@ -1041,7 +789,12 @@ function stepSpawns(dt) {
   swarm.setRing(ring);
   const dn = swarm.densityNow();
   const gorgonAlive = !!activeFinalBoss();
-  const live = enemies.filter((e) => !e.dead && !e.isBoss && e.role !== "gorgon_viper");
+  _liveEnemies.length = 0;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (!e.dead && !e.isBoss && e.role !== "gorgon_viper") _liveEnemies.push(e);
+  }
+  const live = _liveEnemies;
   // Opening minutes field a fuller nave than the engine's ring-0 cap of 8; during The Crimson Gorgon fight throttle regular mobs to a light trickle.
   const floorCap = combat.time < 45 ? 14 : combat.time < 110 ? 22 : 0;
   const cap = gorgonAlive ? GORGON_CROWD_CAP : Math.min(ACTIVE_CAP, Math.max(floorCap, dn.maxActive + 2));
@@ -1063,10 +816,10 @@ function stepSpawns(dt) {
     }
   }
   // Elite beat: the Arch-Inquisitor arrives at 2:30.
-  if (!combat.eliteSpawned && combat.time >= 150) {
+  if (!combat.eliteSpawned && combat.time >= CFG.enemies.eliteBeatSec) {
     const a = E.rng() * Math.PI * 2;
     const rs = findSpawn(hero.x + Math.cos(a) * 520, hero.y + Math.sin(a) * 520, 320);
-    if (rs) { spawnEnemy("miniboss", rs.x, rs.y, "miniboss"); combat.eliteSpawned = true; banner("ARCH-INQUISITOR APPROACHES", 3); }
+    if (rs) { spawnEnemy("miniboss", rs.x, rs.y, "miniboss"); combat.eliteSpawned = true; banner(CFG.enemies.eliteBanner, 3); }
   }
 }
 
@@ -1164,8 +917,14 @@ const BOLT_RANGE_SCALE = 0.57;
 function boltMaxRange(speed) { return speed * BOLT_LIFE * BOLT_RANGE_SCALE; }
 const boltTrack = { fired: 0, maxTravel: 0, lastRange: 0, lastSpeed: 0, lastTier: 0, endedByRange: 0 };
 function nearestEnemy(x, y, maxD) {
-  let best = null, bd = maxD;
-  for (const e of enemies) { if (e.dead) continue; const d = Math.hypot(e.x - x, (e.y - e.info.h * 0.4) - y); if (d < bd) { bd = d; best = e; } }
+  let best = null, bd2 = maxD * maxD;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.dead) continue;
+    const dx = e.x - x, dy = (e.y - e.info.h * 0.4) - y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bd2) { bd2 = d2; best = e; }
+  }
   return best;
 }
 function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
@@ -1230,7 +989,8 @@ function stepSlashes(dt) {
     const wx = w.x + Math.cos(w.ang) * w.dist, wy = w.y + Math.sin(w.ang) * w.dist;
     for (const e of nearEnemies(wx, wy, w.width + 50)) {
       if (e.dead || w.hits.has(e.id)) continue;
-      if (Math.hypot(e.x - wx, (e.y - e.info.h * 0.4) - wy) > w.width * 0.6 + e.r) continue;
+      const dx = e.x - wx, dy = (e.y - e.info.h * 0.4) - wy, rad = w.width * 0.6 + e.r;
+      if (dx * dx + dy * dy > rad * rad) continue;
       w.hits.add(e.id);
       hurtEnemy(e, w.dmg, Math.cos(w.ang) * 200, Math.sin(w.ang) * 200, "cleave");   // Lv 5 shockwave originates from the melee cleave
     }
@@ -1252,7 +1012,8 @@ function stepSigils(dt) {
     for (const [id, cd] of sg.hitCd) { if (cd - dt <= 0) sg.hitCd.delete(id); else sg.hitCd.set(id, cd - dt); }
     for (const e of nearEnemies(sx, sy, sr + 40)) {
       if (e.dead || sg.hitCd.has(e.id)) continue;
-      if (Math.hypot(e.x - sx, (e.y - e.info.h * 0.4) - sy) > sr + e.r) continue;
+      const dx = e.x - sx, dy = (e.y - e.info.h * 0.4) - sy, rad = sr + e.r;
+      if (dx * dx + dy * dy > rad * rad) continue;
       sg.hitCd.set(e.id, Math.max(0.25, st.cooldown));
       const d = Math.hypot(e.x - cx, e.y - cy) || 1;
       hurtEnemy(e, st.damage, ((e.x - cx) / d) * (st.knockback || 150), ((e.y - cy) / d) * (st.knockback || 150), "sigil");
@@ -1291,7 +1052,8 @@ function stepBolts(dt) {
     if (b.traveled >= b.maxDist) boltTrack.endedByRange++;
     if (!gone) for (const e of nearEnemies(b.x, b.y, 50)) {
       if (e.dead || b.hits.has(e.id)) continue;
-      if (Math.hypot(e.x - b.x, (e.y - e.info.h * 0.4) - b.y) > e.r + 8) continue;
+      const dx = e.x - b.x, dy = (e.y - e.info.h * 0.4) - b.y, rad = e.r + 8;
+      if (dx * dx + dy * dy > rad * rad) continue;
       b.hits.add(e.id);
       hurtEnemy(e, b.dmg, Math.cos(b.ang) * b.knock, Math.sin(b.ang) * b.knock, "bolt");
       b.pierce--;
@@ -1326,10 +1088,10 @@ function stepEnemies(dt) {
     }
     // The Crimson Gorgon: Phase 2 at <= 50% HP + slow passive regen (+18 HP/s, paused while staggered)
     if (e.role === "final") {
-      if (e.gorgonPhase === 1 && e.hp <= e.maxHp * 0.5) {
+      if (e.gorgonPhase === 1 && e.hp <= e.maxHp * CFG.boss.phase2Ratio) {
         e.gorgonPhase = 2;
         e.coilSlamCd = 9.0;
-        banner("THE CRIMSON GORGON · BLOOD-SCALE FURY", 4.0, "PHASE II · COIL SLAM & TAIL SLITHER UNLEASHED");
+        banner(CFG.boss.phase2Banner, 4.0, CFG.boss.phase2Sub);
         triggerGorgonCoilSlam(e);
       }
       if (a.state !== "STAGGER" && e.hp < e.maxHp) {
@@ -1480,7 +1242,10 @@ function stepEnemies(dt) {
   // Far-away stragglers are recycled so the swarm stays around Crimson.
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
-    if (!e.dead && !e.isBoss && Math.hypot(e.x - hero.x, e.y - hero.y) > 1500) { roles.remove(e.id); enemies.splice(i, 1); enemyPool.release(e); }
+    if (!e.dead && !e.isBoss) {
+      const dx = e.x - hero.x, dy = e.y - hero.y;
+      if (dx * dx + dy * dy > 2250000) { roles.remove(e.id); enemies.splice(i, 1); enemyPool.release(e); }
+    }
   }
 }
 
@@ -1594,7 +1359,7 @@ function stepCombat(dt) {
 // Level-up card click: the engine Input System v1.1 reports the pointer in canvas pixels (already scaled to the 960x540 view).
 // A click counts when the press started and ended on the level-up screen. Tracked only for UI, never read by the simulation.
 const luPointer = { downMode: null, clicked: null };
-const music = createScarletNaveMusic(createAudio);
+const music = CFG.music(createAudio);
 const musicPointer = { downOnButton: false };
 // The engine pointer comes back in CSS pixels of the displayed canvas, so rescale it to the logical 960x540 view
 // (the canvas is scaled uniformly to fit the window / fullscreen).
@@ -1833,9 +1598,9 @@ function drawVictoryOverlay() {
   drawRect(ctx, px, py, pw, ph, "rgba(18, 5, 11, 0.96)");
   drawStrokeRect(ctx, px, py, pw, ph, { color: "#c9a24a", width: 2.5 });
   drawStrokeRect(ctx, px + 6, py + 6, pw - 12, ph - 12, { color: "#8e0b24", width: 1.5 });
-  nameTag(ctx, VIEW_W / 2, py + 44, "STAGE CLEAR", "#ffd166", { font: "bold 30px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, py + 76, "THE CRIMSON GORGON SLAIN", "#ff6b8a", { font: "bold 16px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, py + 102, "STAGE I · SCARLET NAVE CONQUERED", "#d8bfa0", { font: "12px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 44, CFG.boss.victoryTitle, CFG.palette.bannerGold, { font: "bold 30px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 76, CFG.boss.victoryBossLine, "#ff6b8a", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 102, CFG.boss.victoryStageLine, CFG.palette.bannerSub, { font: "12px Georgia, serif" });
   const t = combat.victoryTime || combat.time;
   const mm = Math.floor(t / 60), ss = Math.floor(t % 60);
   const xs = xpSys.snapshot();
@@ -1875,31 +1640,58 @@ function drawDeathChoice() {
 
 
 // ---------- Combat drawing ----------
+const _tgDefault = [], _tgGlare = [], _tgSnakes = [], _tgSpear = [], _tgSlither = [];
+const _tgPit = [], _tgStomp = [], _tgHymn = [], _tgSiphon = [];
 function drawTelegraphLayer() {
   const all = roles.getActiveTelegraphs();
-  const customIds = new Set(["pit-pound", "seismic-stomp", "mending-hymn", "chalice-siphon", "gorgon-glare", "gorgon-snakes", "gorgon-spear", "gorgon-slither"]);
-  const list = all.filter((t) => !customIds.has(t.attackId));
-  if (list.length) drawTelegraphs(ctx, list, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
-  // Crimson Gorgon telegraphs: Stone Glare = molten gold cone, Snake Toss = ruby fan, Ruby Spear = crimson-gold crescent, Tail Slither = crimson lane.
-  const glareT = all.filter((t) => t.attackId === "gorgon-glare");
-  if (glareT.length) {
-    drawTelegraphs(ctx, glareT, SPRITE_HELPERS, { color: "#ffd24a", width: 4 });
-    for (const t of glareT) {
-      drawArcStroke(ctx, t.x, t.y, t.radius * 0.72, t.angle - t.arcSpan / 2, t.angle + t.arcSpan / 2, { color: "#ff8c2a", width: 3, alpha: 0.75 });
-      nameTag(ctx, t.x, t.y - 120, "STONE GLARE!", "#ffd24a", { font: "bold 13px Georgia, serif" });
+  if (all.length) {
+    _tgDefault.length = _tgGlare.length = _tgSnakes.length = _tgSpear.length = _tgSlither.length = 0;
+    _tgPit.length = _tgStomp.length = _tgHymn.length = _tgSiphon.length = 0;
+    for (let i = 0; i < all.length; i++) {
+      const t = all[i];
+      switch (t.attackId) {
+        case "gorgon-glare": _tgGlare.push(t); break;
+        case "gorgon-snakes": _tgSnakes.push(t); break;
+        case "gorgon-spear": _tgSpear.push(t); break;
+        case "gorgon-slither": _tgSlither.push(t); break;
+        case "pit-pound": _tgPit.push(t); break;
+        case "seismic-stomp": _tgStomp.push(t); break;
+        case "mending-hymn": _tgHymn.push(t); break;
+        case "chalice-siphon": _tgSiphon.push(t); break;
+        default: _tgDefault.push(t); break;
+      }
+    }
+    if (_tgDefault.length) drawTelegraphs(ctx, _tgDefault, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
+    if (_tgGlare.length) {
+      drawTelegraphs(ctx, _tgGlare, SPRITE_HELPERS, { color: "#ffd24a", width: 4 });
+      for (let i = 0; i < _tgGlare.length; i++) {
+        const t = _tgGlare[i];
+        drawArcStroke(ctx, t.x, t.y, t.radius * 0.72, t.angle - t.arcSpan / 2, t.angle + t.arcSpan / 2, { color: "#ff8c2a", width: 3, alpha: 0.75 });
+        nameTag(ctx, t.x, t.y - 120, "STONE GLARE!", "#ffd24a", { font: "bold 13px Georgia, serif" });
+      }
+    }
+    if (_tgSnakes.length) drawTelegraphs(ctx, _tgSnakes, SPRITE_HELPERS, { color: "#ff4a6e", width: 3 });
+    if (_tgSpear.length) {
+      drawTelegraphs(ctx, _tgSpear, SPRITE_HELPERS, { color: "#ff2a4a", width: 4 });
+      for (let i = 0; i < _tgSpear.length; i++) {
+        const t = _tgSpear[i];
+        drawArcStroke(ctx, t.x, t.y, t.radius * 0.88, t.angle - t.arcSpan / 2, t.angle + t.arcSpan / 2, { color: "#ffd166", width: 2.5, alpha: 0.85 });
+      }
+    }
+    if (_tgSlither.length) drawTelegraphs(ctx, _tgSlither, SPRITE_HELPERS, { color: "#e03060", width: 4 });
+    if (_tgPit.length) drawTelegraphs(ctx, _tgPit, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
+    if (_tgStomp.length) drawTelegraphs(ctx, _tgStomp, SPRITE_HELPERS, { color: "#ff2a4a", width: 4 });
+    if (_tgHymn.length) drawTelegraphs(ctx, _tgHymn, SPRITE_HELPERS, { color: "#44e58a", width: 3 });
+    if (_tgSiphon.length) {
+      drawTelegraphs(ctx, _tgSiphon, SPRITE_HELPERS, { color: "#ff5577", width: 3 });
+      for (let i = 0; i < _tgSiphon.length; i++) {
+        const t = _tgSiphon[i];
+        drawEllipseStroke(ctx, t.x, t.y, t.radius * 0.55, t.radius * 0.55, { color: "#7cf29c", width: 2, alpha: 0.85 });
+      }
     }
   }
-  const snakeT = all.filter((t) => t.attackId === "gorgon-snakes");
-  if (snakeT.length) drawTelegraphs(ctx, snakeT, SPRITE_HELPERS, { color: "#ff4a6e", width: 3 });
-  const spearT = all.filter((t) => t.attackId === "gorgon-spear");
-  if (spearT.length) {
-    drawTelegraphs(ctx, spearT, SPRITE_HELPERS, { color: "#ff2a4a", width: 4 });
-    for (const t of spearT) drawArcStroke(ctx, t.x, t.y, t.radius * 0.88, t.angle - t.arcSpan / 2, t.angle + t.arcSpan / 2, { color: "#ffd166", width: 2.5, alpha: 0.85 });
-  }
-  const slitherT = all.filter((t) => t.attackId === "gorgon-slither");
-  if (slitherT.length) drawTelegraphs(ctx, slitherT, SPRITE_HELPERS, { color: "#e03060", width: 4 });
-  // Active Gorgon combat FX (Stone Glare flash, Ruby Spear crescent, Coil Slam expanding shockwave ring)
-  for (const fx of gorgonFx) {
+  for (let i = 0; i < gorgonFx.length; i++) {
+    const fx = gorgonFx[i];
     const p = clamp(fx.t / fx.dur, 0, 1);
     const fade = 1 - p;
     if (fx.kind === "glare") {
@@ -1913,31 +1705,26 @@ function drawTelegraphLayer() {
       drawEllipseStroke(ctx, fx.x, fx.y, fx.r * 0.9, fx.r * 0.7, { color: "#ffd166", width: 4 * fade + 1.5, alpha: 0.8 * fade });
     }
   }
-  // Enforcer telegraphs read by colour: pit-pound stays amber (leave the marked spot), seismic stomp is crimson (leave melee range).
-  const pitT = all.filter((t) => t.attackId === "pit-pound");
-  if (pitT.length) drawTelegraphs(ctx, pitT, SPRITE_HELPERS, { color: "#ffb15a", width: 3 });
-  const stompT = all.filter((t) => t.attackId === "seismic-stomp");
-  if (stompT.length) drawTelegraphs(ctx, stompT, SPRITE_HELPERS, { color: "#ff2a4a", width: 4 });
-  // Blood Cantor telegraphs: mending hymn is emerald (interrupt him), chalice siphon is crimson danger (leave the mark).
-  const hymnT = all.filter((t) => t.attackId === "mending-hymn");
-  if (hymnT.length) drawTelegraphs(ctx, hymnT, SPRITE_HELPERS, { color: "#44e58a", width: 3 });
-  const siphonT = all.filter((t) => t.attackId === "chalice-siphon");
-  if (siphonT.length) {
-    drawTelegraphs(ctx, siphonT, SPRITE_HELPERS, { color: "#ff5577", width: 3 });
-    for (const t of siphonT) drawEllipseStroke(ctx, t.x, t.y, t.radius * 0.55, t.radius * 0.55, { color: "#7cf29c", width: 2, alpha: 0.85 });
-  }
-  // Dash lanes stay faintly visible through the commit so the charge reads.
 }
-function drawGroundFx() {
-  drawPits();
-  // Gems and heal drops on the floor.
-  for (const g of gems) {
+function drawGroundFx(vx, vy) {
+  drawPits(vx, vy);
+  for (let i = 0; i < gems.length; i++) {
+    const g = gems[i];
+    if (!inView(g.x - 24, g.y - 32, g.x + 24, g.y + 8, vx, vy, 30)) continue;
     const img = IMG[g.tier];
     if (!img) continue;
     const bob = bobOffset(combat.time * 3 + g.bob, 1, 2);
-    drawSprite(ctx, img, g.x, g.y - 8 + bob, { h: g.tier === "gemGold" ? 24 : 20, w: (g.tier === "gemGold" ? 24 : 20) * ((img.naturalWidth || img.width) / (img.naturalHeight || img.height)), anchorY: 1 });
+    const gh = g.tier === "gemGold" ? 24 : 20;
+    drawSprite(ctx, img, g.x, g.y - 8 + bob, { h: gh, w: gh * ((img.naturalWidth || img.width) / (img.naturalHeight || img.height)), anchorY: 1 });
   }
-  for (const h of heals) if (IMG.heal) drawSprite(ctx, IMG.heal, h.x, h.y - 4 + bobOffset(combat.time * 3 + h.bob, 1, 2), { h: 26, w: 26 * ((IMG.heal.naturalWidth || IMG.heal.width) / (IMG.heal.naturalHeight || IMG.heal.height)), anchorY: 1 });
+  if (IMG.heal) {
+    const hAsp = (IMG.heal.naturalWidth || IMG.heal.width) / (IMG.heal.naturalHeight || IMG.heal.height);
+    for (let i = 0; i < heals.length; i++) {
+      const h = heals[i];
+      if (!inView(h.x - 24, h.y - 36, h.x + 24, h.y + 8, vx, vy, 30)) continue;
+      drawSprite(ctx, IMG.heal, h.x, h.y - 4 + bobOffset(combat.time * 3 + h.bob, 1, 2), { h: 26, w: 26 * hAsp, anchorY: 1 });
+    }
+  }
 }
 // Status tag above an Enforcer's HP bar (text only; the sprite itself stays pure raw art).
 function enforcerStatusTag(e) {
@@ -2245,19 +2032,19 @@ function drawLevelUpCards() {
 // purpose. Every Enforcer is a registry entry (spawn rule, what it enforces, its Enemy Roles role, and per-attack commit hooks), so
 // future Enforcers (e.g. a Healing Enforcer that checks attack speed) plug in by adding one ENFORCER_DEFS entry + one role.
 const ENFORCER_PARAM = params.get("enforcer");
-const MAX_ENFORCER_PITS = 6;          // persistent open pits are capped so the nave never fills with clutter; each stays open for the run
-const PIT_DRAW_W = 150, PIT_DRAW_H = 142;
-const PIT_OUTER_R = 72;               // outer cracked-stone lip of the drawn pit
-const PIT_KILL_R = 34;                // inner pitch-black shaft: only stepping in here kills (grazing the cracked lip is safe)
-const PIT_WALL_CLEAR = 58;            // pit centre must be this far from walls, so Crimson always has room to walk around it
-const pits = [];                      // { x, y, killR, open, born }
+const MAX_ENFORCER_PITS = CFG.enforcers.maxPits;
+const PIT_DRAW_W = CFG.enforcers.pitDrawW, PIT_DRAW_H = CFG.enforcers.pitDrawH;
+const PIT_OUTER_R = CFG.enforcers.pitOuterR;
+const PIT_KILL_R = CFG.enforcers.pitKillR;
+const PIT_WALL_CLEAR = CFG.enforcers.pitWallClear;
+const pits = [];
 const DOORWAY_ARCHES = stageMap.getDoorwayArches();
-const DOORWAY_KEEP_CLEAR = 170;
+const DOORWAY_KEEP_CLEAR = CFG.enforcers.doorwayKeepClear;
 let pitCollapsed = 0;
-const enforcerState = {};             // id -> { spawned, defeated, spawnCount, defeatedCount, enemyId, nextLevel }
-const CANTOR_SUPPRESS_SEC = 0.85;   // each hit on the Blood Cantor suppresses his healing for this long
-const ARMOR_TAG_SEC = 1.4;        // how long a hurt Warden / Vow-Hunter keeps its small armor bar + tag
-const GOLEM_EXPOSED_SEC = 2.0;      // Iron Golem armor stays down this long after his seismic-stomp commit
+const enforcerState = {};
+const CANTOR_SUPPRESS_SEC = CFG.enforcers.cantorSuppressSec;
+const ARMOR_TAG_SEC = CFG.enforcers.armorTagSec;
+const GOLEM_EXPOSED_SEC = CFG.enforcers.golemExposedSec;
 
 // Pit placement: open room floor only (never in a doorway / narrow chokepoint): the centre and a ring of samples around the pit
 // must be walkable, and the Survivors Map SDF must leave wall clearance all round.
@@ -2448,8 +2235,9 @@ function healEnemy(e, amount) {
   e.hp = a.hp;
   return a.hp - before;
 }
-const ENFORCER_BY_ROLE = Object.freeze(Object.fromEntries(Object.values(ENFORCER_DEFS).map((d) => [d.roleId, d])));
-for (const d of Object.values(ENFORCER_DEFS)) enforcerState[d.id] = { spawned: false, defeated: false, spawnCount: 0, defeatedCount: 0, enemyId: null, nextLevel: d.spawnRule.firstLevel };
+const ENFORCER_LIST = Object.freeze(Object.values(ENFORCER_DEFS));
+const ENFORCER_BY_ROLE = Object.freeze(Object.fromEntries(ENFORCER_LIST.map((d) => [d.roleId, d])));
+for (const d of ENFORCER_LIST) enforcerState[d.id] = { spawned: false, defeated: false, spawnCount: 0, defeatedCount: 0, enemyId: null, nextLevel: d.spawnRule.firstLevel };
 function enforcerByParam(v) {
   const k = String(v);
   return Object.values(ENFORCER_DEFS).find((d) => d.id === k || d.param === k) || null;
@@ -2494,7 +2282,8 @@ function spawnEnforcer(id, opt) {
 function stepEnforcers(dt) {
   const lvl = xpSys.snapshot().level;
   const due = [];
-  for (const def of Object.values(ENFORCER_DEFS)) {
+  for (let i = 0; i < ENFORCER_LIST.length; i++) {
+    const def = ENFORCER_LIST[i];
     const st = enforcerState[def.id];
     if (def.spawnRule.kind !== "level") continue;
     const rule = def.spawnRule;
@@ -2526,9 +2315,11 @@ function resetEnforcers() {
   combat.deathCause = null;
 }
 
-function drawPits() {
+function drawPits(vx, vy) {
   const img = IMG.abyssPit;
-  for (const p of pits) {
+  for (let i = 0; i < pits.length; i++) {
+    const p = pits[i];
+    if (vx !== undefined && !inView(p.x - PIT_DRAW_W, p.y - PIT_DRAW_H, p.x + PIT_DRAW_W, p.y + PIT_DRAW_H, vx, vy, 40)) continue;
     if (!p.open) {
       drawEllipseStroke(ctx, p.x, p.y, PIT_OUTER_R * 0.8, PIT_OUTER_R * 0.5, { color: "#2a2224", width: 2, alpha: 0.6 });
       continue;
@@ -2651,15 +2442,18 @@ function drawFloorDirect(vx, vy, vw = VIEW_W, vh = VIEW_H, tc = ctx) {
 // Layer 0: seamless Grok Imagine hoard (coins, goblets, armor, crowns, swords) scrolling at 0.6x camera speed (parallax),
 // Layer 0b: warm dark-amber depth haze, Layer 0c: deterministic coin glints + rising warm motes. All drawn BEFORE the
 // cached stone floor (transparent outside walkable cells), so they only ever show in the abyss and inside open craters.
-const ABYSS_PARALLAX = 0.22;          // v3: even deeper abyss (v2 was 0.38, v1 was 0.6)
-const VAULT_TILE = 512;             // v3: dark vault flagstone repeat, small enough to read as far below
-const HOARD_TILE = 760;             // v2: coin-sea repeat; coins are tiny, so the pit reads far below
-const LEDGE_SOUTH_H = 24;          // south-facing vertical stone thickness (world px)
-const LEDGE_SIDE_W = 9;            // east / west rim thickness
-const LEDGE_NORTH_H = 6;           // north rim thickness
+const ABYSS_PARALLAX = CFG.abyss.parallax;
+const VAULT_TILE = CFG.abyss.vaultTile;
+const HOARD_TILE = CFG.abyss.hoardTile;
+const LEDGE_SOUTH_H = CFG.abyss.ledgeSouthH;
+const LEDGE_SIDE_W = CFG.abyss.ledgeSideW;
+const LEDGE_NORTH_H = CFG.abyss.ledgeNorthH;
+const LANDMARK_KEYS = CFG.abyss.landmarkKeys;
+const PILE_KEYS = CFG.abyss.pileKeys;
+const LANDMARK_BAKE_H = CFG.abyss.landmarkBakeH;
+const PILE_CELL = CFG.abyss.pileCell;
 const abyssStats = { piles: 0, pileCells: 0, hoardDraws: 0, hoardTiles: 0, landmarks: 0, glints: 0, motes: 0, edgeDraws: 0, ledgeRuns: { south: 0, north: 0, west: 0, east: 0 } };
 
-// Bake the big hoard + ledge sources once near their on-screen HD size so each frame is a cheap 1:1 blit.
 function bakeAbyssArt() {
   if (typeof document === "undefined") return;
   const bake = (key, wWorld, hWorld) => {
@@ -2672,29 +2466,21 @@ function bakeAbyssArt() {
     drawSprite(g, src, w / 2, h / 2, { w, h });
     IMG[key] = c;
   };
-  bake("abyssCoinSea", HOARD_TILE, HOARD_TILE);
-  bake("abyssVaultFloor", VAULT_TILE, VAULT_TILE);
+  bake(CFG.abyss.floorKey, VAULT_TILE, VAULT_TILE);
   for (const k of PILE_KEYS) {
     const src = HD_SRC[k] || IMG[k];
     if (!src) continue;
     const iw = src.naturalWidth || src.width, ih = src.naturalHeight || src.height;
     bake(k, LANDMARK_BAKE_H * iw / ih, LANDMARK_BAKE_H);
   }
-  const ledge = HD_SRC.abyssStoneLedge || IMG.abyssStoneLedge;
+  const ledge = HD_SRC[CFG.abyss.ledgeKey] || IMG[CFG.abyss.ledgeKey];
   if (ledge) {
     const lw = ledge.naturalWidth || ledge.width, lh = ledge.naturalHeight || ledge.height;
-    bake("abyssStoneLedge", 320, 320 * lh / lw);
+    bake(CFG.abyss.ledgeKey, 320, 320 * lh / lw);
   }
   floorCache = null;
 }
 hdCaches.push(() => { bakeAbyssArt(); });
-
-// v3 treasure-room piles: deterministic, dense, organic piles of riches on the dark vault floor (hash01 only).
-// Six cut varieties: three new pile props + the three v2 landmark heaps. All drawn BEFORE the depth haze.
-const LANDMARK_KEYS = ["abyssLandmarkArmor", "abyssLandmarkChalices", "abyssLandmarkBlades"];
-const PILE_KEYS = ["abyssPileCoinsLarge", "abyssPileChestHoard", "abyssPileCrownRelics", "abyssLandmarkArmor", "abyssLandmarkChalices", "abyssLandmarkBlades"];
-const LANDMARK_BAKE_H = 200;        // largest on-screen pile height, baked once
-const PILE_CELL = 168;             // jittered candidate grid in parallax space
 function drawPileSprite(key, x, y, h, ang, flip, alpha) {
   const img = IMG[key];
   if (!img) return 0;
@@ -2747,7 +2533,7 @@ function drawAbyssPiles(rx, ry, ox, oy) {
 }
 
 function drawGoldAbyss(vx, vy) {
-  const img = IMG.abyssVaultFloor || IMG.abyssCoinSea;
+  const img = IMG[CFG.abyss.floorKey];
   let draws = 0, tiles = 0;
   const rx = Math.round(vx), ry = Math.round(vy);
   if (img) {
@@ -2769,10 +2555,11 @@ function drawGoldAbyss(vx, vy) {
   }
   // Treasure piles sit on the vault floor BEFORE the depth haze, so they inherit the same atmospheric depth.
   if (img) draws += drawAbyssPiles(rx, ry, ox0(rx), oy0(ry));
-  // v3: dark chasm haze tuned so the stone vault stays readable as floor while the gold piles still gleam warmly.
-  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#120905", 0.16);
-  drawRect(ctx, rx, ry, VIEW_W, VIEW_H, "#070403", 0.06);
-  draws += 2;
+  for (let i = 0; i < CFG.abyss.haze.length; i++) {
+    const hz = CFG.abyss.haze[i];
+    drawRect(ctx, rx, ry, VIEW_W, VIEW_H, hz.color, hz.alpha);
+    draws++;
+  }
   draws += drawAbyssGlints(rx, ry, ox0(rx), oy0(ry));
   abyssStats.hoardDraws = draws;
   abyssStats.hoardTiles = tiles;
@@ -2782,7 +2569,7 @@ function ox0(rx) { return rx * (1 - ABYSS_PARALLAX); }
 function oy0(ry) { return ry * (1 - ABYSS_PARALLAX); }
 
 // Deterministic glints and motes, anchored to the parallax hoard and driven by the sim clock (combat.time).
-const GLINT_CELL = 150, MOTE_CELL = 230; // v2: sparser, smaller, distant
+const GLINT_CELL = CFG.abyss.glintCell, MOTE_CELL = CFG.abyss.moteCell;
 function drawAbyssGlints(rx, ry, ox, oy) {
   const t = combat.time;
   let draws = 0, glints = 0, motes = 0;
@@ -3020,20 +2807,10 @@ function triggerHeroRecoil(dirX) {
 // sword strips, same 478x422 cells). At rest the sword stays part of the original strip frame; on every Crimson Cleave
 // the body strip (sword removed) is drawn and her cut sword pivots at her grip: rest -> raised overhead -> brisk
 // downward chop -> back to rest over HERO_SWORD_DUR seconds. Pure raw sprites via drawSpriteFrame; no tint/flash/outline.
-const HERO_SWORD_DUR = 0.26;
-const HERO_SWORD_RAISED = 160 * Math.PI / 180;   // canvas angle (clockwise +): tip straight up, left-facing local space
-const HERO_SWORD_LOW = -52 * Math.PI / 180;      // tip down in front, past the resting down-left carry
-// Hand socket per frame, cell px: the grip-end pixel of each cut sword that rests in her gloved fist. These are the
-// rest-pose socket points; the engine moves them with the deformed body mesh.
-// (?v=crimsonsockets1, 2026-12-26) The sword is a socketed child sprite. Sprite Mesh Deformer v1.1 sampleMeshSocket()
-// reads where that hand point landed on the deformed body mesh (swing follow-through / hit recoil), and Sprite System
-// v2.8 resolveSocket() + drawSocketedChildFrame() place the sword frame's own hilt anchor on that sampled socket, with
-// the overhead-to-downward swing angle added on top of the socket transform. This replaces the manual hilt-pivot
-// placement and the old hand-written mesh-displacement formula.
-const HERO_HAND_SOCKET = {
-  idle: [[186, 180], [185, 181], [186, 181], [185, 182], [185, 182], [184, 182], [185, 182], [184, 181], [182, 180], [182, 180], [182, 180], [185, 179]],
-  run: [[215, 173], [216, 166], [215, 180], [222, 179], [224, 180], [227, 177], [226, 172], [225, 168], [210, 181], [210, 185], [214, 186], [213, 176]],
-};
+const HERO_SWORD_DUR = CFG.hero.swordDur;
+const HERO_SWORD_RAISED = CFG.hero.swordRaisedDeg * Math.PI / 180;
+const HERO_SWORD_LOW = CFG.hero.swordLowDeg * Math.PI / 180;
+const HERO_HAND_SOCKET = CFG.hero.handSocket;
 function heroSwordEase(k) { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }
 function heroSwordAngle(t) {
   if (!(t >= 0) || t >= HERO_SWORD_DUR) return 0;
@@ -3156,7 +2933,7 @@ function drawMinimapHud(hx, hy) {
   const room = roomAt(hx, hy);
   drawRect(ctx, MM_X - 4, MM_Y + MM_H + 4, MM_W + 8, 30, "rgba(9, 4, 9, 0.86)");
   drawStrokeRect(ctx, MM_X - 4, MM_Y + MM_H + 4, MM_W + 8, 30, { color: "#8a6a2e", width: 1.2 });
-  nameTag(ctx, MM_X + MM_W / 2, MM_Y + MM_H + 15, "SCARLET NAVE", "#f2d49b", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, MM_X + MM_W / 2, MM_Y + MM_H + 15, CFG.title, CFG.palette.minimapTitle, { font: "bold 10px Georgia, serif" });
   nameTag(ctx, MM_X + MM_W / 2, MM_Y + MM_H + 27, room ? room.name : "", "#e8c36a", { font: "9px Georgia, serif" });
 }
 
@@ -3187,6 +2964,8 @@ function drawEnemyDots() {
   }
 }
 
+const _renderPool = [], _renderItems = [];
+let _renderCount = 0;
 function render(alpha) {
   cardRenderCount++; // render-only animation clock for the bouncy level-up art
   const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
@@ -3203,40 +2982,56 @@ function render(alpha) {
   withTransform(ctx, -Math.round(vx), -Math.round(vy), 0, 1, 1, () => {
     draws += drawGoldAbyss(vx, vy);
     draws += drawFloorCached(vx, vy);
-    drawGroundFx();
+    drawGroundFx(vx, vy);
     drawSpikeTraps();
     drawDartSightlines();
     drawTelegraphLayer();
     drawWaves();
     // Layer 2 (ground): soft contact shadows under every stanchion.
     drawPostShadows(vx, vy);
-    // Layer 2 + 3: ropes, posts and Crimson, Y-sorted so Crimson walks behind south-facing ropes and in front of north-facing ones.
-    const items = [];
-    for (const r of ropes) {
+    // Layer 2 + 3: ropes, posts, emitters, hero, ally and enemies, Y-sorted with pooled item slots (zero per-frame allocations).
+    _renderCount = 0;
+    const pushItem = (kind, sy, ref, px, py) => {
+      let it = _renderPool[_renderCount];
+      if (!it) { it = { kind: "", sy: 0, r: null, p: null, tr: null, a: null, e: null, ex: 0, ey: 0, ax: 0, ay: 0 }; _renderPool[_renderCount] = it; }
+      it.kind = kind; it.sy = sy; it.r = null; it.p = null; it.tr = null; it.a = null; it.e = null;
+      if (kind === "rope") it.r = ref;
+      else if (kind === "post") it.p = ref;
+      else if (kind === "dartEmitter") it.tr = ref;
+      else if (kind === "simpAlly") { it.a = ref; it.ax = px; it.ay = py; }
+      else if (kind === "enemy") { it.e = ref; it.ex = px; it.ey = py; }
+      _renderItems[_renderCount++] = it;
+    };
+    for (let i = 0; i < ropes.length; i++) {
+      const r = ropes[i];
       const x0 = Math.min(r.ax, r.bx), x1 = Math.max(r.ax, r.bx);
       const y0 = Math.min(r.ay, r.by), y1 = Math.max(r.ay, r.by);
       if (!inView(x0 - 40, y0 - POST_H - 20, x1 + 40, y1 + 20, vx, vy, 60)) continue;
-      const sy = r.axis === "h" ? r.ay - 0.5 : y1 - 0.5;
-      items.push({ kind: "rope", r, sy });
+      pushItem("rope", r.axis === "h" ? r.ay - 0.5 : y1 - 0.5, r);
     }
-    for (const p of posts) {
+    for (let i = 0; i < posts.length; i++) {
+      const p = posts[i];
       if (!inView(p.x - 60, p.y - POST_H - 20, p.x + 60, p.y + 20, vx, vy, 60)) continue;
-      items.push({ kind: "post", p, sy: p.y });
+      pushItem("post", p.y, p);
     }
-    for (const tr of dartTraps) {
+    for (let i = 0; i < dartTraps.length; i++) {
+      const tr = dartTraps[i];
       if (!inView(tr.x - 80, tr.y - DART_EMITTER_H - 20, tr.x + 80, tr.y + 20, vx, vy, 60)) continue;
-      items.push({ kind: "dartEmitter", tr, sy: tr.y });
+      pushItem("dartEmitter", tr.y, tr);
     }
-    items.push({ kind: "hero", sy: hy });
+    pushItem("hero", hy, null);
     drawCaptiveSimps(vx, vy);
     if (simpState.ally && inView(simpState.ally.x - 80, simpState.ally.y - SIMP_ALLY_H - 20, simpState.ally.x + 80, simpState.ally.y + 20, vx, vy, 60)) {
-      items.push({ kind: "simpAlly", sy: simpState.ally.y, ax: lerp(simpState.ally.px, simpState.ally.x, a), ay: lerp(simpState.ally.py, simpState.ally.y, a) });
+      pushItem("simpAlly", simpState.ally.y, simpState.ally, lerp(simpState.ally.px, simpState.ally.x, a), lerp(simpState.ally.py, simpState.ally.y, a));
     }
-    for (const e of enemies) {
-      if (!inView(e.x - 80, e.y - e.info.h - 20, e.x + 80, e.y + 20, vx, vy, 60)) continue;
-      items.push({ kind: "enemy", e, ex: lerp(e.px, e.x, a), ey: lerp(e.py, e.y, a), sy: e.y });
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      const ex = lerp(e.px, e.x, a), ey = lerp(e.py, e.y, a);
+      if (!inView(ex - 90, ey - 160, ex + 90, ey + 40, vx, vy, 60)) continue;
+      pushItem("enemy", ey, e, ex, ey);
     }
-    for (const it of sortByY(items, (d) => d.sy)) {
+    _renderItems.length = _renderCount;
+    for (const it of sortByY(_renderItems, (d) => d.sy)) {
       if (it.kind === "rope") drawRope(it.r);
       else if (it.kind === "post") drawPost(it.p);
       else if (it.kind === "dartEmitter") drawDartEmitter(it.tr);
@@ -3294,29 +3089,8 @@ const TRAP_SPAWN_CLEAR = 170;        // no grate footprint within this distance 
 // Stage expansion (2026-12-25, 5400x4320): the 8 spike grates + 6 dart emitters of the 4000x3200 nave keep their chamber-relative
 // spots, plus 2 spike grates (Southwest Chapel, Southeast Chapel) and 2 dart emitters (Southwest Chapel, Northeast Chapel) so the
 // bigger floor stays evenly trapped: 10 spike grates / 8 dart emitters. Each spot is snapped to safe floor at boot if needed.
-const SPIKE_TRAP_REL = [
-  { room: "start", ox: -150, oy: -189, phase: 0.0 },
-  { room: "pocket_hatchery", ox: 130, oy: 278, phase: 1.0 },
-  { room: "start", ox: -150, oy: 211, phase: 2.0 },
-  { room: "start", ox: 250, oy: 211, phase: 3.0 },
-  { room: "c_nw", ox: -15, oy: 76, phase: 0.5 },
-  { room: "c_mid_c", ox: -7, oy: -73, phase: 1.5 },
-  { room: "boss_den", ox: -50, oy: -101, phase: 2.5 },
-  { room: "c_mid_s", ox: -255, oy: -62, phase: 3.5 },
-  { room: "c_sw", ox: 40, oy: -120, phase: 0.8 },
-  { room: "c_se", ox: -60, oy: 90, phase: 2.2 },
-];
-// Dart emitters stand just inside the velvet-rope line, facing inward across a lane (dir = unit travel direction).
-const DART_TRAP_REL = [
-  { room: "start", ox: -290, oy: -229, dx: 1, dy: 0, phase: 0.0, volley: 2 },
-  { room: "start", ox: 330, oy: 231, dx: -1, dy: 0, phase: 2.0, volley: 1 },
-  { room: "c_mid_n", ox: -320, oy: -321, dx: 0, dy: 1, phase: 1.0, volley: 2 },
-  { room: "c_ne", ox: -276, oy: -268, dx: 0, dy: 1, phase: 3.0, volley: 1 },
-  { room: "boss_den", ox: 500, oy: -301, dx: -1, dy: 0, phase: 0.7, volley: 2 },
-  { room: "pocket_vault", ox: 200, oy: 88, dx: 0, dy: -1, phase: 2.6, volley: 1 },
-  { room: "c_sw", ox: -380, oy: -220, dx: 1, dy: 0, phase: 1.6, volley: 2 },
-  { room: "c_ne", ox: 440, oy: 160, dx: -1, dy: 0, phase: 0.3, volley: 1 },
-];
+const SPIKE_TRAP_REL = CFG.traps.spikeRel;
+const DART_TRAP_REL = CFG.traps.dartRel;
 function chamberById(id) { return chambers.find((c) => c.id === id) || null; }
 // A spike grate spot is good when its whole footprint is walkable floor with wall clearance and it is not on Crimson's spawn.
 function spikeSpotOk(x, y) {
@@ -3399,22 +3173,12 @@ const trapStats = { enemySpikeHits: 0, heroSpikeHits: 0, enemyDartHits: 0, heroD
 // Four captive Simps wait in four non-start chambers. Walking up to one pauses the run (mode = "simp") and offers two animated
 // gothic cards: CONSUME (+8 HP, or +1 max HP when already full) or LET THEM SIMP (a devoted companion follows Crimson for 15 s
 // and grants that Simp's buff: FURY / HASTE / MAGNET / SHIELD). Sprites are drawn raw (no bob, no tint, no halo).
-const SIMP_BUFFS = Object.freeze({
-  fury:   { id: "fury",   name: "FURY",   card: "15S COMPANION - FURY (+35% DMG)",       hud: "FURY +35% DMG" },
-  haste:  { id: "haste",  name: "HASTE",  card: "15S COMPANION - HASTE (+25% SPEED)",    hud: "HASTE +25% SPEED" },
-  magnet: { id: "magnet", name: "MAGNET", card: "15S COMPANION - MAGNET (2.2X PULL)",    hud: "MAGNET 2.2X PULL" },
-  shield: { id: "shield", name: "SHIELD", card: "15S COMPANION - SHIELD (-40% DMG)",     hud: "SHIELD -40% DMG" },
-});
-const SIMP_DEFS = [
-  { id: "simp-haste",  room: "c_mid_n", ox: 0,    oy: 120,  buff: "haste" },
-  { id: "simp-fury",   room: "c_mid_s", ox: 0,    oy: -130, buff: "fury" },
-  { id: "simp-magnet", room: "c_nw",    ox: 150,  oy: -40,  buff: "magnet" },
-  { id: "simp-shield", room: "c_se",    ox: -140, oy: -60,  buff: "shield" },
-];
-const SIMP_RESCUE_R = 62;
-const SIMP_LABEL_R = 190;
-const SIMP_COMPANION_SEC = 15;
-const SIMP_CAPTIVE_H = 92, SIMP_ALLY_H = 96;
+const SIMP_BUFFS = CFG.simps.buffs;
+const SIMP_DEFS = CFG.simps.defs;
+const SIMP_RESCUE_R = CFG.simps.rescueR;
+const SIMP_LABEL_R = CFG.simps.labelR;
+const SIMP_COMPANION_SEC = CFG.simps.companionSec;
+const SIMP_CAPTIVE_H = CFG.simps.captiveH, SIMP_ALLY_H = CFG.simps.allyH;
 const SIMP_FURY_MUL = 1.35, SIMP_HASTE_MUL = 1.25, SIMP_MAGNET_MUL = 2.2, SIMP_SHIELD_MUL = 0.6;
 const SIMP_WEAPON_SRC = new Set(["cleave", "bolt", "sigil"]);
 function simpSpotOk(x, y) {
@@ -3791,9 +3555,9 @@ function trapsReport() {
 // HD glacial floor (assets/floor-cloister-hd.png, 1024x1024, baked once at FLOOR_TILE * HD px like floor-stone-a and repeated
 // every FLOOR_TILE = 320 world px through Sprite System drawTiledFloor) and Vespera (assets/hero-vespera.png) walking on it.
 // No walls, ropes, abyss, props, enemies, traps, simps, enforcers, boss, minimap, HUD or music auto-play.
-const CLOISTER_WORLD = 153600;      // large open floor (480 tile repeats per side); Vespera starts at its centre
-const CLOISTER_MARGIN = 640;
-const VESPERA_H = 132;             // drawn sprite height (world px), full 1024 px source kept crisp at HD >= 2
+const CLOISTER_WORLD = STAGE.map.strippedWorldSize || 153600;
+const CLOISTER_MARGIN = STAGE.map.strippedMargin || 640;
+const VESPERA_H = STAGE.stripped ? STAGE.hero.h : 132;
 const cloister = { floor: null, musicOn: false, floorTiles: 0 };
 function bakeCloisterFloor() {
   const src = HD_SRC.floorCloisterHd;
@@ -3953,9 +3717,9 @@ if (typeof window !== "undefined") {
       const f = IS_CLOISTER ? (HD_SRC.floorCloisterHd || IMG.floorCloisterHd) : (HD_SRC.floorStoneA || IMG.floorStoneA);
       const h = IS_CLOISTER ? IMG.vespera : null;
       return {
-        stage: IS_CLOISTER ? "cloister" : "nave", stripped: IS_CLOISTER,
-        floorAsset: IS_CLOISTER ? "assets/floor-cloister-hd.png" : "assets/floor-stone-a.png",
-        heroAsset: IS_CLOISTER ? "assets/hero-vespera.png" : "assets/hero-idle-strip.png",
+        stage: STAGE.id, stageNum: STAGE.stageNum, title: STAGE.title, stripped: !!STAGE.stripped,
+        floorAsset: IS_CLOISTER ? STAGE.hero.floorAssetLabel : "assets/floor-stone-a.png",
+        heroAsset: IS_CLOISTER ? STAGE.hero.heroAssetLabel : "assets/hero-idle-strip.png",
         floorSize: f ? { w: f.naturalWidth || f.width, h: f.naturalHeight || f.height } : null,
         heroSize: h ? { w: h.naturalWidth || h.width, h: h.naturalHeight || h.height } : null,
         floorTile: FLOOR_TILE, floorTilesDrawn: IS_CLOISTER ? cloister.floorTiles : null,
@@ -3984,7 +3748,7 @@ if (typeof window !== "undefined") {
         landmarks: abyssStats.landmarks, glints: abyssStats.glints, motes: abyssStats.motes, edgeDraws: abyssStats.edgeDraws, ledgeRuns: { ...abyssStats.ledgeRuns },
         ledge: { south: LEDGE_SOUTH_H, side: LEDGE_SIDE_W, north: LEDGE_NORTH_H },
         assets: {
-          hoard: IMG.abyssCoinSea ? { w: IMG.abyssCoinSea.naturalWidth || IMG.abyssCoinSea.width, h: IMG.abyssCoinSea.naturalHeight || IMG.abyssCoinSea.height } : null,
+          hoard: IMG[CFG.abyss.floorKey] ? { w: IMG[CFG.abyss.floorKey].naturalWidth || IMG[CFG.abyss.floorKey].width, h: IMG[CFG.abyss.floorKey].naturalHeight || IMG[CFG.abyss.floorKey].height } : null,
           landmarks: LANDMARK_KEYS.map((k) => IMG[k] ? { key: k, w: IMG[k].naturalWidth || IMG[k].width, h: IMG[k].naturalHeight || IMG[k].height } : null),
           vault: IMG.abyssVaultFloor ? { w: IMG.abyssVaultFloor.naturalWidth || IMG.abyssVaultFloor.width, h: IMG.abyssVaultFloor.naturalHeight || IMG.abyssVaultFloor.height } : null,
           pileKeys: PILE_KEYS.map((k) => IMG[k] ? k : null),
