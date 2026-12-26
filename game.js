@@ -3619,7 +3619,7 @@ const cloister = {
   novaCd: 0.55,
   ringAngle: 0,
   hitstopT: 0,
-  spawnT: 0.45,
+  spawnT: 1.0,   // Stage 2 polish: calm opening, first Rime-Husk arrives ~1 s in (gradual like Stage 1)
   nextEnemyId: 1,
   lances: [],       // active Glacial Lance projectiles
   novas: [],        // active Shatter Nova expanding shockwave rings
@@ -3662,12 +3662,17 @@ function cloisterWeaponTier(id) {
   return cloisterWeaponEvolved(id) ? 6 : clamp(lv, 1, 5);
 }
 function cloisterPassiveMods() {
-  if (!cloister.wp) return { might: 0, haste: 0, moveSpeed: 0, area: 0, pickupRange: 0, armor: 0 };
+  if (!cloister.wp) return { might: 0, haste: 0, moveSpeed: 0, area: 0, pickupRange: 0, armor: 0, wardSec: 0, pierce: 0, knockback: 0 };
   const mightLv = cloister.wp.getPassiveLevel("might") || 0;
   const hasteLv = cloister.wp.getPassiveLevel("haste") || 0;
   const magnetLv = cloister.wp.getPassiveLevel("magnet") || 0;
   const heartLv = cloister.wp.getPassiveLevel("heart") || 0;
+  const wardLv = cloister.wp.getPassiveLevel("ward") || 0;
+  const permaLv = cloister.wp.getPassiveLevel("permafrost") || 0;
   return {
+    wardSec: wardLv * 0.25,
+    pierce: permaLv,
+    knockback: permaLv * 0.12,
     might: mightLv * 0.12,
     haste: hasteLv * 0.08,
     moveSpeed: hasteLv * 0.08,
@@ -3691,6 +3696,8 @@ function cloisterWeaponStats(id) {
   out.damage = Math.max(1, Math.round((out.damage || 1) * (1 + mods.might)));
   out.cooldown = Math.max(0.18, (out.cooldown || 0.8) / (1 + mods.haste));
   out.area = (out.area || 1) * (1 + mods.area);
+  if (out.knockback) out.knockback = Math.round(out.knockback * (1 + (mods.knockback || 0)));
+  if (id === "lance" && out.pierce) out.pierce = Math.round(out.pierce) + (mods.pierce || 0);
   return out;
 }
 function cloisterWeaponVisual(id) {
@@ -3808,7 +3815,9 @@ function stepCloisterSpawns(dt) {
       if (rr !== "final" && rr !== "gorgon_viper") liveCount++;
     }
   }
-  if (cloister.spawnT > 0 && liveCount >= (ring.minLive || 8)) return;
+  // Stage 2 polish (2026-12-26): gradual opening like Stage 1. Spawns always respect the ring timer and arrive one at a
+  // time (never an instant dump up to minLive at t = 0); below minLive the cadence is only mildly faster.
+  if (cloister.spawnT > 0) return;
   if (liveCount >= cap) { cloister.spawnT = 0.5; return; }
   // Count active per role
   const counts = { fodder: 0, bruiser: 0, ranged: 0, dasher: 0 };
@@ -3817,7 +3826,7 @@ function stepCloisterSpawns(dt) {
     if (counts[r] !== undefined) counts[r]++;
   }
   const roleOrder = ["fodder", "bruiser", "ranged", "dasher"];
-  const batch = liveCount < (ring.minLive || 8) ? 3 : 2;
+  const batch = 1;
   for (let b = 0; b < batch; b++) {
     if (enemies.length >= cap) break;
     // Prefer roles under their cap; ensure non-fodder roles appear cleanly early too
@@ -3838,7 +3847,9 @@ function stepCloisterSpawns(dt) {
       counts[picked]++;
     }
   }
-  cloister.spawnT = Math.max(0.45, ring.cooldown || 1.3);
+  const cd = ring.cooldown || 1.3;
+  const belowFloor = liveCount + 1 < (ring.minLive || 0);
+  cloister.spawnT = belowFloor ? Math.max(0.45, cd * 0.6) : Math.max(0.45, cd);
 }
 
 function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
@@ -3887,7 +3898,7 @@ function hurtCloisterHero(rawDmg, srcX, srcY) {
   let dmg = Math.max(1, Math.round(rawDmg * (1 - mods.armor)));
   if (clSimpBuff("shield")) dmg = Math.max(1, Math.round(dmg * SIMP_SHIELD_MUL));   // Frostbound Simp companion SHIELD: -40% incoming
   hero.hp = Math.max(0, hero.hp - dmg);
-  cloister.heroIframe = (VESPERA_CFG && VESPERA_CFG.iframeSec) || 0.7;
+  cloister.heroIframe = ((VESPERA_CFG && VESPERA_CFG.iframeSec) || 0.7) + (mods.wardSec || 0);   // Cryo Ward: +0.25 s post-hit ward per level
   cloister.heroHurtT = 0.24;
   const d = norm(hero.x - srcX, hero.y - srcY);
   hero.vx += d.x * 160;
@@ -4334,6 +4345,8 @@ function cloisterCardText(c) {
   if (id === "haste") return "+8% HASTE & MOVE SPEED";
   if (id === "magnet") return "+10% AREA & +18% GEM PULL";
   if (id === "heart") return "+2 MAX HP, HEAL 2, +8% ARMOR";
+  if (id === "ward") return "+0.25S WARD AFTER EACH HIT";
+  if (id === "permafrost") return "+1 LANCE PIERCE, +12% KNOCKBACK";
   if (id === "elixir" || c.kind === "fallback") return "INSTANT HEAL +5 HP";
   return String(c.description || c.name || "");
 }
@@ -4393,7 +4406,7 @@ function retryCloisterRun() {
   cloister.kills = 0;
   cloister.revivesUsed = 0;
   cloister.ringIdx = 0;
-  cloister.spawnT = 0.5;
+  cloister.spawnT = 1.0;
   cloister.heroIframe = 1.0;
   cloister.heroHurtT = 0;
   combat.time = 0;
@@ -6381,8 +6394,10 @@ if (typeof window !== "undefined") {
         hudRendered: cloister.hudRendered, minimapCached: !!minimapCache,
         room: room ? room.name : null,
         enemies: enemies.length,
+        enemyList: enemies.filter((e) => !e.dead).map((e) => ({ id: e.id, role: e.role, x: +e.x.toFixed(1), y: +e.y.toFixed(1), hp: e.hp, maxHp: e.maxHp })),
         roleCounts,
         rolesSeen: Array.from(cloister.rolesSeen),
+        passives: cloister.wp ? Object.fromEntries(["might", "haste", "magnet", "heart", "ward", "permafrost"].map((id) => [id, cloister.wp.getPassiveLevel(id) || 0])) : null,
         cards: cloister.cards ? cloister.cards.map((c) => ({ id: c.targetId || c.id, name: c.name, kind: c.kind })) : null,
         weapons: {
           lance: cloisterWeaponLevel("lance"),

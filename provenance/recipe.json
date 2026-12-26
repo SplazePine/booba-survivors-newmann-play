@@ -215,38 +215,38 @@
     {
       "id": "src.cardIceLance",
       "path": "sources/card-ice-lance-strip.png",
-      "sha256": "bbae13251071cc4e596f31e112f4b9108fd8132c84aba1591544e3f67953b91e",
-      "description": "Glacial Lance animated Vespera card strip (12x 288x216), Grok Imagine Image + Video, frames 36..58 step 2, 256-colour palette PNG"
+      "sha256": "ed593cdc3756bdabfe5bcb7a8d50b1c14a7c9bec3f6bd09919ed0c400e355364",
+      "description": "Glacial Lance animated Vespera card strip (12x 288x216), set-back waist-up Vespera framing matching Crimson (Stage 2 polish 2026-12-26), Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 12 frames sampled across the clip, 256-colour palette PNG"
     },
     {
       "id": "src.cardIceRing",
       "path": "sources/card-ice-ring-strip.png",
-      "sha256": "2f0adbdf25cdcc47ee58a1954f644b736dbba97e15445b8b7ce1220fdadea3dc",
-      "description": "Frostbite Ring animated Vespera card strip (12x 288x216), Grok Imagine Image + Video, frames 36..58 step 2, 256-colour palette PNG"
+      "sha256": "ff1eae8cbf84f120dafb84e05ce953171dd101264a707195780aab3646fc9de2",
+      "description": "Frostbite Ring animated Vespera card strip (12x 288x216), set-back waist-up Vespera framing matching Crimson (Stage 2 polish 2026-12-26), Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 12 frames sampled across the clip, 256-colour palette PNG"
     },
     {
       "id": "src.cardIceNova",
       "path": "sources/card-ice-nova-strip.png",
-      "sha256": "10e16f0619abec636907151c62387c0b9413316f817be2ddfea68bb0c8284a1d",
-      "description": "Shatter Nova animated Vespera card strip (12x 288x216), Grok Imagine Image + Video, frames 36..58 step 2, 256-colour palette PNG"
+      "sha256": "ce626c9e0b5e8d2ae504dc9819a8a59a0fe17efc9686c61caf1c75ee40becff1",
+      "description": "Shatter Nova animated Vespera card strip (12x 288x216), set-back waist-up Vespera framing matching Crimson (Stage 2 polish 2026-12-26), Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 12 frames sampled across the clip, 256-colour palette PNG"
     },
     {
       "id": "src.cardEvoCataclysm",
       "path": "sources/card-evo-cataclysm-strip.png",
-      "sha256": "85c51a8f663cac029d2e441003b0b395f419c8a8f358485f028ff3cc72a7fc33",
-      "description": "Boreal Cataclysm animated Vespera card strip (12x 288x216), Grok Imagine Image + Video, frames 36..58 step 2, 256-colour palette PNG"
+      "sha256": "574c6386e3a83a7d508c106478a4dec32c8890ae2e53e580f0b3fc08e896da9d",
+      "description": "Boreal Cataclysm animated Vespera card strip (12x 288x216), set-back waist-up Vespera framing matching Crimson (Stage 2 polish 2026-12-26), Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 12 frames sampled across the clip, 256-colour palette PNG"
     },
     {
       "id": "src.cardEvoCrown",
       "path": "sources/card-evo-crown-strip.png",
-      "sha256": "08949987ed3dfbdf05d21d1a8d08441c8d3a378f058a1353f75e7c2a95fdd529",
-      "description": "Empress's Crown animated Vespera card strip (12x 288x216), Grok Imagine Image + Video, frames 36..58 step 2, 256-colour palette PNG"
+      "sha256": "7b5cf2044b96d89a9778a40119fa9f38a0279012c9216929237ad1ada7e2c75b",
+      "description": "Empress's Crown animated Vespera card strip (12x 288x216), set-back waist-up Vespera framing matching Crimson (Stage 2 polish 2026-12-26), Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 12 frames sampled across the clip, 256-colour palette PNG"
     },
     {
       "id": "src.cardEvoWinter",
       "path": "sources/card-evo-winter-strip.png",
-      "sha256": "bb5a84a0471f22e9a3369e99a672ed7d66158b1672547ba033760805eebf66c3",
-      "description": "Eternal Winter animated Vespera card strip (12x 288x216), Grok Imagine Image + Video, frames 36..58 step 2, 256-colour palette PNG"
+      "sha256": "47510de25ceb6bd9d4ed155a2056b9d5d1797a706df162b855dbead37d4a7d2c",
+      "description": "Eternal Winter animated Vespera card strip (12x 288x216), set-back waist-up Vespera framing matching Crimson (Stage 2 polish 2026-12-26), Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 12 frames sampled across the clip, 256-colour palette PNG"
     },
     {
       "id": "src.floorCloister",
@@ -275,20 +275,20 @@
     {
       "id": "src.cardIceHeart",
       "path": "sources/card-ice-heart-strip.png",
-      "sha256": "effee895f29368e110acb3995a31a34d7f58c08292452968d76b2c179950b9e2",
-      "description": "Absolute Zero animated Vespera passive card strip (12x 288x216), Grok Imagine Image + Video, frames 36..58 step 2, 256-colour palette PNG"
+      "sha256": "43850bd2ca4a4e10bc2249e719408dd9099a2044187954466c7eb6b6754974d8",
+      "description": "Absolute Zero animated Vespera passive card strip (12x 288x216), set-back waist-up Vespera framing matching Crimson (Stage 2 polish 2026-12-26), Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 12 frames sampled across the clip, 256-colour palette PNG"
     },
     {
       "id": "src.cardIceHaste",
       "path": "sources/card-ice-haste-strip.png",
-      "sha256": "a493a9aafffdda01318e26efa76f7e3d0b93862db3703244de7eb419b84ee609",
-      "description": "Winter's Veil animated Vespera passive card strip (12x 288x216), Grok Imagine Image + Video, frames 36..58 step 2, 256-colour palette PNG"
+      "sha256": "b207b8bca4b81489100f89b417fb7adaaebe60744603d56feade96f1801ff781",
+      "description": "Winter's Veil animated Vespera passive card strip (12x 288x216), set-back waist-up Vespera framing matching Crimson (Stage 2 polish 2026-12-26), Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 12 frames sampled across the clip, 256-colour palette PNG"
     },
     {
       "id": "src.cardIceMagnet",
       "path": "sources/card-ice-magnet-strip.png",
-      "sha256": "c5b7d5de7ea5ae021871f179c42641283ec01da9ed78db56c8fc8e18ca578157",
-      "description": "Mirror Resonance animated Vespera passive card strip (12x 288x216), Grok Imagine Image + Video, frames 36..58 step 2, 256-colour palette PNG"
+      "sha256": "44658af2ff59db63d9f6f0ff0f2d3f3e09fa3dfb84e0952c1de7fa1d6f4e155e",
+      "description": "Mirror Resonance animated Vespera passive card strip (12x 288x216), set-back waist-up Vespera framing matching Crimson (Stage 2 polish 2026-12-26), Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 12 frames sampled across the clip, 256-colour palette PNG"
     },
     {
       "id": "src.conclaveThrall",
@@ -1371,6 +1371,18 @@
       "path": "sources/enemy-frost-viper-raw.jpg",
       "sha256": "311c745d5e74eab2261f0232f5891301d103f49b2860a6f53dbaeef933d266c6",
       "description": "Grok Imagine (built-in GenerateImage) Glacial Viper add summoned by The Glacial Gorgon, coiled obsidian-and-glacier-cyan ice-fang viper with glowing sapphire eyes, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.cardIceWard",
+      "path": "sources/card-ice-ward-strip.png",
+      "sha256": "b60877d3f9319bcc662f0f2209c6eefe2b8f822c5463543d6bc70204c6f9d1e8",
+      "description": "Cryo Ward animated Vespera card strip (12x 288x216), set-back waist-up framing matching Crimson, Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 256-colour palette PNG"
+    },
+    {
+      "id": "src.cardIceSigil",
+      "path": "sources/card-ice-sigil-strip.png",
+      "sha256": "0e0736034f4669c5def3f572e38a2023345a729eb1c87c0d77b3e6653f721dae",
+      "description": "Permafrost Sigil animated Vespera card strip (12x 288x216), set-back waist-up framing matching Crimson, Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 256-colour palette PNG"
     }
   ],
   "steps": [
@@ -5814,6 +5826,30 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "adopt.cardIceWard",
+      "op": "adopt",
+      "in": [
+        "src.cardIceWard"
+      ],
+      "out": "cardIceWard",
+      "params": {
+        "expectWidth": 3456,
+        "expectHeight": 216
+      }
+    },
+    {
+      "id": "adopt.cardIceSigil",
+      "op": "adopt",
+      "in": [
+        "src.cardIceSigil"
+      ],
+      "out": "cardIceSigil",
+      "params": {
+        "expectWidth": 3456,
+        "expectHeight": 216
+      }
     }
   ],
   "outputs": [
@@ -7036,6 +7072,16 @@
       "file": "assets/enemy-frost-viper.png",
       "from": "enemyFrostViper",
       "kind": "generated"
+    },
+    {
+      "file": "assets/card-ice-ward-strip.png",
+      "from": "cardIceWard",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/card-ice-sigil-strip.png",
+      "from": "cardIceSigil",
+      "kind": "declared-source"
     }
   ],
   "listing": {
