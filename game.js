@@ -42,6 +42,10 @@ const HERO_RADIUS = 16;            // foot radius used for wall / rope-line coll
 
 const params = new URLSearchParams(location.search);
 const SEED = Number(params.get("seed") || 42);
+// Stage select (2026-12-26): default / ?stage=nave is Stage 1 Scarlet Nave, unchanged. ?stage=cloister (or ?stage=2) is
+// Stage 2 The Glacial Cloister, stripped down to ONLY the seamless HD glacial tile floor + Vespera walking on it.
+const STAGE_PARAM = (params.get("stage") || "nave").toLowerCase();
+const IS_CLOISTER = STAGE_PARAM === "cloister" || STAGE_PARAM === "glacial" || STAGE_PARAM === "stage2" || STAGE_PARAM === "2";
 
 // ======================= Stage layout: Survivors Map v1.4, Scarlet Nave (same settings as the pre-strip build) =======================
 // Stage expansion (2026-12-25): Scarlet Nave grown from 4000x3200 to 5400x4320 (~35% larger per side, ~1.82x area).
@@ -348,6 +352,12 @@ const ART = {
   trapDartEmitter: "./assets/trap-dart-emitter.png?v=traps1",
   trapDartBolt: "./assets/trap-dart-bolt.png?v=traps1",
 };
+// Stage 2 stripped Glacial Cloister art (only requested when ?stage=cloister / ?stage=2, so Stage 1 loads exactly as before).
+if (IS_CLOISTER) {
+  ART.floorCloisterHd = "./assets/floor-cloister-hd.png?v=cloisterstrip1";
+  delete ART.floorStoneA; // Stage 2 never draws the Scarlet Nave floor
+  ART.vespera = "./assets/hero-vespera.png?v=cloisterstrip1";
+}
 let IMG = {};
 // Combat sprites are 500-1100 px sources drawn at 15-200 px. Downscaling them every frame is costly on a software renderer,
 // so each one is baked ONCE at startup into a small offscreen canvas near its largest on-screen size (Sprite System drawSprite).
@@ -3775,9 +3785,101 @@ function trapsReport() {
   };
 }
 
+
+// ======================= Stage 2: The Glacial Cloister, STRIPPED (?stage=cloister / ?stage=2, 2026-12-26) =======================
+// Splaze: "strip down the next stage the same way we did leaving only the tilefloor". Only two things are drawn: the seamless
+// HD glacial floor (assets/floor-cloister-hd.png, 1024x1024, baked once at FLOOR_TILE * HD px like floor-stone-a and repeated
+// every FLOOR_TILE = 320 world px through Sprite System drawTiledFloor) and Vespera (assets/hero-vespera.png) walking on it.
+// No walls, ropes, abyss, props, enemies, traps, simps, enforcers, boss, minimap, HUD or music auto-play.
+const CLOISTER_WORLD = 153600;      // large open floor (480 tile repeats per side); Vespera starts at its centre
+const CLOISTER_MARGIN = 640;
+const VESPERA_H = 132;             // drawn sprite height (world px), full 1024 px source kept crisp at HD >= 2
+const cloister = { floor: null, musicOn: false, floorTiles: 0 };
+function bakeCloisterFloor() {
+  const src = HD_SRC.floorCloisterHd;
+  if (!src || typeof document === "undefined") return;
+  const px = Math.round(FLOOR_TILE * HD);
+  const c = document.createElement("canvas");
+  c.width = px; c.height = px;
+  const g = getCanvas2D(c);
+  withTransform(g, 0, 0, 0, px / FLOOR_TILE, px / FLOOR_TILE, () => {
+    drawSprite(g, src, FLOOR_TILE / 2, FLOOR_TILE / 2, { w: FLOOR_TILE, h: FLOOR_TILE });
+  });
+  cloister.floor = c;
+}
+function stepCloister(dt) {
+  tick++;
+  if (cloister.musicOn) music.update(mode, dt); // Scarlet Nave theme stays silent unless toggled on with M
+  hero.px = hero.x; hero.py = hero.y;
+  prevCamX = cam.x; prevCamY = cam.y;
+  const mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
+  const my = (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
+  const dir = norm(mx, my);
+  const moving = dir.len > 0;
+  const k = 1 - Math.exp(-(moving ? 18 : 24) * dt);
+  hero.vx = lerp(hero.vx, dir.x * HERO_SPEED, k);
+  hero.vy = lerp(hero.vy, dir.y * HERO_SPEED, k);
+  if (!moving && Math.abs(hero.vx) < 1 && Math.abs(hero.vy) < 1) { hero.vx = 0; hero.vy = 0; }
+  hero.x = clamp(hero.x + hero.vx * dt, CLOISTER_MARGIN, CLOISTER_WORLD - CLOISTER_MARGIN);
+  hero.y = clamp(hero.y + hero.vy * dt, CLOISTER_MARGIN, CLOISTER_WORLD - CLOISTER_MARGIN);
+  if (mx < 0) hero.facing = -1; else if (mx > 0) hero.facing = 1;
+  hero.moving = moving;
+  if (moving) hero.walkT += dt;
+  cam.follow(hero.x, hero.y - VESPERA_H * 0.35);
+  cam.pan(dt, 0, 0);
+}
+function drawVespera(hx, hy) {
+  const img = IMG.vespera;
+  if (!img) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const bob = hero.moving ? bobOffset(hero.walkT, 11, 2.2) : bobOffset(tick / 60, 2.2, 0.8);
+  const w = VESPERA_H * iw / ih;
+  // Pure raw sprite: no tint, no flash, no rim, no outline.
+  drawSprite(ctx, img, hx, hy - Math.abs(bob), { w, h: VESPERA_H, anchorY: 1, flipX: hero.facing < 0 });
+}
+function renderCloister(alpha) {
+  const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
+  const hx = lerp(hero.px, hero.x, a), hy = lerp(hero.py, hero.y, a);
+  const cx = lerp(prevCamX, cam.x, a), cy = lerp(prevCamY, cam.y, a);
+  const vx = Math.round(cx - VIEW_W / 2), vy = Math.round(cy - VIEW_H / 2);
+  if (!hdSized) applyHdScale(true);
+  if (hdDirty) rebakeHdCaches();
+  clearFrame(ctx, VIEW_W, VIEW_H, VOID);
+  withTransform(ctx, 0, 0, 0, HD, HD, () => {
+    drawRect(ctx, 0, 0, VIEW_W, VIEW_H, VOID);
+    withTransform(ctx, -vx, -vy, 0, 1, 1, () => {
+      cloister.floorTiles = drawTiledFloor(ctx, cloister.floor || IMG.floorCloisterHd, vx, vy, VIEW_W, VIEW_H, FLOOR_TILE, CLOISTER_WORLD, CLOISTER_WORLD);
+      drawVespera(hx, hy);
+    });
+  });
+}
+function bootCloister() {
+  keepHdSources();
+  applyHdScale(true);
+  hdDirty = false;
+  bakeCloisterFloor();
+  hdCaches.push(() => bakeCloisterFloor());
+  hero.x = hero.px = CLOISTER_WORLD / 2;
+  hero.y = hero.py = CLOISTER_WORLD / 2;
+  hero.vx = 0; hero.vy = 0; hero.facing = 1; hero.moving = false;
+  cam.jumpTo(hero.x, hero.y - VESPERA_H * 0.35);
+  prevCamX = cam.x; prevCamY = cam.y;
+  mode = "play";
+  if (typeof window !== "undefined") {
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "KeyM" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) cloister.musicOn = !cloister.musicOn;
+    });
+  }
+  loop.on("input", () => { input.step(); });
+  loop.on("logic", (e) => { stepCloister(e.dt); });
+  loop.on("render", (e) => { renderCloister(e ? e.alpha : 1); });
+  loop.start();
+}
+
 // ======================= Boot =======================
 loadAssets(ART).then((imgs) => {
   IMG = imgs;
+  if (IS_CLOISTER) { bootCloister(); return; }
   keepHdSources();
   applyHdScale(true);
   hdDirty = false;
@@ -3847,6 +3949,21 @@ function rangeReport() {
 }
 if (typeof window !== "undefined") {
   window.__booba = {
+    stageInfo() {
+      const f = IS_CLOISTER ? (HD_SRC.floorCloisterHd || IMG.floorCloisterHd) : (HD_SRC.floorStoneA || IMG.floorStoneA);
+      const h = IS_CLOISTER ? IMG.vespera : null;
+      return {
+        stage: IS_CLOISTER ? "cloister" : "nave", stripped: IS_CLOISTER,
+        floorAsset: IS_CLOISTER ? "assets/floor-cloister-hd.png" : "assets/floor-stone-a.png",
+        heroAsset: IS_CLOISTER ? "assets/hero-vespera.png" : "assets/hero-idle-strip.png",
+        floorSize: f ? { w: f.naturalWidth || f.width, h: f.naturalHeight || f.height } : null,
+        heroSize: h ? { w: h.naturalWidth || h.width, h: h.naturalHeight || h.height } : null,
+        floorTile: FLOOR_TILE, floorTilesDrawn: IS_CLOISTER ? cloister.floorTiles : null,
+        hero: { x: hero.x, y: hero.y, facing: hero.facing, moving: hero.moving },
+        camera: { x: cam.x, y: cam.y }, mode,
+        enemies: enemies.length, musicOn: IS_CLOISTER ? cloister.musicOn : null,
+      };
+    },
     heroAnim() {
       return {
         clip: heroAnim.clip, frame: heroAnim.frame, idleT: +heroAnim.idleT.toFixed(3), runPhase: +heroAnim.runPhase.toFixed(3),

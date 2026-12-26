@@ -1183,6 +1183,12 @@
       "path": "sources/enemy-crimson-viper-raw.jpg",
       "sha256": "9cd39572f4ec04b858e489b9cd6e36c0b0f4c96db5e08a42334eeda13bf108e2",
       "description": "Grok Imagine Thrown Crimson Viper enemy for Crimson Gorgon Snake Toss, obsidian-crimson coiled viper with glowing ruby eyes, pure black background"
+    },
+    {
+      "id": "src.floorCloisterHd",
+      "path": "sources/floor-cloister-hd-raw.jpg",
+      "sha256": "afe70b2fd2ec2fa4bf0f2881a6748dcb129c08d18a359d1c6e135a267418d096",
+      "description": "Stage 2 The Glacial Cloister HD floor: 1024x1024 dark sapphire glacial gothic flagstones with carved tracery, Grok Imagine, approved 2026-12-26; decoded and passed through Sprite Maker v1.2 seamless offset-crossfade (width 16) to guarantee edge continuity at 1024x1024"
     }
   ],
   "steps": [
@@ -4587,6 +4593,27 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "decode.floorCloisterHd",
+      "op": "decode",
+      "in": [
+        "src.floorCloisterHd"
+      ],
+      "out": "floorCloisterHd.dec"
+    },
+    {
+      "id": "seamless.floorCloisterHd",
+      "op": "seamless",
+      "in": [
+        "floorCloisterHd.dec"
+      ],
+      "out": "floorCloisterHd",
+      "params": {
+        "method": "offset-crossfade",
+        "width": 16
+      },
+      "seed": 42
     }
   ],
   "outputs": [
@@ -5643,6 +5670,11 @@
     {
       "file": "assets/enemy-crimson-viper.png",
       "from": "crimsonviper",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/floor-cloister-hd.png",
+      "from": "floorCloisterHd",
       "kind": "generated"
     }
   ],
