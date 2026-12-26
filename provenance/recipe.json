@@ -161,25 +161,25 @@
     {
       "id": "src.covenantThrall",
       "path": "sources/covenant-thrall.png",
-      "description": "Blood Thrall (fodder) — compact hunched Scarlet Covenant cultist acolyte",
+      "description": "Blood Thrall (fodder) \u2014 compact hunched Scarlet Covenant cultist acolyte",
       "sha256": "f86f3678f214d4eec8b4bdc6313f94c358f83561b95ca9fa57d51e68e9e604ee"
     },
     {
       "id": "src.covenantWarden",
       "path": "sources/covenant-warden.png",
-      "description": "Sanctum Warden (bruiser) — hulking broad-shouldered Scarlet Covenant cathedral knight",
+      "description": "Sanctum Warden (bruiser) \u2014 hulking broad-shouldered Scarlet Covenant cathedral knight",
       "sha256": "5db2e6260b37438d47a587e2ae0d0377bc4f30841c8f7af88a449ace12bb05c4"
     },
     {
       "id": "src.covenantHexer",
       "path": "sources/covenant-hexer.png",
-      "description": "Choir Hexer (ranged) — veiled levitating Scarlet Covenant blood-priestess",
+      "description": "Choir Hexer (ranged) \u2014 veiled levitating Scarlet Covenant blood-priestess",
       "sha256": "3f20324216b754bf839cf1a3127dba38efe3aec19367f29e1fbf02d25db769f3"
     },
     {
       "id": "src.covenantVowhunter",
       "path": "sources/covenant-vowhunter.png",
-      "description": "Vow-Hunter (dasher) — sleek hooded Scarlet Covenant inquisitor assassin",
+      "description": "Vow-Hunter (dasher) \u2014 sleek hooded Scarlet Covenant inquisitor assassin",
       "sha256": "690387991ee75310269f16c5c0a6b7c503b3115317b9e1bcc996c9d8de7a0cb9"
     },
     {
@@ -1359,6 +1359,18 @@
       "path": "sources/frost-crevasse-pit-raw.jpg",
       "sha256": "c75fae76b7c2925e97ec646cf01ad6140f345d0c8f22dd24efb126edb8240021",
       "description": "Grok Imagine (built-in GenerateImage) Glacial Cloister frozen crevasse pit left by the Frostbite Colossus pit-pound, cracked black obsidian rim with frost-silver ice shards and deep dark-blue glacial abyss with cyan glow, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.bossGlacialGorgon",
+      "path": "sources/boss-glacial-gorgon-raw.jpg",
+      "sha256": "beb8cc328fc490b2d2af76c24a73ba0b4fffa62ea5164d5dc9db1d9f48175167",
+      "description": "Grok Imagine (built-in GenerateImage) The Glacial Gorgon Stage 2 final boss, colossal frost-serpent empress with obsidian-and-glacier-ice scales, crystalline ice-viper hair, glowing sapphire-cyan petrifying eyes, frost-silver crown and gothic armor, crystalline ice spear, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.enemyFrostViper",
+      "path": "sources/enemy-frost-viper-raw.jpg",
+      "sha256": "311c745d5e74eab2261f0232f5891301d103f49b2860a6f53dbaeef933d266c6",
+      "description": "Grok Imagine (built-in GenerateImage) Glacial Viper add summoned by The Glacial Gorgon, coiled obsidian-and-glacier-cyan ice-fang viper with glowing sapphire eyes, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
     }
   ],
   "steps": [
@@ -5734,6 +5746,74 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "decode.bossGlacialGorgon",
+      "op": "decode",
+      "in": [
+        "src.bossGlacialGorgon"
+      ],
+      "out": "bossGlacialGorgon.dec"
+    },
+    {
+      "id": "cutProp.bossGlacialGorgon",
+      "op": "cutProp",
+      "in": [
+        "bossGlacialGorgon.dec"
+      ],
+      "out": "bossGlacialGorgon.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.bossGlacialGorgon",
+      "op": "trim",
+      "in": [
+        "bossGlacialGorgon.cut"
+      ],
+      "out": "bossGlacialGorgon",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.enemyFrostViper",
+      "op": "decode",
+      "in": [
+        "src.enemyFrostViper"
+      ],
+      "out": "enemyFrostViper.dec"
+    },
+    {
+      "id": "cutProp.enemyFrostViper",
+      "op": "cutProp",
+      "in": [
+        "enemyFrostViper.dec"
+      ],
+      "out": "enemyFrostViper.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.enemyFrostViper",
+      "op": "trim",
+      "in": [
+        "enemyFrostViper.cut"
+      ],
+      "out": "enemyFrostViper",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
     }
   ],
   "outputs": [
@@ -6945,6 +7025,16 @@
     {
       "file": "assets/frost-crevasse-pit.png",
       "from": "frostCrevassePit",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/boss-glacial-gorgon.png",
+      "from": "bossGlacialGorgon",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/enemy-frost-viper.png",
+      "from": "enemyFrostViper",
       "kind": "generated"
     }
   ],

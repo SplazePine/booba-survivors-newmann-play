@@ -14,6 +14,9 @@
 // (Iron Golem slot: pit-pound opens frozen crevasses, seismic stomp punishes melee, split ranged/melee armor) at Lv 10
 // and every 5 levels after 15, and the Boreal Cantor (Blood Cantor slot: mending hymn + chalice siphon, suppressed by hits)
 // once at Lv 15.
+// Step 6 (2026-12-26): The Glacial Gorgon raid boss + Hybrid Gate (Lv 20 or 8:00), mirroring Stage 1's Crimson Gorgon:
+// 4,800 HP, 55% armor (0% while staggered), +18 HP/s regen paused on stagger, frost petrifying gaze, spear sweep,
+// tail slither, Phase II coil slam, and killable Glacial Viper adds.
 
 const DR = (id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respawnSec) => ({
   id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respawnSec,
@@ -146,6 +149,9 @@ export const GLACIAL_CLOISTER = Object.freeze({
     enforcerFrostbiteColossus: "./assets/enforcer-frostbite-colossus.png?v=cloisterenforcers1",
     enforcerBorealCantor: "./assets/enforcer-boreal-cantor.png?v=cloisterenforcers1",
     frostCrevassePit: "./assets/frost-crevasse-pit.png?v=cloisterenforcers1",
+    // Step 6: The Glacial Gorgon + Glacial Viper adds
+    glacialGorgon: "./assets/boss-glacial-gorgon.png?v=glacialgorgon1",
+    frostViper: "./assets/enemy-frost-viper.png?v=glacialgorgon1",
     cardFrostSimpConsume: "./assets/card-frost-simp-consume-strip.png?v=cloistertraps1",
     cardFrostSimpAlly: "./assets/card-frost-simp-ally-strip.png?v=cloistertraps1",
   }),
@@ -172,6 +178,8 @@ export const GLACIAL_CLOISTER = Object.freeze({
     enforcerFrostbiteColossus: 240,
     enforcerBorealCantor: 260,
     frostCrevassePit: 200,
+    glacialGorgon: 720,
+    frostViper: 160,
   }),
 
   // Step 1a: Frozen Cathedral Chasm abyss (Concept 1)
@@ -369,6 +377,9 @@ export const GLACIAL_CLOISTER = Object.freeze({
       // Step 5: Frost Enforcers (mirror Stage 1 Iron Golem / Blood Cantor draw sizes)
       enforcer_frostbite_colossus: { name: "FROSTBITE COLOSSUS", sprite: "enforcerFrostbiteColossus", w: 120, h: 130, r: 36, hop: { rate: 4,   height: 2.5 }, xp: 12 },
       enforcer_boreal_cantor:      { name: "BOREAL CANTOR",      sprite: "enforcerBorealCantor",      w: 112, h: 142, r: 34, hop: { rate: 3.5, height: 3 },   xp: 16 },
+      // Step 6: The Glacial Gorgon + Glacial Viper (Stage 1 Crimson Gorgon / Crimson Viper draw sizes)
+      final:        { name: "THE GLACIAL GORGON", sprite: "glacialGorgon", w: 140, h: 215, r: 44, hop: { rate: 3.2, height: 2 },   xp: 0 },
+      gorgon_viper: { name: "GLACIAL VIPER",      sprite: "frostViper",    w: 54,  h: 46,  r: 15, hop: { rate: 11,  height: 3.5 }, xp: 1 },
     }),
     stats: Object.freeze({
       fodder:  { hp: 8,  speed: 108, dmg: 1, contactCd: 0.70 },
@@ -378,10 +389,13 @@ export const GLACIAL_CLOISTER = Object.freeze({
       // Stage 1 Iron Golem: hp 170, speed 82, contact 3; Blood Cantor: hp 210, speed 62, contact 3.
       enforcer_frostbite_colossus: { hp: 170, speed: 82, dmg: 3, contactCd: 1.0 },
       enforcer_boreal_cantor:      { hp: 210, speed: 62, dmg: 3, contactCd: 1.0 },
+      final:        { hp: 4800, speed: 72,  dmg: 5, contactCd: 1.0 },
+      gorgon_viper: { hp: 35,   speed: 155, dmg: 3, contactCd: 0.6 },
     }),
     knockbackResist: Object.freeze({
       fodder: 0, bruiser: 0.55, ranged: 0.12, dasher: 0.25,
       enforcer_frostbite_colossus: 0.92, enforcer_boreal_cantor: 0.9,
+      final: 0.98, gorgon_viper: 0.15,
     }),
     projectileSprite: "fxFrostOrb",
     waveHpStep: 0.22,
@@ -463,7 +477,40 @@ export const GLACIAL_CLOISTER = Object.freeze({
       }),
     ]),
   }),
-  boss: null,       // Next: Stage 2 Glacial Gorgon + Hybrid Gate
+  // Step 6 (2026-12-26): The Glacial Gorgon, mirroring SCARLET_NAVE.boss.
+  boss: Object.freeze({
+    id: "final",
+    name: "THE GLACIAL GORGON",
+    roleId: "final",
+    hp: 4800,
+    armor: 0.55,
+    regenPerSec: 18,
+    knockbackResist: 0.98,
+    poise: 75,
+    poiseRecoverSec: 4.5,
+    staggerSec: 1.4,
+    crowdCap: 8,
+    maxVipers: 12,
+    petrifySec: 1.8,
+    petrifyGraceSec: 0.8,
+    phase2Ratio: 0.5,
+    hybridGate: Object.freeze({ level: 20, timeSec: 480 }),
+    spawnBanner: "THE GLACIAL GORGON AWAKENS",
+    spawnSub: "STAGE II BOSS · FROST GLARE & GLACIAL SPEAR",
+    phase2Banner: "THE GLACIAL GORGON · GLACIER-SCALE FURY",
+    phase2Sub: "PHASE II · COIL SLAM & TAIL SLITHER UNLEASHED",
+    slainBanner: "THE GLACIAL GORGON SLAIN",
+    slainSub: "STAGE II · GLACIAL CLOISTER CLEARED",
+    victoryTitle: "STAGE CLEAR",
+    victoryBossLine: "THE GLACIAL GORGON SLAIN",
+    victoryStageLine: "STAGE II · GLACIAL CLOISTER CONQUERED",
+    attacks: Object.freeze([
+      Object.freeze({ id: "gorgon-glare", kind: "arc", windupSec: 0.85, commitSec: 0.30, recoverySec: 1.15, damage: 3, range: 225, radius: 210, arcSpan: 1.745 }),
+      Object.freeze({ id: "gorgon-snakes", kind: "arc", windupSec: 0.78, commitSec: 0.25, recoverySec: 1.05, damage: 2, range: 460, radius: 170, arcSpan: 1.4 }),
+      Object.freeze({ id: "gorgon-spear", kind: "arc", windupSec: 0.82, commitSec: 0.28, recoverySec: 1.0, damage: 7, range: 210, radius: 195, arcSpan: 2.35 }),
+      Object.freeze({ id: "gorgon-slither", kind: "lane", windupSec: 0.72, commitSec: 0.52, recoverySec: 0.85, damage: 6, range: 440, length: 340, width: 68, dashSpeed: 540 }),
+    ]),
+  }),
   // Step 4 (2026-12-26): Frost-Spike Grates + frost gargoyle Icicle-Dart emitters, same declarative schema,
   // chamber-relative placements, phase loops, damage and cooldowns as Stage 1's spike grates and dart emitters.
   traps: Object.freeze({

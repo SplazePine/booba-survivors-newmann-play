@@ -3755,7 +3755,7 @@ function spawnCloisterEnemy(roleId, x, y) {
   if (!VESPERA_ENEMIES) return null;
   const info = VESPERA_ENEMIES.info[roleId] || VESPERA_ENEMIES.info.fodder;
   const st = VESPERA_ENEMIES.stats[roleId] || VESPERA_ENEMIES.stats.fodder;
-  const hpMul = 1 + cloister.ringIdx * (VESPERA_ENEMIES.waveHpStep || 0.22);
+  const hpMul = (roleId === "final" || roleId === "gorgon_viper") ? 1 : 1 + cloister.ringIdx * (VESPERA_ENEMIES.waveHpStep || 0.22);
   const maxHp = Math.max(4, Math.round(st.hp * hpMul));
   const e = {
     id: "c" + (cloister.nextEnemyId++),
@@ -3797,9 +3797,17 @@ function stepCloisterSpawns(dt) {
   if (!VESPERA_ENEMIES) return;
   const ring = cloisterRingForTime(combat.time);
   if (!ring) return;
-  const cap = Math.min(VESPERA_ENEMIES.activeCap || 76, ring.maxLive || 24);
+  const gorgonAlive = !!(CL_BOSS_CFG && clActiveGorgon());
+  const cap = gorgonAlive ? CL_BOSS_CFG.crowdCap : Math.min(VESPERA_ENEMIES.activeCap || 76, ring.maxLive || 24);
   cloister.spawnT -= dt;
-  const liveCount = enemies.length;
+  let liveCount = enemies.length;
+  if (gorgonAlive) {
+    liveCount = 0;
+    for (let i = 0; i < enemies.length; i++) {
+      const rr = enemies[i].role;
+      if (rr !== "final" && rr !== "gorgon_viper") liveCount++;
+    }
+  }
   if (cloister.spawnT > 0 && liveCount >= (ring.minLive || 8)) return;
   if (liveCount >= cap) { cloister.spawnT = 0.5; return; }
   // Count active per role
@@ -3837,9 +3845,14 @@ function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
   if (!e || e.dead) return;
   if (src !== "trap" && clSimpBuff("fury")) dmg = dmg * SIMP_FURY_MUL;   // Frostbound Simp companion FURY: +35% weapon damage
   if (e.enforcer && CL_ENF_CFG) dmg = dmg * clEnforcerArmorMul(e, src || "ranged");
+  if (e.role === "final" && CL_BOSS_CFG) {
+    const arm = clBossArmor(e);
+    if (arm > 0) dmg = dmg * (1 - arm);
+  }
   const amount = Math.max(1, Math.round(dmg));
   e.hp -= amount;
   if (e.enforcer && CL_ENF_CFG) clOnEnforcerHit(e);
+  if (e.role === "final" && CL_BOSS_CFG && e.hp > 0) clOnGorgonHit(e, amount);
   e.hurtT = 0.14;
   const resist = (VESPERA_ENEMIES && VESPERA_ENEMIES.knockbackResist && VESPERA_ENEMIES.knockbackResist[e.role]) || 0;
   const kb = (kbForce || 160) * (1 - resist);
@@ -3863,6 +3876,8 @@ function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
       cloister.gems.push({ kind: "heal", x: e.x + 12, y: e.y - 4, heal: 4, sprite: "healChalice", age: 0 });
     }
     if (e.enforcer && CL_ENF_CFG) clOnEnforcerDefeated(e);
+    if (e.role === "gorgon_viper" && CL_BOSS_CFG) clBoss.events.viperKills++;
+    if (e.role === "final" && CL_BOSS_CFG) clOnGorgonDefeated(e);
   }
 }
 
@@ -3904,7 +3919,19 @@ function stepCloisterEnemies(dt) {
     if (e.state !== "dash") e.facing = dx < 0 ? -1 : 1;
 
     let moveX = 0, moveY = 0;
-    if (e.enforcer && CL_ENF_CFG) {
+    if (e.role === "gorgon_viper" && e.tossT > 0) {
+      e.tossT = Math.max(0, e.tossT - dt);
+      const p = 1 - e.tossT / Math.max(0.01, e.tossDur);
+      e.x = lerp(e.tossSX, e.tossEX, p);
+      e.y = lerp(e.tossSY, e.tossEY, p);
+      e.tossZ = Math.sin(p * Math.PI) * 58;
+      if (e.tossT <= 0) e.tossZ = 0;
+      continue;
+    }
+    if (e.role === "final" && CL_BOSS_CFG) {
+      const mv = stepCloisterGorgonAI(e, dt, dist, nx, ny);
+      moveX = mv[0]; moveY = mv[1];
+    } else if (e.enforcer && CL_ENF_CFG) {
       const mv = stepCloisterEnforcerAI(e, dt, dist, nx, ny);
       moveX = mv[0]; moveY = mv[1];
     } else if (e.role === "bruiser") {
@@ -4388,8 +4415,10 @@ function retryCloisterRun() {
   resetCloisterTraps();
   resetCloisterSimps();
   resetCloisterEnforcers();
+  resetCloisterBoss();
   mode = "play";
   cloisterBanner("THE GLACIAL CLOISTER · FRESH RUN", 1.8);
+  spawnCloisterBossPreview();
   return true;
 }
 function reviveCloisterRun() {
@@ -4437,6 +4466,7 @@ function stepCloister(dt) {
     return;
   }
   if (mode === "simp") { stepCloisterSimpChoice(); return; }
+  if (mode === "victory") { stepCloisterVictory(); return; }
   if (mode === "over") {
     if (input.pressed("pick1") || input.pressed("retry")) { retryCloisterRun(); return; }
     if ((input.pressed("pick2") || input.pressed("revive")) && cloisterFrostPactAvailable()) { reviveCloisterRun(); return; }
@@ -4461,8 +4491,9 @@ function stepCloister(dt) {
   prevCamX = cam.x; prevCamY = cam.y;
   const mods = cloisterPassiveMods();
   const moveSpd = HERO_SPEED * (1 + mods.moveSpeed) * (clSimpBuff("haste") ? SIMP_HASTE_MUL : 1);   // Frostbound Simp companion HASTE: +25% speed
-  const mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
-  const my = (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
+  const frozen = CL_BOSS_CFG && clBoss.petrifyT > 0;
+  const mx = frozen ? 0 : (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
+  const my = frozen ? 0 : (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
   const dir = norm(mx, my);
   const moving = dir.len > 0;
   const k = 1 - Math.exp(-(moving ? 18 : 24) * dt);
@@ -4481,7 +4512,8 @@ function stepCloister(dt) {
 
   stepCloisterSpawns(dt);
   stepCloisterEnemies(dt);
-  stepCloisterWeapons(dt);
+  if (!(CL_BOSS_CFG && clBoss.petrifyT > 0)) stepCloisterWeapons(dt);
+  if (CL_BOSS_CFG) { stepCloisterBossGate(); stepCloisterBossFx(dt); }
   stepCloisterPickups(dt);
   stepCloisterTraps(dt);
   stepCloisterSimps(dt);
@@ -4596,8 +4628,24 @@ function drawCloisterEnemy(e, a) {
   const h = e.info.h;
   const w = h * (iw / ih);
   // Pure raw sprite: zero white outline, zero wash, zero tint, zero flash.
-  drawSprite(ctx, img, ex, ey - h * 0.5 - hop - recoilLift, { w, h, flipX: e.facing < 0 });
+  const tossLift = e.role === "gorgon_viper" ? (e.tossZ || 0) : 0;
+  if (e.role === "final" && e.mesh) {
+    resetMesh(e.mesh);
+    const breathPhase = combat.time * (e.gorgonPhase >= 2 ? 3.2 : 2.1) + (e.phase || 0);
+    applyJellyBounce(e.mesh, { amplitude: 0.018, phase: breathPhase, anchorY: 1 });
+    applyBendSway(e.mesh, { amplitude: e.gorgonPhase >= 2 ? 0.038 : 0.024, phase: combat.time * 1.9 + (e.phase || 0), anchorY: 1 });
+    withTransform(ctx, ex, ey - hop, 0, e.facing < 0 ? -1 : 1, 1, () => {
+      drawDeformedSprite(ctx, img, e.mesh, { x: -w / 2, y: -h, w, h }, { uvInsetPx: 1, clampUV: true });
+    });
+  } else {
+    drawSprite(ctx, img, ex, ey - h * 0.5 - hop - recoilLift - tossLift, { w, h, flipX: e.facing < 0 });
+  }
   if (e.enforcer) { drawCloisterEnforcerOverlay(e, a); return; }
+  if (e.role === "final") {
+    drawBar(ctx, ex - 42, ey - h - 16, 84, 7, e.hp / e.maxHp, { bg: "rgba(5, 12, 26, 0.85)", fill: "#2884b8" });
+    nameTag(ctx, ex, ey - h - 28, clBossStaggered(e) ? "EXPOSED" : "ARMORED", clBossStaggered(e) ? "#ffb13c" : "#c9e6f6", { font: "bold 11px Georgia, serif" });
+    return;
+  }
   if (e.hp < e.maxHp) {
     const bw = Math.min(54, Math.max(28, e.r * 1.9));
     drawBar(ctx, ex - bw * 0.5, ey - h - 10, bw, 4, e.hp / e.maxHp, { bg: "rgba(5, 12, 26, 0.85)", fill: "#6cd8ff" });
@@ -4845,11 +4893,21 @@ function drawCloisterHud() {
   const centerLabel = "VESPERA   " + mm + ":" + String(ss).padStart(2, "0") + "   FOES " + enemies.length + (WEAPONS_ALL_PARAM ? "   FULL KIT" : "");
   nameTag(ctx, VIEW_W / 2, 25, centerLabel, p.hudAccent || "#b8e6ff", { font: "bold 11px Georgia, serif" });
 
-  if (cloister.bannerT > 0 && cloister.bannerText) {
+  if (cloister.bannerT > 0 && cloister.bannerText && mode !== "victory") {
     const ba = clamp(cloister.bannerT / 0.4, 0, 1);
-    drawRect(ctx, VIEW_W / 2 - 200, 48, 400, 28, "rgba(6, 16, 36, 0.9)", ba);
-    drawStrokeRect(ctx, VIEW_W / 2 - 200, 48, 400, 28, { color: "#8ad8ff", width: 1.4 });
-    nameTag(ctx, VIEW_W / 2, 62, cloister.bannerText, "#d8f8ff", { font: "bold 12px Georgia, serif" });
+    // Keep the banner inside the gap between the left HUD (ends x=280) and the minimap (starts x=770).
+    const leftLimit = 288, rightLimit = 762;
+    const avail = rightLimit - leftLimit;
+    const text = cloister.bannerText;
+    const est12 = text.length * 7.1;
+    const fontPx = est12 + 28 <= avail ? 12 : (text.length * 5.6 + 28 <= avail ? 10 : 9);
+    const est = text.length * (fontPx === 12 ? 7.1 : fontPx === 10 ? 5.9 : 5.3);
+    const bw = Math.min(avail, Math.max(400, Math.ceil(est + 28)));
+    const bx = Math.round(clamp(VIEW_W / 2 - bw / 2, leftLimit, rightLimit - bw));
+    const by = clActiveGorgon() ? 102 : 48;
+    drawRect(ctx, bx, by, bw, 28, "rgba(6, 16, 36, 0.9)", ba);
+    drawStrokeRect(ctx, bx, by, bw, 28, { color: "#8ad8ff", width: 1.4 });
+    nameTag(ctx, bx + bw / 2, by + 14, text, "#d8f8ff", { font: "bold " + fontPx + "px Georgia, serif" });
   }
   cloister.hudRendered = true;
 }
@@ -4875,6 +4933,7 @@ function renderCloister(alpha) {
       drawCloisterDartSightlines();
       drawCloisterTelegraphs(vx, vy);
       drawCloisterEnforcerTelegraphs(vx, vy);
+      if (CL_BOSS_CFG) { drawCloisterGorgonTelegraphs(); drawCloisterGorgonFx(); }
       drawCloisterNovas(vx, vy);
       drawCloisterGems(vx, vy);
       drawCloisterAfterimages(vx, vy);
@@ -4925,7 +4984,7 @@ function renderCloister(alpha) {
         else if (it.kind === "dartEmitter") drawCloisterDartEmitter(it.tr);
         else if (it.kind === "simpAlly") drawCloisterSimpAlly(it.ax, it.ay);
         else if (it.kind === "enemy") drawCloisterEnemy(it.e, a);
-        else { drawCloisterRing(true); drawVespera(hx, hy); drawCloisterRing(false); }
+        else { drawCloisterRing(true); drawVespera(hx, hy); drawCloisterRing(false); if (CL_BOSS_CFG) drawCloisterPetrify(hx, hy); }
         draws++;
       }
       drawCloisterLances(a, vx, vy);
@@ -4937,12 +4996,15 @@ function renderCloister(alpha) {
     drawCloisterMinimap(hx, hy);
     drawCloisterSimpDots();
     drawCloisterEnforcerDots();
+    if (CL_BOSS_CFG) drawCloisterBossDots();
     drawCloisterHud();
     drawCloisterEnforcerHudBar();
+    if (CL_BOSS_CFG) drawCloisterBossHudBar();
     if (mode !== "over") drawCloisterSimpHud();
     if (mode === "levelup") drawCloisterLevelUpCards();
     else if (mode === "over") drawCloisterDeathChoice();
     else if (mode === "simp") drawCloisterSimpChoice();
+    else if (mode === "victory") drawCloisterVictoryOverlay();
   });
   stats.frames++;
   stats.drawCount = draws;
@@ -5379,6 +5441,7 @@ function bootCloister() {
   }
   buildCloisterTrapsAndSimps();
   spawnCloisterEnforcerPreviews();
+  spawnCloisterBossPreview();
   cam.jumpTo(hero.x, hero.y - VESPERA_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
@@ -5758,6 +5821,459 @@ function cloisterEnforcersReport() {
   };
 }
 
+
+// ======================= STAGE 2 STEP 6: THE GLACIAL GORGON + HYBRID GATE (2026-12-26) =======================
+// Mirrors Stage 1's Crimson Gorgon raid boss inside Stage 2's own Cloister loop, driven by GLACIAL_CLOISTER.boss.
+// Hybrid Gate: awakens at Lv 20 OR 8:00 (480 s), whichever comes first. ?boss=gorgon (or ?boss=final) previews her immediately.
+// 4,800 HP, 55% armor dropped to 0 while staggered (poise 75, 1.4 s stagger, poise refills after 4.5 s without hits),
+// +18 HP/s regen paused while staggered. Cycle: Frost Glare (petrifying cone), Snake Toss (Glacial Vipers, 35 HP),
+// Glacial Spear sweep, Tail Slither lane. Phase II at <= 50% HP adds Coil Slam. Defeat opens the Stage 2 victory overlay.
+const CL_BOSS_CFG = IS_CLOISTER ? STAGE.boss : null;
+const clBoss = {
+  spawned: false, reason: null, victory: false, victoryTime: 0,
+  petrifyT: 0, petrifyImmuneT: 0, petrifyCount: 0,
+  fx: [], telegraphs: [],
+  events: { glare: 0, snakes: 0, spear: 0, slither: 0, coilSlam: 0, petrify: 0, staggers: 0, viperKills: 0 },
+};
+function resetCloisterBoss() {
+  clBoss.spawned = false; clBoss.reason = null; clBoss.victory = false; clBoss.victoryTime = 0;
+  clBoss.petrifyT = 0; clBoss.petrifyImmuneT = 0; clBoss.petrifyCount = 0;
+  clBoss.fx.length = 0; clBoss.telegraphs.length = 0;
+  for (const k of Object.keys(clBoss.events)) clBoss.events[k] = 0;
+}
+function clActiveGorgon() {
+  for (const e of enemies) if (!e.dead && e.role === "final") return e;
+  return null;
+}
+function clBossAttacks() { return (CL_BOSS_CFG && CL_BOSS_CFG.attacks) || []; }
+function clFindBossSpot(minDist, maxDist) {
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const a = attempt === 0 ? -0.15 : (attempt / 24) * Math.PI * 2;
+    const dist = minDist + (maxDist - minDist) * ((attempt % 3) / 2);
+    const tx = hero.x + Math.cos(a) * dist, ty = hero.y + Math.sin(a) * dist;
+    if (isWalkableAt(tx, ty) && stageMap.getSDF(tx, ty) >= 52) return { x: tx, y: ty };
+  }
+  return { x: hero.x + 180, y: hero.y };
+}
+function spawnGlacialGorgon(opts) {
+  if (!CL_BOSS_CFG) return null;
+  const existing = clActiveGorgon();
+  if (existing) return existing;
+  const preview = !!(opts && opts.preview);
+  const spot = clFindBossSpot(preview ? 250 : 320, preview ? 320 : 420);
+  const boss = spawnCloisterEnemy("final", spot.x, spot.y);
+  if (!boss) return null;
+  boss.maxHp = CL_BOSS_CFG.hp; boss.hp = boss.maxHp;
+  boss.isBoss = true;
+  boss.gorgonPhase = 1; boss.regenAccum = 0; boss.regenFxT = 0; boss.coilSlamCd = 0;
+  boss.poise = CL_BOSS_CFG.poise; boss.poiseIdle = 0; boss.staggerT = 0;
+  boss.atkIdx = 0; boss.atk = null; boss.aimA = 0; boss.laneHit = false; boss.laneDmg = 0;
+  boss.dashDx = 1; boss.dashDy = 0;
+  boss.state = "chase"; boss.stateT = 0; boss.atkCd = 0.8;
+  boss.mesh = createMeshGrid(MESH_PRESETS.boss.cols, MESH_PRESETS.boss.rows);
+  boss.phase = E.rng() * 6.28;
+  clBoss.spawned = true;
+  clBoss.reason = (opts && opts.reason) || (preview ? "param" : "gate");
+  cloisterBanner(CL_BOSS_CFG.spawnBanner + "  -  " + CL_BOSS_CFG.spawnSub, 4.0);
+  spawnCloisterFrostBurst(boss.x, boss.y - 90, 22, 1.6);
+  return boss;
+}
+function spawnCloisterBossPreview() {
+  if (!CL_BOSS_CFG || !BOSS_PARAM) return;
+  const k = String(BOSS_PARAM).toLowerCase();
+  if (k === "gorgon" || k === "final" || k === "glacial" || k === "1") spawnGlacialGorgon({ preview: true, reason: "param" });
+}
+function stepCloisterBossGate() {
+  if (!CL_BOSS_CFG || clBoss.spawned || NO_SPAWN) return;
+  const lvl = cloister.xp ? cloister.xp.snapshot().level : 1;
+  const gate = CL_BOSS_CFG.hybridGate;
+  if (lvl >= gate.level || combat.time >= gate.timeSec) {
+    spawnGlacialGorgon({ reason: lvl >= gate.level ? "level" : "time" });
+  }
+}
+function clBossStaggered(e) { return !!(e && e.staggerT > 0); }
+function clBossArmor(e) {
+  if (!e || e.role !== "final" || !CL_BOSS_CFG) return 0;
+  return clBossStaggered(e) ? 0 : CL_BOSS_CFG.armor;
+}
+function despawnCloisterVipers() {
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.role !== "gorgon_viper") continue;
+    spawnCloisterFrostBurst(e.x, e.y - 16, 6, 0.8);
+    enemies.splice(i, 1);
+  }
+}
+function spawnCloisterVipers(boss, aimAngle) {
+  const count = boss.gorgonPhase >= 2 ? 5 : 3;
+  let liveVipers = 0;
+  for (const q of enemies) if (!q.dead && q.role === "gorgon_viper") liveVipers++;
+  const canSpawn = Math.max(0, Math.min(count, CL_BOSS_CFG.maxVipers - liveVipers));
+  const spread = boss.gorgonPhase >= 2 ? 1.35 : 0.95;
+  for (let i = 0; i < canSpawn; i++) {
+    const frac = canSpawn === 1 ? 0 : (i / (canSpawn - 1)) - 0.5;
+    const a = aimAngle + frac * spread;
+    const dist = 165 + (i % 2) * 55;
+    const rx = boss.x + Math.cos(a) * dist, ry = boss.y + Math.sin(a) * dist;
+    const sl = stageMap.resolveCircleCollision(rx, ry, 18);
+    const sx = boss.x + Math.cos(a) * 38, sy = boss.y - 44 + Math.sin(a) * 20;
+    const v = spawnCloisterEnemy("gorgon_viper", sx, sy);
+    if (!v) continue;
+    v.maxHp = 35; v.hp = 35;
+    v.tossSX = sx; v.tossSY = sy;
+    v.tossEX = isWalkableAt(sl.x, sl.y) ? sl.x : boss.x;
+    v.tossEY = isWalkableAt(sl.x, sl.y) ? sl.y : boss.y;
+    v.tossDur = 0.42; v.tossT = 0.42; v.tossZ = 18;
+  }
+  spawnCloisterFrostBurst(boss.x, boss.y - 80, 12, 1.2);
+}
+function triggerCloisterCoilSlam(boss) {
+  clBoss.fx.push({ kind: "coil-slam", x: boss.x, y: boss.y, r: 30, maxR: 265, dmg: 8, t: 0, dur: 0.58, hitHero: false });
+  spawnCloisterFrostBurst(boss.x, boss.y - 30, 22, 1.7);
+  cloisterPopup(boss.x, boss.y - boss.info.h - 10, "COIL SLAM!", "#9eeeff");
+  clBoss.events.coilSlam++;
+}
+function petrifyCloisterHero(sec) {
+  if (mode !== "play") return false;
+  if (clBoss.petrifyImmuneT > 0 || cloister.heroIframe > 0) return false;
+  clBoss.petrifyT = Math.max(clBoss.petrifyT, sec || CL_BOSS_CFG.petrifySec);
+  clBoss.petrifyCount++;
+  clBoss.events.petrify++;
+  hero.vx = 0; hero.vy = 0; hero.moving = false;
+  spawnCloisterFrostBurst(hero.x, hero.y - VESPERA_H * 0.45, 14, 1.1);
+  cloisterPopup(hero.x, hero.y - VESPERA_H - 34, "PETRIFIED!", "#e6f6ff");
+  return true;
+}
+function clOnGorgonDefeated(e) {
+  despawnCloisterVipers();
+  clBoss.victory = true;
+  clBoss.victoryTime = combat.time;
+  clBoss.petrifyT = 0;
+  combat.victory = true;
+  combat.victoryTime = combat.time;
+  mode = "victory";
+  cloisterBanner(CL_BOSS_CFG.slainBanner, 5);
+  spawnCloisterFrostBurst(e.x, e.y - 80, 28, 1.8);
+}
+function clOnGorgonHit(e, dealt) {
+  if (e.role !== "final" || !CL_BOSS_CFG) return;
+  if (e.staggerT > 0) return;
+  e.poise -= dealt;
+  e.poiseIdle = 0;
+  if (e.poise <= 0) {
+    e.poise = 0;
+    e.staggerT = CL_BOSS_CFG.staggerSec;
+    e.state = "stagger"; e.stateT = 0;
+    clBoss.events.staggers++;
+    cloisterPopup(e.x, e.y - e.info.h - 18, "STAGGERED", "#ffb13c");
+  }
+}
+function clInArc(hx, hy, ox, oy, angle, radius, arcSpan, pad) {
+  const d = Math.hypot(hx - ox, hy - oy);
+  return d <= radius + HERO_RADIUS * 0.5 && Math.abs(angDiff(Math.atan2(hy - oy, hx - ox), angle)) <= arcSpan / 2 + pad;
+}
+function clGorgonCommit(e) {
+  const atk = e.atk;
+  if (!atk) return;
+  const hx = hero.x, hy = hero.y - 20;
+  if (atk.id === "gorgon-glare") {
+    clBoss.events.glare++;
+    clBoss.fx.push({ kind: "glare", x: e.x, y: e.y - 28, angle: e.aimA, radius: atk.radius, arcSpan: atk.arcSpan, t: 0, dur: 0.30 });
+    if (clInArc(hx, hy, e.x, e.y - 28, e.aimA, atk.radius, atk.arcSpan, 0.14)) {
+      petrifyCloisterHero(CL_BOSS_CFG.petrifySec);
+      hurtCloisterHero(atk.damage, e.x, e.y);
+    }
+    return;
+  }
+  if (atk.id === "gorgon-snakes") {
+    clBoss.events.snakes++;
+    spawnCloisterVipers(e, e.aimA);
+    return;
+  }
+  if (atk.id === "gorgon-spear") {
+    clBoss.events.spear++;
+    const lx = e.x + Math.cos(e.aimA) * 56, ly = e.y + Math.sin(e.aimA) * 56;
+    const sl = stageMap.resolveCircleCollision(lx, ly, e.r);
+    e.x = sl.x; e.y = sl.y;
+    clBoss.fx.push({ kind: "spear", x: e.x, y: e.y - 45, angle: e.aimA, radius: atk.radius, arcSpan: atk.arcSpan, t: 0, dur: 0.28 });
+    spawnCloisterFrostBurst(e.x + Math.cos(e.aimA) * 90, e.y - 45 + Math.sin(e.aimA) * 90, 12, 1.3);
+    if (clInArc(hx, hy, e.x, e.y, e.aimA, atk.radius, atk.arcSpan, 0.2)) hurtCloisterHero(atk.damage, e.x, e.y);
+    return;
+  }
+  if (atk.id === "gorgon-slither") {
+    clBoss.events.slither++;
+    e.laneHit = false; e.laneDmg = atk.damage;
+    e.dashDx = Math.cos(e.aimA); e.dashDy = Math.sin(e.aimA);
+    spawnCloisterFrostBurst(e.x, e.y - 24, 10, 1.1);
+  }
+}
+function stepCloisterGorgonAI(e, dt, dist, nx, ny) {
+  const B = CL_BOSS_CFG;
+  // Phase II + regen
+  if (e.gorgonPhase === 1 && e.hp <= e.maxHp * B.phase2Ratio) {
+    e.gorgonPhase = 2;
+    e.coilSlamCd = 9.0;
+    cloisterBanner(B.phase2Banner + "  -  " + B.phase2Sub, 4.0);
+    triggerCloisterCoilSlam(e);
+  }
+  if (e.staggerT > 0) {
+    e.staggerT = Math.max(0, e.staggerT - dt);
+    if (e.staggerT <= 0) {
+      e.poise = B.poise; e.poiseIdle = 0;
+      e.state = "chase"; e.stateT = 0;
+    }
+    return [0, 0];
+  }
+  if (e.poise < B.poise) {
+    e.poiseIdle += dt;
+    if (e.poiseIdle >= B.poiseRecoverSec) { e.poise = B.poise; e.poiseIdle = 0; }
+  }
+  if (e.hp < e.maxHp) {
+    e.regenAccum += B.regenPerSec * dt;
+    if (e.regenAccum >= 1) {
+      const whole = Math.floor(e.regenAccum);
+      e.regenAccum -= whole;
+      e.hp = Math.min(e.maxHp, e.hp + whole);
+    }
+    e.regenFxT += dt;
+    if (e.regenFxT >= 0.85) {
+      e.regenFxT = 0;
+      spawnCloisterMote(e.x + (E.rng() - 0.5) * 50, e.y - e.info.h * 0.55, 0, -28, 2.2, "#8fffe0", 0.45);
+    }
+  }
+  if (e.gorgonPhase >= 2 && e.state === "chase") {
+    e.coilSlamCd -= dt;
+    if (e.coilSlamCd <= 0) {
+      triggerCloisterCoilSlam(e);
+      e.coilSlamCd = 9.5;
+    }
+  }
+  const attacks = clBossAttacks();
+  if (e.state === "windup") {
+    e.stateT += dt;
+    if (e.stateT >= e.atk.windupSec) {
+      clGorgonCommit(e);
+      e.state = e.atk.id === "gorgon-slither" ? "dash" : "commit";
+      e.stateT = 0;
+    }
+    return [0, 0];
+  }
+  if (e.state === "dash") {
+    e.stateT += dt;
+    const mv = [e.dashDx * e.atk.dashSpeed, e.dashDy * e.atk.dashSpeed];
+    if (!e.laneHit) {
+      const d = Math.hypot(hero.x - e.x, hero.y - e.y);
+      if (d <= e.atk.width * 0.5 + HERO_RADIUS) {
+        e.laneHit = true;
+        hurtCloisterHero(e.laneDmg || e.atk.damage, e.x, e.y);
+      }
+    }
+    if (e.stateT >= e.atk.commitSec) { e.state = "recover"; e.stateT = 0; }
+    return mv;
+  }
+  if (e.state === "commit") {
+    e.stateT += dt;
+    if (e.stateT >= e.atk.commitSec) { e.state = "recover"; e.stateT = 0; }
+    return [0, 0];
+  }
+  if (e.state === "recover") {
+    e.stateT += dt;
+    if (e.stateT >= e.atk.recoverySec) {
+      e.state = "chase"; e.stateT = 0;
+      e.atkIdx = (e.atkIdx + 1) % Math.max(1, attacks.length);
+      e.atkCd = 0.25;
+    }
+    return [0, 0];
+  }
+  const next = attacks[e.atkIdx % Math.max(1, attacks.length)];
+  if (next && e.atkCd <= 0 && dist <= next.range) {
+    e.atk = next;
+    e.state = "windup"; e.stateT = 0;
+    e.aimA = Math.atan2((hero.y - 20) - e.y, hero.x - e.x);
+    e.facing = Math.cos(e.aimA) < 0 ? -1 : 1;
+    return [0, 0];
+  }
+  return [nx * e.st.speed, ny * e.st.speed];
+}
+function stepCloisterBossFx(dt) {
+  if (!CL_BOSS_CFG) return;
+  if (clBoss.petrifyImmuneT > 0) clBoss.petrifyImmuneT = Math.max(0, clBoss.petrifyImmuneT - dt);
+  if (clBoss.petrifyT > 0) {
+    clBoss.petrifyT = Math.max(0, clBoss.petrifyT - dt);
+    if (clBoss.petrifyT <= 0) {
+      clBoss.petrifyImmuneT = CL_BOSS_CFG.petrifyGraceSec;
+      spawnCloisterFrostBurst(hero.x, hero.y - VESPERA_H * 0.45, 16, 1.2);
+      cloisterPopup(hero.x, hero.y - VESPERA_H - 10, "SHATTERED!", "#e6f6ff");
+    }
+  }
+  for (let i = clBoss.fx.length - 1; i >= 0; i--) {
+    const fx = clBoss.fx[i];
+    fx.t += dt;
+    if (fx.kind === "coil-slam") {
+      fx.r = lerp(30, fx.maxR, clamp(fx.t / fx.dur, 0, 1));
+      if (!fx.hitHero) {
+        const d = Math.hypot(hero.x - fx.x, hero.y - fx.y);
+        if (Math.abs(d - fx.r) <= 28) { fx.hitHero = true; hurtCloisterHero(fx.dmg, fx.x, fx.y); }
+      }
+    }
+    if (fx.t >= fx.dur) clBoss.fx.splice(i, 1);
+  }
+}
+function stepCloisterVictory() {
+  if (mode !== "victory") return;
+  if (victoryPointer.clicked) {
+    const c = victoryPointer.clicked; victoryPointer.clicked = null;
+    const b = victoryButtonRect();
+    if (c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h) { retryCloisterRun(); return; }
+  }
+  if (input.pressed("pick1") || input.pressed("retry")) retryCloisterRun();
+}
+function drawCloisterGorgonTelegraphs() {
+  const boss = clActiveGorgon();
+  if (!boss || boss.state !== "windup" || !boss.atk) return;
+  const t = boss.atk;
+  const p = clamp(boss.stateT / Math.max(0.01, t.windupSec), 0, 1);
+  if (t.kind === "lane") {
+    const len = t.length || 340, wid = t.width || 68;
+    const cx = boss.x + Math.cos(boss.aimA) * len * 0.5;
+    const cy = boss.y + Math.sin(boss.aimA) * len * 0.5;
+    withTransform(ctx, cx, cy, boss.aimA, 1, 1, () => {
+      drawRect(ctx, -len * 0.5, -wid * 0.5, len, wid, "rgba(72, 188, 255, 0.22)", 0.35 + 0.45 * p);
+      drawStrokeRect(ctx, -len * 0.5, -wid * 0.5, len, wid, { color: "#8ee8ff", width: 3 });
+    });
+    nameTag(ctx, boss.x, boss.y - boss.info.h - 28, "TAIL SLITHER!", "#9eeeff", { font: "bold 13px Georgia, serif" });
+    return;
+  }
+  const col = t.id === "gorgon-glare" ? "#c8f6ff" : t.id === "gorgon-spear" ? "#7cc8ff" : "#8ad8ff";
+  drawArcStroke(ctx, boss.x, boss.y, t.radius, boss.aimA - t.arcSpan / 2, boss.aimA + t.arcSpan / 2, { color: col, width: 4, alpha: 0.55 + 0.4 * p });
+  if (t.id === "gorgon-glare") {
+    drawArcStroke(ctx, boss.x, boss.y, t.radius * 0.72, boss.aimA - t.arcSpan / 2, boss.aimA + t.arcSpan / 2, { color: "#7ce4ff", width: 3, alpha: 0.8 });
+    nameTag(ctx, boss.x, boss.y - 120, "FROST GLARE!", "#c8f6ff", { font: "bold 13px Georgia, serif" });
+  } else if (t.id === "gorgon-spear") {
+    drawArcStroke(ctx, boss.x, boss.y, t.radius * 0.88, boss.aimA - t.arcSpan / 2, boss.aimA + t.arcSpan / 2, { color: "#e6f6ff", width: 2.5, alpha: 0.85 });
+    nameTag(ctx, boss.x, boss.y - boss.info.h - 28, "GLACIAL SPEAR!", "#b8e6ff", { font: "bold 13px Georgia, serif" });
+  } else if (t.id === "gorgon-snakes") {
+    nameTag(ctx, boss.x, boss.y - boss.info.h - 28, "VIPER TOSS!", "#9eeeff", { font: "bold 13px Georgia, serif" });
+  }
+}
+function drawCloisterGorgonFx() {
+  for (let i = 0; i < clBoss.fx.length; i++) {
+    const fx = clBoss.fx[i];
+    const p = clamp(fx.t / fx.dur, 0, 1);
+    const fade = 1 - p;
+    if (fx.kind === "glare") {
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * (0.45 + 0.55 * p), fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#e6f6ff", width: 14 * fade + 3, alpha: 0.88 * fade });
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * (0.3 + 0.55 * p), fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#5ec8ff", width: 7 * fade + 2, alpha: 0.78 * fade });
+    } else if (fx.kind === "spear") {
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * 0.92, fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#7cc8ff", width: 12 * fade + 3, alpha: 0.9 * fade });
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * 0.82, fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#e6f6ff", width: 5 * fade + 2, alpha: 0.9 * fade });
+    } else if (fx.kind === "coil-slam") {
+      drawEllipseStroke(ctx, fx.x, fx.y, fx.r, fx.r * 0.78, { color: "#5ec8ff", width: 9 * fade + 3, alpha: 0.9 * fade });
+      drawEllipseStroke(ctx, fx.x, fx.y, fx.r * 0.9, fx.r * 0.7, { color: "#e6f6ff", width: 4 * fade + 1.5, alpha: 0.8 * fade });
+    }
+  }
+}
+function drawCloisterPetrify(hx, hy) {
+  if (clBoss.petrifyT <= 0 || !CL_BOSS_CFG) return;
+  const frac = clamp(clBoss.petrifyT / CL_BOSS_CFG.petrifySec, 0, 1);
+  drawEllipseStroke(ctx, hx, hy - 2, 34, 15, { color: "#c8e8f8", width: 3.5, alpha: 0.92 });
+  drawEllipseStroke(ctx, hx, hy - VESPERA_H * 0.48, 30, 44, { color: "#8ec4e8", width: 3, alpha: 0.85 });
+  drawArcStroke(ctx, hx, hy - VESPERA_H * 0.48, 42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, { color: "#e6f6ff", width: 4, alpha: 0.95 });
+  nameTag(ctx, hx, hy - VESPERA_H - 18, "PETRIFIED " + clBoss.petrifyT.toFixed(1) + "s", "#e6f6ff", { font: "bold 12px Georgia, serif" });
+}
+function drawCloisterBossHudBar() {
+  const boss = clActiveGorgon();
+  if (!boss || !CL_BOSS_CFG) return;
+  const pal = STAGE.palette;
+  const bx = VIEW_W / 2 - 224, by = 44, bw = 448, bh = 52;
+  drawRect(ctx, bx, by, bw, bh, "rgba(5, 12, 28, 0.92)");
+  drawStrokeRect(ctx, bx, by, bw, bh, { color: pal.bossBarBorder || "#9ad8ff", width: 1.8 });
+  drawStrokeRect(ctx, bx + 3, by + 3, bw - 6, bh - 6, { color: "#2b5c8a", width: 1 });
+  nameTag(ctx, bx + 12, by + 14, CL_BOSS_CFG.name, pal.bossBarText || "#e6f6ff", { font: "bold 12px Georgia, serif", align: "left" });
+  nameTag(ctx, bx + bw - 12, by + 14, boss.gorgonPhase >= 2 ? "PHASE II · GLACIER-SCALE FURY" : "PHASE I", boss.gorgonPhase >= 2 ? "#9eeeff" : "#b8e6ff", { font: "bold 10px Georgia, serif", align: "right" });
+  drawBar(ctx, bx + 12, by + 22, bw - 24, 13, boss.hp / boss.maxHp, { bg: "rgba(6, 18, 36, 0.95)", fill: boss.gorgonPhase >= 2 ? "#7ce4ff" : (pal.bossBarFill || "#2884b8") });
+  nameTag(ctx, VIEW_W / 2, by + 29, Math.ceil(boss.hp) + " / " + boss.maxHp, "#eaf7ff", { font: "bold 10px Georgia, serif" });
+  const stg = clBossStaggered(boss);
+  const armPct = Math.round(clBossArmor(boss) * 100);
+  nameTag(ctx, bx + 12, by + 44, stg ? "STAGGERED · ARMOR BROKEN" : "ARMOR " + armPct + "%", stg ? "#ffb13c" : "#d8e8f4", { font: "bold 10px Georgia, serif", align: "left" });
+  nameTag(ctx, bx + bw - 12, by + 44, stg ? "REGEN PAUSED" : "REGEN +" + CL_BOSS_CFG.regenPerSec + "/s", stg ? "#ffb13c" : "#8fffe0", { font: "bold 10px Georgia, serif", align: "right" });
+}
+function drawCloisterBossDots() {
+  for (const e of enemies) {
+    if (e.dead || (e.role !== "final" && e.role !== "gorgon_viper")) continue;
+    const dx = MM_X + (e.x / MAP_W) * MM_W, dy = MM_Y + (e.y / MAP_H) * MM_H;
+    if (e.role === "final") {
+      drawRect(ctx, dx - 4, dy - 4, 8, 8, "#7ce4ff");
+      drawStrokeRect(ctx, dx - 5.5, dy - 5.5, 11, 11, { color: "#e6f6ff", width: 1.2 });
+    } else {
+      drawRect(ctx, dx - 2, dy - 2, 4, 4, "#9eeeff");
+    }
+  }
+}
+function drawCloisterVictoryOverlay() {
+  const B = CL_BOSS_CFG || {};
+  const pal = STAGE.palette;
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(3, 8, 18, 0.78)");
+  const px = VIEW_W / 2 - 260, py = VIEW_H / 2 - 145, pw = 520, ph = 290;
+  drawRect(ctx, px, py, pw, ph, "rgba(6, 16, 36, 0.96)");
+  drawStrokeRect(ctx, px, py, pw, ph, { color: pal.bossBarBorder || "#9ad8ff", width: 2.5 });
+  drawStrokeRect(ctx, px + 6, py + 6, pw - 12, ph - 12, { color: "#2b5c8a", width: 1.5 });
+  nameTag(ctx, VIEW_W / 2, py + 44, B.victoryTitle || "STAGE CLEAR", pal.bannerGold || "#9ad8ff", { font: "bold 30px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 76, B.victoryBossLine || "THE GLACIAL GORGON SLAIN", "#9eeeff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 102, B.victoryStageLine || "STAGE II · GLACIAL CLOISTER CONQUERED", pal.bannerSub || "#c5dff0", { font: "12px Georgia, serif" });
+  const t = clBoss.victoryTime || combat.time;
+  const mm = Math.floor(t / 60), ss = Math.floor(t % 60);
+  const xs = cloister.xp ? cloister.xp.snapshot() : { level: 1 };
+  const sy = py + 148;
+  drawRect(ctx, px + 36, sy - 22, pw - 72, 48, "rgba(8, 24, 48, 0.85)");
+  drawStrokeRect(ctx, px + 36, sy - 22, pw - 72, 48, { color: "#5c9bc8", width: 1.2 });
+  nameTag(ctx, VIEW_W / 2 - 140, sy - 6, "TIME", "#9ad8ff", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 140, sy + 12, mm + ":" + String(ss).padStart(2, "0"), "#eaf7ff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy - 6, "LEVEL", "#9ad8ff", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy + 12, "LV " + xs.level, "#eaf7ff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 140, sy - 6, "KILLS", "#9ad8ff", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 140, sy + 12, String(cloister.kills), "#eaf7ff", { font: "bold 16px Georgia, serif" });
+  const b = victoryButtonRect();
+  const ptr = levelUpPointer();
+  const hover = ptr.active && ptr.x >= b.x && ptr.x <= b.x + b.w && ptr.y >= b.y && ptr.y <= b.y + b.h;
+  drawRect(ctx, b.x, b.y, b.w, b.h, hover ? "#123a5c" : "#0b2740");
+  drawStrokeRect(ctx, b.x, b.y, b.w, b.h, { color: hover ? "#e6f6ff" : "#9ad8ff", width: 2 });
+  nameTag(ctx, b.x + b.w / 2, b.y + b.h / 2 + 1, "PLAY AGAIN", "#e6f6ff", { font: "bold 15px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, b.y + b.h + 18, "CLICK OR PRESS R / 1 TO RESTART", "#b8d4e8", { font: "11px Georgia, serif" });
+}
+function cloisterBossReport() {
+  const b = clActiveGorgon();
+  const vipers = enemies.filter((e) => !e.dead && e.role === "gorgon_viper");
+  const regular = enemies.filter((e) => !e.dead && e.role !== "final" && e.role !== "gorgon_viper" && !e.enforcer);
+  return {
+    alive: !!b,
+    boss: b ? {
+      id: b.id, name: b.info.name, hp: b.hp, maxHp: b.maxHp, phase: b.gorgonPhase,
+      armor: clBossArmor(b), baseArmor: CL_BOSS_CFG ? CL_BOSS_CFG.armor : 0, staggered: clBossStaggered(b),
+      poise: b.poise, regenPerSec: CL_BOSS_CFG ? CL_BOSS_CFG.regenPerSec : 0, state: b.state,
+      attack: b.atk ? b.atk.id : null,
+      x: +b.x.toFixed(1), y: +b.y.toFixed(1), dist: +Math.hypot(b.x - hero.x, b.y - hero.y).toFixed(1),
+      w: b.info.w, h: b.info.h, spriteLoaded: !!IMG.glacialGorgon,
+      spriteNat: IMG.glacialGorgon ? [IMG.glacialGorgon.naturalWidth || IMG.glacialGorgon.width, IMG.glacialGorgon.naturalHeight || IMG.glacialGorgon.height] : null,
+    } : null,
+    vipers: vipers.map((v) => ({ id: v.id, hp: v.hp, maxHp: v.maxHp, x: +v.x.toFixed(1), y: +v.y.toFixed(1), spriteLoaded: !!IMG.frostViper })),
+    activeVipers: vipers.length,
+    regularMobs: regular.length,
+    petrifyT: +clBoss.petrifyT.toFixed(2),
+    petrifyImmuneT: +clBoss.petrifyImmuneT.toFixed(2),
+    petrifyCount: clBoss.petrifyCount,
+    victory: clBoss.victory || mode === "victory",
+    victoryTime: +clBoss.victoryTime.toFixed(2),
+    mode,
+    level: cloister.xp ? cloister.xp.snapshot().level : 1,
+    time: +combat.time.toFixed(2),
+    hybridGate: CL_BOSS_CFG ? { level: CL_BOSS_CFG.hybridGate.level, time: CL_BOSS_CFG.hybridGate.timeSec, finalSpawned: clBoss.spawned, reason: clBoss.reason } : null,
+    events: { ...clBoss.events },
+    banner: cloister.bannerT > 0 ? cloister.bannerText : null,
+    music: STAGE.music,
+  };
+}
+
 // ======================= Boot =======================
 loadAssets(ART).then((imgs) => {
   IMG = imgs;
@@ -5910,6 +6426,35 @@ if (typeof window !== "undefined") {
     cloisterChooseSimp(i) { return IS_CLOISTER ? chooseCloisterSimp(Number(i)) : false; },
     cloisterEnforcers() { return IS_CLOISTER ? cloisterEnforcersReport() : null; },
     cloisterSpawnEnforcer(id) { if (!IS_CLOISTER || !CL_ENF_CFG) return null; const e = spawnCloisterEnforcer(String(id), { quiet: false }); return e ? e.id : null; },
+    cloisterBoss() { return IS_CLOISTER ? cloisterBossReport() : null; },
+    cloisterSpawnBoss() { if (!IS_CLOISTER || !CL_BOSS_CFG) return null; const b = spawnGlacialGorgon({ preview: true, reason: "debug" }); return b ? b.id : null; },
+    cloisterTriggerGorgonMove(moveId) {
+      if (!IS_CLOISTER) return null;
+      const b = clActiveGorgon();
+      if (!b) return null;
+      b.aimA = Math.atan2((hero.y - 20) - b.y, hero.x - b.x);
+      const atk = clBossAttacks().find((a) => a.id === moveId);
+      if (moveId === "gorgon-coil-slam") { triggerCloisterCoilSlam(b); return { move: moveId }; }
+      if (!atk) return null;
+      b.atk = atk;
+      clGorgonCommit(b);
+      return { move: moveId, vipers: enemies.filter((e) => !e.dead && e.role === "gorgon_viper").length, petrifyT: clBoss.petrifyT };
+    },
+    cloisterStaggerBoss() {
+      if (!IS_CLOISTER || !CL_BOSS_CFG) return null;
+      const b = clActiveGorgon();
+      if (!b) return null;
+      b.poise = 0; b.staggerT = CL_BOSS_CFG.staggerSec; b.state = "stagger";
+      clBoss.events.staggers++;
+      return { staggered: true, armor: clBossArmor(b), hp: b.hp, state: b.state };
+    },
+    cloisterDamageBoss(n) {
+      if (!IS_CLOISTER) return null;
+      const b = clActiveGorgon();
+      if (!b) return null;
+      damageCloisterEnemy(b, Number(n) || 1, hero.x, hero.y, 0, "melee");
+      return cloisterBossReport();
+    },
     heroAnim() {
       return {
         clip: heroAnim.clip, frame: heroAnim.frame, idleT: +heroAnim.idleT.toFixed(3), runPhase: +heroAnim.runPhase.toFixed(3),
