@@ -4407,10 +4407,14 @@ function reviveCloisterRun() {
 
 function stepCloister(dt) {
   tick++;
+  // Stage 2 never ran the pointer tracker, so card / death-screen clicks were never recorded.
+  trackMusicPointer();
+  trackLevelUpPointer();
   if (mode === "levelup") {
-    if (input.pressed("choose1")) { pickCloisterCard(0); return; }
-    if (input.pressed("choose2")) { pickCloisterCard(1); return; }
-    if (input.pressed("choose3")) { pickCloisterCard(2); return; }
+    // The engine input map binds Digit1/2/3 to pick1/pick2/pick3 (there is no "choose*" action).
+    if (input.pressed("pick1")) { pickCloisterCard(0); return; }
+    if (input.pressed("pick2")) { pickCloisterCard(1); return; }
+    if (input.pressed("pick3")) { pickCloisterCard(2); return; }
     if (luPointer.clicked) {
       const { x, y } = luPointer.clicked; luPointer.clicked = null;
       const cards = cloister.cards || [];
@@ -4422,8 +4426,8 @@ function stepCloister(dt) {
     return;
   }
   if (mode === "over") {
-    if (input.pressed("choose1") || input.pressed("restart")) { retryCloisterRun(); return; }
-    if ((input.pressed("choose2") || input.pressed("interact")) && cloisterFrostPactAvailable()) { reviveCloisterRun(); return; }
+    if (input.pressed("pick1") || input.pressed("retry")) { retryCloisterRun(); return; }
+    if ((input.pressed("pick2") || input.pressed("revive")) && cloisterFrostPactAvailable()) { reviveCloisterRun(); return; }
     if (deathPointer.clicked) {
       const { x, y } = deathPointer.clicked; deathPointer.clicked = null;
       const idx = deathChoiceAt(x, y);
@@ -4835,6 +4839,7 @@ function drawCloisterHud() {
 }
 
 function renderCloister(alpha) {
+  cardRenderCount++; // render-only animation clock for Vespera's bouncy level-up portrait + card strips (mirrors render())
   const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
   const hx = lerp(hero.px, hero.x, a), hy = lerp(hero.py, hero.y, a);
   const cx = lerp(prevCamX, cam.x, a), cy = lerp(prevCamY, cam.y, a);
