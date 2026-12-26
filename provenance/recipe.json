@@ -1341,6 +1341,24 @@
       "path": "sources/card-frost-simp-ally-strip-raw.png",
       "sha256": "1935bf642297c229437e38fb6155251a6ecc321c48fe5bff5258b5cd5eb9cf9d",
       "note": "Grok Imagine (built-in GenerateImage) Glacial Cloister frost Simp ALLY choice card painting with Vespera in the frozen cathedral, 1152x864, resized to 480x360 and packed as 12 identical frames into one 5760x360 horizontal strip (still painting; card animation comes from the engine card renderer), lossless RGBA; adopted via Sprite Maker v1.2"
+    },
+    {
+      "id": "src.enforcerFrostbiteColossus",
+      "path": "sources/enforcer-frostbite-colossus-raw.jpg",
+      "sha256": "d8cc4f443f49cdcc6f5942ea9bc45cfda8fde7424f3621a1ec700056665b21dd",
+      "description": "Grok Imagine (built-in GenerateImage) Glacial Cloister Frostbite Colossus Enforcer (Stage 2 mirror of the Iron Golem), hulking black obsidian plate armor fused with jagged glacier-sapphire ice crystals, frost-silver trim, glowing glacier-cyan visor and frozen chest core, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.enforcerBorealCantor",
+      "path": "sources/enforcer-boreal-cantor-raw.jpg",
+      "sha256": "a4dafe843f1dc68f0978cd159f334a65faad2363e55c4a121860de0a7681c58f",
+      "description": "Grok Imagine (built-in GenerateImage) Glacial Cloister Boreal Cantor Enforcer (Stage 2 mirror of the Blood Cantor healing Enforcer), hooded midnight-navy frost priest with obsidian ice-crusted shoulders, glowing cyan eyes, cyan crystal lantern staff and frost-silver chalice with pale cyan frost mist, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
+    },
+    {
+      "id": "src.frostCrevassePit",
+      "path": "sources/frost-crevasse-pit-raw.jpg",
+      "sha256": "c75fae76b7c2925e97ec646cf01ad6140f345d0c8f22dd24efb126edb8240021",
+      "description": "Grok Imagine (built-in GenerateImage) Glacial Cloister frozen crevasse pit left by the Frostbite Colossus pit-pound, cracked black obsidian rim with frost-silver ice shards and deep dark-blue glacial abyss with cyan glow, pure black background; cut via Sprite Maker v1.2 cutProp (cleanHoles false) + trim"
     }
   ],
   "steps": [
@@ -5614,6 +5632,108 @@
         "expectWidth": 5760,
         "expectHeight": 360
       }
+    },
+    {
+      "id": "decode.enforcerFrostbiteColossus",
+      "op": "decode",
+      "in": [
+        "src.enforcerFrostbiteColossus"
+      ],
+      "out": "enforcerFrostbiteColossus.dec"
+    },
+    {
+      "id": "cutProp.enforcerFrostbiteColossus",
+      "op": "cutProp",
+      "in": [
+        "enforcerFrostbiteColossus.dec"
+      ],
+      "out": "enforcerFrostbiteColossus.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.enforcerFrostbiteColossus",
+      "op": "trim",
+      "in": [
+        "enforcerFrostbiteColossus.cut"
+      ],
+      "out": "enforcerFrostbiteColossus",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.enforcerBorealCantor",
+      "op": "decode",
+      "in": [
+        "src.enforcerBorealCantor"
+      ],
+      "out": "enforcerBorealCantor.dec"
+    },
+    {
+      "id": "cutProp.enforcerBorealCantor",
+      "op": "cutProp",
+      "in": [
+        "enforcerBorealCantor.dec"
+      ],
+      "out": "enforcerBorealCantor.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.enforcerBorealCantor",
+      "op": "trim",
+      "in": [
+        "enforcerBorealCantor.cut"
+      ],
+      "out": "enforcerBorealCantor",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.frostCrevassePit",
+      "op": "decode",
+      "in": [
+        "src.frostCrevassePit"
+      ],
+      "out": "frostCrevassePit.dec"
+    },
+    {
+      "id": "cutProp.frostCrevassePit",
+      "op": "cutProp",
+      "in": [
+        "frostCrevassePit.dec"
+      ],
+      "out": "frostCrevassePit.cut",
+      "params": {
+        "tolerance": 6,
+        "feather": 6,
+        "background": "black",
+        "cleanHoles": false
+      }
+    },
+    {
+      "id": "trim.frostCrevassePit",
+      "op": "trim",
+      "in": [
+        "frostCrevassePit.cut"
+      ],
+      "out": "frostCrevassePit",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
     }
   ],
   "outputs": [
@@ -6811,6 +6931,21 @@
       "file": "assets/card-frost-simp-ally-strip.png",
       "from": "cardFrostSimpAlly",
       "kind": "declared-source"
+    },
+    {
+      "file": "assets/enforcer-frostbite-colossus.png",
+      "from": "enforcerFrostbiteColossus",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/enforcer-boreal-cantor.png",
+      "from": "enforcerBorealCantor",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/frost-crevasse-pit.png",
+      "from": "frostCrevassePit",
+      "kind": "generated"
     }
   ],
   "listing": {

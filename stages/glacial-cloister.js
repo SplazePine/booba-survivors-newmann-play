@@ -10,6 +10,10 @@
 // and Death Screen (Retry Run vs Frost Pact Revive).
 // Step 4 (2026-12-26): Frost-Spike Grates (idle / cyan warn / erupted crystal-ice spikes / retract), frost gargoyle
 // Icicle-Dart emitters with cyan sightlines, and 4 frostbound captive Simps with the CONSUME / LET THEM SIMP choice.
+// Step 5 (2026-12-26): Frost Enforcers mirroring Stage 1's Enforcer roster and level pacing: the Frostbite Colossus
+// (Iron Golem slot: pit-pound opens frozen crevasses, seismic stomp punishes melee, split ranged/melee armor) at Lv 10
+// and every 5 levels after 15, and the Boreal Cantor (Blood Cantor slot: mending hymn + chalice siphon, suppressed by hits)
+// once at Lv 15.
 
 const DR = (id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respawnSec) => ({
   id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respawnSec,
@@ -138,6 +142,10 @@ export const GLACIAL_CLOISTER = Object.freeze({
     frostDartBolt: "./assets/frost-dart-bolt.png?v=cloistertraps1",
     frostSimpCaptive: "./assets/frost-simp-captive.png?v=cloistertraps1",
     frostSimpAlly: "./assets/frost-simp-ally.png?v=cloistertraps1",
+    // Step 5: Glacial Cloister Frost Enforcers + frozen crevasse pit
+    enforcerFrostbiteColossus: "./assets/enforcer-frostbite-colossus.png?v=cloisterenforcers1",
+    enforcerBorealCantor: "./assets/enforcer-boreal-cantor.png?v=cloisterenforcers1",
+    frostCrevassePit: "./assets/frost-crevasse-pit.png?v=cloisterenforcers1",
     cardFrostSimpConsume: "./assets/card-frost-simp-consume-strip.png?v=cloistertraps1",
     cardFrostSimpAlly: "./assets/card-frost-simp-ally-strip.png?v=cloistertraps1",
   }),
@@ -161,6 +169,9 @@ export const GLACIAL_CLOISTER = Object.freeze({
     frostSpikeWarn: 150,
     frostDartEmitter: 150,
     frostDartBolt: 24,
+    enforcerFrostbiteColossus: 240,
+    enforcerBorealCantor: 260,
+    frostCrevassePit: 200,
   }),
 
   // Step 1a: Frozen Cathedral Chasm abyss (Concept 1)
@@ -355,15 +366,22 @@ export const GLACIAL_CLOISTER = Object.freeze({
       bruiser: { name: "GLACIAL GOLEM",    sprite: "enemyGlacialGolem", w: 102, h: 118, r: 27, hop: { rate: 5.5, height: 3.0 }, xp: 3 },
       ranged:  { name: "MIRROR-SEER",      sprite: "enemyMirrorSeer",   w: 64,  h: 90,  r: 18, hop: { rate: 3.2, height: 5.5 }, xp: 2 },
       dasher:  { name: "SHARDSLAYER",      sprite: "enemyShardslayer",  w: 80,  h: 86,  r: 19, hop: { rate: 9.5, height: 4.0 }, xp: 3 },
+      // Step 5: Frost Enforcers (mirror Stage 1 Iron Golem / Blood Cantor draw sizes)
+      enforcer_frostbite_colossus: { name: "FROSTBITE COLOSSUS", sprite: "enforcerFrostbiteColossus", w: 120, h: 130, r: 36, hop: { rate: 4,   height: 2.5 }, xp: 12 },
+      enforcer_boreal_cantor:      { name: "BOREAL CANTOR",      sprite: "enforcerBorealCantor",      w: 112, h: 142, r: 34, hop: { rate: 3.5, height: 3 },   xp: 16 },
     }),
     stats: Object.freeze({
       fodder:  { hp: 8,  speed: 108, dmg: 1, contactCd: 0.70 },
       bruiser: { hp: 30, speed: 68,  dmg: 3, contactCd: 0.85, slamRange: 145, slamWindup: 0.95, slamRadius: 96, slamCd: 3.2 },
       ranged:  { hp: 14, speed: 84,  dmg: 2, contactCd: 0.80, keepMin: 195, keepMax: 330, castWindup: 0.65, castCd: 2.6, orbSpeed: 295, orbRadius: 11 },
       dasher:  { hp: 16, speed: 126, dmg: 2, contactCd: 0.70, dashTrigger: 260, dashWindup: 0.72, dashDur: 0.42, dashSpeed: 490, dashWidth: 34, dashLen: 235, dashCd: 2.9 },
+      // Stage 1 Iron Golem: hp 170, speed 82, contact 3; Blood Cantor: hp 210, speed 62, contact 3.
+      enforcer_frostbite_colossus: { hp: 170, speed: 82, dmg: 3, contactCd: 1.0 },
+      enforcer_boreal_cantor:      { hp: 210, speed: 62, dmg: 3, contactCd: 1.0 },
     }),
     knockbackResist: Object.freeze({
       fodder: 0, bruiser: 0.55, ranged: 0.12, dasher: 0.25,
+      enforcer_frostbite_colossus: 0.92, enforcer_boreal_cantor: 0.9,
     }),
     projectileSprite: "fxFrostOrb",
     waveHpStep: 0.22,
@@ -377,8 +395,74 @@ export const GLACIAL_CLOISTER = Object.freeze({
     ],
   }),
 
-  // Remaining placeholder slots to light up in upcoming steps:
-  enforcers: null,  // Next: Stage 2 Enforcers
+  // Step 5 (2026-12-26): Frost Enforcers, mirroring SCARLET_NAVE.enforcers pit/timing constants plus the roster,
+  // level spawn rules, attack shapes, telegraphs, cues, banners, drops and minimap markers declaratively.
+  enforcers: Object.freeze({
+    maxPits: 6,
+    pitDrawW: 150,
+    pitDrawH: 142,
+    pitOuterR: 72,
+    pitKillR: 34,
+    pitWallClear: 58,
+    doorwayKeepClear: 170,
+    cantorSuppressSec: 0.85,
+    armorTagSec: 1.4,
+    golemExposedSec: 2.0,
+    ironGolemFirstLevel: 10,
+    ironGolemRepeatEvery: 15,
+    bloodCantorFirstLevel: 15,
+    repeatHpStep: 0.30,
+    spawnDist: Object.freeze([320, 420]),
+    roster: Object.freeze([
+      Object.freeze({
+        id: "frostbite_colossus",
+        roleId: "enforcer_frostbite_colossus",
+        name: "FROSTBITE COLOSSUS",
+        param: "1",
+        aliases: Object.freeze(["colossus", "golem", "iron_golem", "frostbite"]),
+        mirrors: "iron_golem",
+        spawnRule: Object.freeze({ kind: "level", firstLevel: 10, repeatEvery: 5, skipLevels: Object.freeze([15, 20]) }),
+        enforces: Object.freeze(["movement", "anti-melee"]),
+        armor: 0.45,
+        armorByType: Object.freeze({ ranged: 0.90, melee: 0.20 }),
+        banner: "ENFORCER: FROSTBITE COLOSSUS",
+        bannerSub: "WATCH THE FLOOR & KEEP YOUR DISTANCE",
+        defeatBanner: "FROSTBITE COLOSSUS DEFEATED",
+        defeatSub: "THE CREVASSES HE POUNDED STAY OPEN",
+        drops: Object.freeze({ count: 3, xp: 6 }),
+        minimap: Object.freeze({ shape: "square", fill: "#bfe9ff", border: "#eaf8ff" }),
+        attacks: Object.freeze([
+          Object.freeze({ id: "pit-pound", kind: "circle", anchor: "target", windupSec: 1.15, commitSec: 0.25, recoverySec: 0.7, damage: 5, range: 280, radius: 62,
+            enforces: "movement", cue: Object.freeze({ text: "PIT POUND!", color: "#9fe6ff" }), telegraph: "#8ee8ff" }),
+          Object.freeze({ id: "seismic-stomp", kind: "circle", anchor: "self", windupSec: 0.95, commitSec: 0.25, recoverySec: 0.75, damage: 12, range: 170, radius: 135,
+            enforces: "anti-melee", cue: Object.freeze({ text: "STOMP!", color: "#7cc8ff" }), telegraph: "#5fb8ff" }),
+        ]),
+      }),
+      Object.freeze({
+        id: "boreal_cantor",
+        roleId: "enforcer_boreal_cantor",
+        name: "BOREAL CANTOR",
+        param: "2",
+        aliases: Object.freeze(["cantor", "blood_cantor", "boreal"]),
+        mirrors: "blood_cantor",
+        spawnRule: Object.freeze({ kind: "level", firstLevel: 15, once: true }),
+        enforces: Object.freeze(["attack-speed", "dps-uptime"]),
+        armor: 0,
+        banner: "ENFORCER: BOREAL CANTOR",
+        bannerSub: "KEEP HITTING HIM OR HE MENDS HIMSELF & THE CONCLAVE",
+        defeatBanner: "BOREAL CANTOR DEFEATED",
+        defeatSub: "HIS FROST HYMNS FALL SILENT",
+        drops: Object.freeze({ count: 2, xp: 8 }),
+        minimap: Object.freeze({ shape: "diamond", fill: "#7cf2ff", border: "#d8fbff" }),
+        attacks: Object.freeze([
+          Object.freeze({ id: "mending-hymn", kind: "circle", anchor: "self", windupSec: 1.0, commitSec: 0.35, recoverySec: 1.1, damage: 1, range: 520, radius: 175,
+            enforces: "dps-uptime", cue: Object.freeze({ text: "MENDING HYMN!", color: "#8fffe0" }), telegraph: "#6ff0d8" }),
+          Object.freeze({ id: "chalice-siphon", kind: "circle", anchor: "target", windupSec: 0.95, commitSec: 0.25, recoverySec: 1.0, damage: 6, range: 340, radius: 82,
+            enforces: "attack-speed", cue: Object.freeze({ text: "SIPHON!", color: "#b8a8ff" }), telegraph: "#a898ff" }),
+        ]),
+      }),
+    ]),
+  }),
   boss: null,       // Next: Stage 2 Glacial Gorgon + Hybrid Gate
   // Step 4 (2026-12-26): Frost-Spike Grates + frost gargoyle Icicle-Dart emitters, same declarative schema,
   // chamber-relative placements, phase loops, damage and cooldowns as Stage 1's spike grates and dart emitters.

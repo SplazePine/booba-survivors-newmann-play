@@ -3836,8 +3836,10 @@ function stepCloisterSpawns(dt) {
 function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
   if (!e || e.dead) return;
   if (src !== "trap" && clSimpBuff("fury")) dmg = dmg * SIMP_FURY_MUL;   // Frostbound Simp companion FURY: +35% weapon damage
+  if (e.enforcer && CL_ENF_CFG) dmg = dmg * clEnforcerArmorMul(e, src || "ranged");
   const amount = Math.max(1, Math.round(dmg));
   e.hp -= amount;
+  if (e.enforcer && CL_ENF_CFG) clOnEnforcerHit(e);
   e.hurtT = 0.14;
   const resist = (VESPERA_ENEMIES && VESPERA_ENEMIES.knockbackResist && VESPERA_ENEMIES.knockbackResist[e.role]) || 0;
   const kb = (kbForce || 160) * (1 - resist);
@@ -3860,6 +3862,7 @@ function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
     if (E.rng() < 0.065 && hero.hp < hero.maxHp) {
       cloister.gems.push({ kind: "heal", x: e.x + 12, y: e.y - 4, heal: 4, sprite: "healChalice", age: 0 });
     }
+    if (e.enforcer && CL_ENF_CFG) clOnEnforcerDefeated(e);
   }
 }
 
@@ -3901,7 +3904,10 @@ function stepCloisterEnemies(dt) {
     if (e.state !== "dash") e.facing = dx < 0 ? -1 : 1;
 
     let moveX = 0, moveY = 0;
-    if (e.role === "bruiser") {
+    if (e.enforcer && CL_ENF_CFG) {
+      const mv = stepCloisterEnforcerAI(e, dt, dist, nx, ny);
+      moveX = mv[0]; moveY = mv[1];
+    } else if (e.role === "bruiser") {
       // Glacial Golem: lumbers in, winds up telegraphed Frost-Quake Slam
       if (e.state === "windup") {
         e.stateT += dt;
@@ -4191,7 +4197,7 @@ function stepCloisterWeapons(dt) {
       const dx = l.x - ex, dy = l.y - ey;
       if (dx * dx + dy * dy <= hr * hr) {
         l.hitIds.add(e.id);
-        damageCloisterEnemy(e, l.damage, l.x - l.vx * 0.02, l.y - l.vy * 0.02, l.knockback);
+        damageCloisterEnemy(e, l.damage, l.x - l.vx * 0.02, l.y - l.vy * 0.02, l.knockback, "ranged");
         l.pierceLeft--;
         if (l.pierceLeft <= 0) { expired = true; break; }
       }
@@ -4226,7 +4232,7 @@ function stepCloisterWeapons(dt) {
         const hr = e.r + 18 * sc;
         if (dx * dx + dy * dy <= hr * hr) {
           e.ringHitCd = Math.max(0.18, ringSt.cooldown || 0.38);
-          damageCloisterEnemy(e, ringSt.damage || 3, hero.x, hero.y, ringSt.knockback || 155);
+          damageCloisterEnemy(e, ringSt.damage || 3, hero.x, hero.y, ringSt.knockback || 155, "melee");
         }
       }
     }
@@ -4270,7 +4276,7 @@ function stepCloisterWeapons(dt) {
       const d = Math.hypot(e.x - n.x, (e.y - e.info.h * 0.35) - n.y);
       if (d <= curR + e.r) {
         n.hitIds.add(e.id);
-        damageCloisterEnemy(e, n.damage, n.x, n.y, n.knockback);
+        damageCloisterEnemy(e, n.damage, n.x, n.y, n.knockback, "melee");
       }
     }
     if (n.t >= n.dur) cloister.novas.splice(i, 1);
@@ -4381,6 +4387,7 @@ function retryCloisterRun() {
   luPointer.clicked = null; deathPointer.clicked = null; simpPointer.clicked = null;
   resetCloisterTraps();
   resetCloisterSimps();
+  resetCloisterEnforcers();
   mode = "play";
   cloisterBanner("THE GLACIAL CLOISTER · FRESH RUN", 1.8);
   return true;
@@ -4478,6 +4485,7 @@ function stepCloister(dt) {
   stepCloisterPickups(dt);
   stepCloisterTraps(dt);
   stepCloisterSimps(dt);
+  if (CL_ENF_CFG) { stepCloisterEnforcerSchedule(); stepCloisterCrevasses(); }
 
   cam.follow(hero.x, hero.y - VESPERA_H * 0.35);
   cam.pan(dt, 0, 0);
@@ -4520,7 +4528,7 @@ function drawCloisterTelegraphs(vx, vy) {
   const warn = VESPERA_PAL.telegraphWarn || "#c8f6ff";
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
-    if (e.dead || e.state !== "windup") continue;
+    if (e.dead || e.state !== "windup" || e.enforcer) continue;
     if (!inView(e.x - 260, e.y - 260, e.x + 260, e.y + 260, vx, vy, 60)) continue;
     if (e.role === "bruiser") {
       // Glacial Golem Frost-Quake Slam expanding ring telegraph
@@ -4589,6 +4597,7 @@ function drawCloisterEnemy(e, a) {
   const w = h * (iw / ih);
   // Pure raw sprite: zero white outline, zero wash, zero tint, zero flash.
   drawSprite(ctx, img, ex, ey - h * 0.5 - hop - recoilLift, { w, h, flipX: e.facing < 0 });
+  if (e.enforcer) { drawCloisterEnforcerOverlay(e, a); return; }
   if (e.hp < e.maxHp) {
     const bw = Math.min(54, Math.max(28, e.r * 1.9));
     drawBar(ctx, ex - bw * 0.5, ey - h - 10, bw, 4, e.hp / e.maxHp, { bg: "rgba(5, 12, 26, 0.85)", fill: "#6cd8ff" });
@@ -4862,8 +4871,10 @@ function renderCloister(alpha) {
       draws += drawFloorCached(vx, vy);
       drawPostShadows(vx, vy);
       drawCloisterSpikeTraps();
+      drawCloisterCrevasses(vx, vy);
       drawCloisterDartSightlines();
       drawCloisterTelegraphs(vx, vy);
+      drawCloisterEnforcerTelegraphs(vx, vy);
       drawCloisterNovas(vx, vy);
       drawCloisterGems(vx, vy);
       drawCloisterAfterimages(vx, vy);
@@ -4925,7 +4936,9 @@ function renderCloister(alpha) {
     });
     drawCloisterMinimap(hx, hy);
     drawCloisterSimpDots();
+    drawCloisterEnforcerDots();
     drawCloisterHud();
+    drawCloisterEnforcerHudBar();
     if (mode !== "over") drawCloisterSimpHud();
     if (mode === "levelup") drawCloisterLevelUpCards();
     else if (mode === "over") drawCloisterDeathChoice();
@@ -4996,10 +5009,10 @@ function clSimpSpotOk(x, y) {
   return true;
 }
 
-function clTrapHurtEnemy(e, dmg, kx, ky) {
+function clTrapHurtEnemy(e, dmg, kx, ky, trapSrc) {
   if (!e || e.dead) return false;
   const before = e.hp;
-  damageCloisterEnemy(e, dmg, e.x - kx, e.y - ky, Math.hypot(kx, ky), "trap");
+  damageCloisterEnemy(e, dmg, e.x - kx, e.y - ky, Math.hypot(kx, ky), trapSrc || "melee");
   return e.hp < before || e.dead;
 }
 function clTrapHurtHero(dmg, x, y) {
@@ -5018,7 +5031,7 @@ function stepCloisterSpikeTraps() {
       seen.add(e.id);
       const next = tr.inside.get(e.id);
       if (next === undefined || activeT >= next) {
-        if (clTrapHurtEnemy(e, SPIKE_ENEMY_DMG, 0, 0)) { tr.enemyHits++; clTrapStats.enemySpikeHits++; }
+        if (clTrapHurtEnemy(e, SPIKE_ENEMY_DMG, 0, 0, "melee")) { tr.enemyHits++; clTrapStats.enemySpikeHits++; }
         tr.inside.set(e.id, (next === undefined ? activeT : next) + SPIKE_TICK);
       }
     }
@@ -5059,7 +5072,7 @@ function stepCloisterDartTraps(dt) {
         if (e.dead || d.hitIds.has(e.id)) continue;
         if (Math.hypot(d.x - e.x, d.y - e.y) < DART_R + e.r) {
           d.hitIds.add(e.id);
-          if (clTrapHurtEnemy(e, DART_ENEMY_DMG, d.dx * 90, d.dy * 90)) { d.trap.enemyHits++; clTrapStats.enemyDartHits++; }
+          if (clTrapHurtEnemy(e, DART_ENEMY_DMG, d.dx * 90, d.dy * 90, "ranged")) { d.trap.enemyHits++; clTrapStats.enemyDartHits++; }
           spawnCloisterFrostBurst(d.x, d.y - 26, 5, 0.7);
           if (d.hitIds.size >= DART_PIERCE) { gone = true; break; }
         }
@@ -5365,6 +5378,7 @@ function bootCloister() {
     }
   }
   buildCloisterTrapsAndSimps();
+  spawnCloisterEnforcerPreviews();
   cam.jumpTo(hero.x, hero.y - VESPERA_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
@@ -5377,6 +5391,371 @@ function bootCloister() {
   loop.on("logic", (e) => { stepCloister(e.dt); });
   loop.on("render", (e) => { renderCloister(e ? e.alpha : 1); });
   loop.start();
+}
+
+
+// ======================= STAGE 2 STEP 5: GLACIAL CLOISTER FROST ENFORCERS (2026-12-26) =======================
+// Mirrors Stage 1's Enforcer system (Iron Golem + Blood Cantor) inside Stage 2's own Cloister loop:
+// Frostbite Colossus at Lv 10 then every 5 levels after 15 (skipping Lv 15 and 20), Boreal Cantor once at Lv 15,
+// repeat appearances +30% HP, pit-pound frozen crevasses, seismic stomp + EXPOSED window, mending hymn, chalice siphon,
+// overhead Enforcer HP bar + status/cue tags, sapphire HUD Enforcer bar, banner announcements, minimap markers and drops.
+const CL_ENF_CFG = IS_CLOISTER ? STAGE.enforcers : null;
+const CL_ENF_ROSTER = (CL_ENF_CFG && CL_ENF_CFG.roster) || [];
+const clEnf = { state: {}, pits: [], pitCollapsed: 0, events: { pitPound: 0, stomp: 0, hymn: 0, siphon: 0, siphonHits: 0, crevasseFalls: 0 }, cantorHeals: [], deathCause: null };
+function resetCloisterEnforcers() {
+  clEnf.pits.length = 0; clEnf.pitCollapsed = 0; clEnf.cantorHeals = []; clEnf.deathCause = null;
+  for (const k of Object.keys(clEnf.events)) clEnf.events[k] = 0;
+  for (const d of CL_ENF_ROSTER) clEnf.state[d.id] = { spawned: false, defeated: false, spawnCount: 0, defeatedCount: 0, enemyId: null, nextLevel: d.spawnRule.firstLevel };
+}
+resetCloisterEnforcers();
+function clEnfAttack(def, id) { return def.attacks.find((a) => a.id === id) || null; }
+function clEnfByParam(v) {
+  const k = String(v).toLowerCase();
+  return CL_ENF_ROSTER.find((d) => d.id === k || d.param === k || (d.aliases || []).includes(k)) || null;
+}
+function clEnfLevel() { return cloister.xp ? cloister.xp.snapshot().level : 1; }
+
+// Crevasse placement: open room floor only, clear of walls and doorway mouths (same rules as Stage 1 pits).
+function clCrevasseSpotOk(x, y) {
+  const C = CL_ENF_CFG;
+  if (!isWalkableAt(x, y) || stageMap.getSDF(x, y) < C.pitWallClear) return false;
+  for (const d of stageMap.getDoorwayArches()) if (Math.hypot(x - d.x, y - d.y) < C.doorwayKeepClear) return false;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    for (const rr of [C.pitOuterR * 0.6, C.pitWallClear + HERO_RADIUS]) {
+      if (!isWalkableAt(x + Math.cos(a) * rr, y + Math.sin(a) * rr)) return false;
+    }
+  }
+  let blocked = 0;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    if (!isWalkableAt(x + Math.cos(a) * (C.pitOuterR + 40), y + Math.sin(a) * (C.pitOuterR + 40))) blocked++;
+  }
+  return blocked <= 2;
+}
+function clChooseCrevasseSpot(x, y) {
+  if (clCrevasseSpotOk(x, y)) return { x, y, moved: 0 };
+  for (let ring = 20; ring <= 140; ring += 20) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + ring * 0.05;
+      const px = x + Math.cos(a) * ring, py = y + Math.sin(a) * ring;
+      if (clCrevasseSpotOk(px, py)) return { x: px, y: py, moved: ring };
+    }
+  }
+  return null;
+}
+function clPlaceCrevasse(x, y) {
+  const C = CL_ENF_CFG;
+  const spot = clChooseCrevasseSpot(x, y);
+  if (!spot) return null;
+  for (const p of clEnf.pits) if (p.open && Math.hypot(p.x - spot.x, p.y - spot.y) < C.pitKillR * 1.6) return p;
+  const open = clEnf.pits.filter((p) => p.open);
+  if (open.length >= C.maxPits) { open[0].open = false; clEnf.pitCollapsed++; }
+  const pit = { x: spot.x, y: spot.y, killR: C.pitKillR, open: true, born: combat.time, moved: spot.moved };
+  clEnf.pits.push(pit);
+  spawnCloisterFrostBurst(pit.x, pit.y, 14, 1.2);
+  return pit;
+}
+function clFallIntoCrevasse() {
+  if (mode !== "play") return;
+  hero.hp = 0;
+  clEnf.deathCause = "crevasse";
+  clEnf.events.crevasseFalls++;
+  mode = "over";
+  luPointer.clicked = null;
+  deathPointer.clicked = null;
+  spawnCloisterFrostBurst(hero.x, hero.y - 10, 16, 0.6);
+}
+function stepCloisterCrevasses() {
+  if (mode !== "play" || GOD || !clEnf.pits.length) return;
+  for (const p of clEnf.pits) {
+    if (p.open && Math.hypot(hero.x - p.x, hero.y - p.y) < p.killR) { clFallIntoCrevasse(); return; }
+  }
+}
+
+function clFindEnforcerSpawn(def) {
+  const sd = (CL_ENF_CFG && CL_ENF_CFG.spawnDist) || [320, 420];
+  for (let tries = 0; tries < 24; tries++) {
+    const a = E.rng() * Math.PI * 2;
+    const dist = sd[0] + E.rng() * (sd[1] - sd[0]);
+    const x = hero.x + Math.cos(a) * dist, y = hero.y + Math.sin(a) * dist;
+    if (!isWalkableAt(x, y) || stageMap.getSDF(x, y) < 44) continue;
+    const rs = stageMap.resolveCircleCollision(x, y, 36);
+    if (rs.collided || Math.hypot(rs.x - hero.x, rs.y - hero.y) < 300) continue;
+    if (!isWalkableAt(rs.x, rs.y)) continue;
+    if (enemies.some((o) => o.enforcer && !o.dead && Math.hypot(o.x - rs.x, o.y - rs.y) < 150)) continue;
+    return rs;
+  }
+  for (let tries = 0; tries < 12; tries++) {
+    const a = E.rng() * Math.PI * 2;
+    const rs = stageMap.resolveSpawnPoint(hero.x + Math.cos(a) * 380, hero.y + Math.sin(a) * 380, { playerX: hero.x, playerY: hero.y, minClearance: 44, minPlayerDist: 300 });
+    if (rs && rs.ok && isWalkableAt(rs.x, rs.y) && Math.hypot(rs.x - hero.x, rs.y - hero.y) >= 300) return rs;
+  }
+  return null;
+}
+function spawnCloisterEnforcer(id, opt) {
+  if (!CL_ENF_CFG) return null;
+  const def = CL_ENF_ROSTER.find((d) => d.id === id) || clEnfByParam(id);
+  if (!def) return null;
+  const rs = clFindEnforcerSpawn(def);
+  if (!rs) return null;
+  const st = clEnf.state[def.id];
+  const e = spawnCloisterEnemy(def.roleId, rs.x, rs.y);
+  if (!e) return null;
+  // Enforcers ignore the wave HP multiplier; repeat appearances scale by repeatHpStep (Stage 1: +30%).
+  const scale = 1 + (CL_ENF_CFG.repeatHpStep || 0.3) * st.spawnCount;
+  e.maxHp = Math.round(e.st.hp * scale); e.hp = e.maxHp;
+  e.enforcer = def;
+  e.state = "chase"; e.stateT = 0; e.atkCd = 1.2;
+  e.atkIdx = 0; e.atk = null; e.tx = e.x; e.ty = e.y;
+  e.exposedT = 0; e.suppressTimer = 0; e.lastHitAt = -99; e.hitCount = 0;
+  e.appearance = st.spawnCount;
+  st.spawned = true; st.spawnCount++; st.enemyId = e.id;
+  if (!(opt && opt.quiet)) cloisterBanner(def.banner + "  -  " + def.bannerSub, 3.6);
+  spawnCloisterFrostBurst(e.x, e.y - e.info.h * 0.4, 18, 1.4);
+  return e;
+}
+function stepCloisterEnforcerSchedule() {
+  if (!CL_ENF_CFG || !cloister.xp) return;
+  const lvl = clEnfLevel();
+  const due = [];
+  for (const def of CL_ENF_ROSTER) {
+    const st = clEnf.state[def.id];
+    const rule = def.spawnRule;
+    if (rule.kind !== "level") continue;
+    while (lvl >= st.nextLevel) {
+      if (!(rule.skipLevels && rule.skipLevels.includes(st.nextLevel))) due.push(def);
+      st.nextLevel = rule.once || !(rule.repeatEvery > 0) ? Infinity : st.nextLevel + rule.repeatEvery;
+    }
+  }
+  if (!due.length) return;
+  const spawned = due.filter((def) => spawnCloisterEnforcer(def.id, { quiet: true }));
+  if (!spawned.length) return;
+  if (spawned.length === 1) cloisterBanner(spawned[0].banner + "  -  LEVEL " + lvl + " - " + spawned[0].bannerSub, 3.6);
+  else cloisterBanner("ENFORCERS: " + spawned.map((d) => d.name).join(" & ") + "  -  LEVEL " + lvl, 4.0);
+}
+function spawnCloisterEnforcerPreviews() {
+  const v = params.get("enforcer");
+  if (!CL_ENF_CFG || !v) return;
+  const k = String(v).toLowerCase();
+  let list = [];
+  if (k === "both" || k === "all") list = CL_ENF_ROSTER.slice();
+  else list = k.split(",").map((x) => clEnfByParam(x.trim())).filter(Boolean);
+  list = [...new Set(list)];
+  const spawned = list.filter((def) => spawnCloisterEnforcer(def.id, { quiet: true }));
+  if (spawned.length === 1) cloisterBanner(spawned[0].banner + "  -  " + spawned[0].bannerSub, 3.6);
+  else if (spawned.length > 1) cloisterBanner("ENFORCERS: " + spawned.map((d) => d.name).join(" & ") + "  -  TWO ENFORCERS WALK THE CLOISTER", 4.0);
+}
+
+// Armor: Frostbite Colossus takes 90% less from ranged hits (Glacial Lance, icicle darts) and 20% less from melee
+// (Frostbite Ring, Shatter Nova); armor drops to 0 while EXPOSED for 2 s after his stomp lands.
+function clEnforcerArmorMul(e, src) {
+  const def = e.enforcer;
+  if (!def) return 1;
+  if (def.id === "frostbite_colossus" && e.exposedT > 0) return 1;
+  let armor = def.armor || 0;
+  if (def.armorByType && src && def.armorByType[src] !== undefined) armor = def.armorByType[src];
+  return 1 - armor;
+}
+function clHealEnemy(e, amount) {
+  if (!e || e.dead || !(amount > 0)) return 0;
+  const before = e.hp;
+  e.hp = Math.min(e.maxHp, e.hp + amount);
+  return e.hp - before;
+}
+function clOnEnforcerHit(e) {
+  if (e.enforcer && e.enforcer.id === "boreal_cantor") { e.suppressTimer = CL_ENF_CFG.cantorSuppressSec; e.lastHitAt = combat.time; e.hitCount++; }
+}
+function clOnEnforcerDefeated(e) {
+  const def = e.enforcer;
+  const st = clEnf.state[def.id];
+  st.defeated = true; st.defeatedCount++;
+  cloisterBanner(def.defeatBanner + "  -  " + def.defeatSub, 3.2);
+  const n = (def.drops && def.drops.count) || 2, xp = (def.drops && def.drops.xp) || 6;
+  for (let i = 0; i < n; i++) cloister.gems.push({ kind: "xp", x: e.x + (E.rng() - 0.5) * 70, y: e.y - 6 + (E.rng() - 0.5) * 40, xp, sprite: "gemGold", age: 0 });
+}
+
+function clEnforcerCommit(e) {
+  const def = e.enforcer, atk = e.atk;
+  if (!atk) return;
+  const hx = hero.x, hy = hero.y - 20;
+  if (atk.id === "pit-pound") {
+    clEnf.events.pitPound++;
+    clPlaceCrevasse(e.tx, e.ty + 24);
+    if (Math.hypot(hx - e.tx, hy - e.ty) <= atk.radius + HERO_RADIUS * 0.5) hurtCloisterHero(atk.damage, e.x, e.y);
+  } else if (atk.id === "seismic-stomp") {
+    clEnf.events.stomp++;
+    e.exposedT = CL_ENF_CFG.golemExposedSec;
+    spawnCloisterFrostBurst(e.x, e.y - 6, 20, 1.8);
+    const d = Math.hypot(hx - e.x, hy - e.y);
+    if (d <= atk.radius + HERO_RADIUS * 0.5) {
+      hurtCloisterHero(atk.damage, e.x, e.y);
+      const nx = d > 0 ? (hx - e.x) / d : 1, ny = d > 0 ? (hy - e.y) / d : 0;
+      const kb = stageMap.resolveCircleCollision(hero.x + nx * 90, hero.y + ny * 90, HERO_RADIUS);
+      hero.x = kb.x; hero.y = kb.y; hero.vx = nx * 260; hero.vy = ny * 260;
+    }
+  } else if (atk.id === "mending-hymn") {
+    clEnf.events.hymn++;
+    const suppressed = e.suppressTimer > 0;
+    const selfHeal = clHealEnemy(e, suppressed ? 4 : 18);
+    let allies = 0, allyHealed = 0;
+    for (const o of enemies) {
+      if (o === e || o.dead || o.enforcer) continue;
+      if (Math.hypot(o.x - e.x, o.y - e.y) > atk.radius) continue;
+      const h = clHealEnemy(o, suppressed ? 2 : 6);
+      if (h > 0) { allies++; allyHealed += h; cloisterPopup(o.x, o.y - o.info.h - 6, "+" + h + " HP", "#8fffe0"); }
+    }
+    if (selfHeal > 0) cloisterPopup(e.x, e.y - e.info.h - 22, "+" + selfHeal + " HP", "#8fffe0");
+    spawnCloisterFrostBurst(e.x, e.y - e.info.h * 0.5, 18, 1.3);
+    clEnf.cantorHeals.push({ suppressed, selfHeal, allies, allyHealed });
+    if (clEnf.cantorHeals.length > 20) clEnf.cantorHeals.shift();
+  } else if (atk.id === "chalice-siphon") {
+    clEnf.events.siphon++;
+    spawnCloisterFrostBurst(e.tx, e.ty, 10, 1.0);
+    if (Math.hypot(hx - e.tx, hy - e.ty) <= atk.radius + HERO_RADIUS * 0.5) {
+      const before = hero.hp;
+      hurtCloisterHero(atk.damage, e.x, e.y);
+      if (hero.hp < before) {
+        const drained = clHealEnemy(e, e.suppressTimer > 0 ? 3 : 14);
+        clEnf.events.siphonHits++;
+        spawnCloisterFrostBurst(hx, hy, 10, 1.0);
+        if (drained > 0) cloisterPopup(e.x, e.y - e.info.h - 22, "+" + drained + " HP", "#8fffe0");
+      }
+    }
+  }
+}
+
+// Per-frame Enforcer AI: returns the desired movement. Cycles attacks (attackChoice: cycle) like Stage 1.
+function stepCloisterEnforcerAI(e, dt, dist, nx, ny) {
+  const def = e.enforcer;
+  if (e.exposedT > 0) e.exposedT = Math.max(0, e.exposedT - dt);
+  if (e.suppressTimer > 0) e.suppressTimer = Math.max(0, e.suppressTimer - dt);
+  if (e.state === "windup") {
+    e.stateT += dt;
+    if (e.atk && e.atk.anchor === "self") { e.tx = e.x; e.ty = e.y; }
+    if (e.stateT >= e.atk.windupSec) {
+      clEnforcerCommit(e);
+      e.state = "commit"; e.stateT = 0;
+    }
+    return [0, 0];
+  }
+  if (e.state === "commit") {
+    e.stateT += dt;
+    if (e.stateT >= e.atk.commitSec) { e.state = "recover"; e.stateT = 0; }
+    return [0, 0];
+  }
+  if (e.state === "recover") {
+    e.stateT += dt;
+    if (e.stateT >= e.atk.recoverySec) {
+      e.state = "chase"; e.stateT = 0;
+      e.atkIdx = (e.atkIdx + 1) % def.attacks.length;
+      e.atkCd = 0.35;
+    }
+    return [0, 0];
+  }
+  const next = def.attacks[e.atkIdx % def.attacks.length];
+  if (e.atkCd <= 0 && dist <= next.range) {
+    e.atk = next;
+    e.state = "windup"; e.stateT = 0;
+    e.tx = hero.x; e.ty = hero.y - 24;
+    return [0, 0];
+  }
+  return [nx * e.st.speed, ny * e.st.speed];
+}
+
+function drawCloisterCrevasses(vx, vy) {
+  if (!CL_ENF_CFG || !clEnf.pits.length) return;
+  const C = CL_ENF_CFG, img = IMG.frostCrevassePit;
+  for (const p of clEnf.pits) {
+    if (!inView(p.x - C.pitDrawW, p.y - C.pitDrawH, p.x + C.pitDrawW, p.y + C.pitDrawH, vx, vy, 40)) continue;
+    if (!p.open) { drawEllipseStroke(ctx, p.x, p.y, C.pitOuterR * 0.8, C.pitOuterR * 0.5, { color: "#1a2a3c", width: 2, alpha: 0.6 }); continue; }
+    // Pure raw crevasse sprite, centred on the pound point, drawn on the floor under every actor.
+    if (img) drawDecal(ctx, img, p.x, p.y, C.pitDrawW, C.pitDrawH, 1);
+    const pulse = 0.28 + 0.14 * Math.sin(tick / 14);
+    drawEllipseStroke(ctx, p.x, p.y, C.pitOuterR - 2, (C.pitOuterR - 2) * 0.92, { color: "#3fa8e0", width: 1.5, alpha: pulse });
+  }
+}
+function drawCloisterEnforcerTelegraphs(vx, vy) {
+  for (const e of enemies) {
+    if (e.dead || !e.enforcer || e.state !== "windup" || !e.atk) continue;
+    const atk = e.atk;
+    const cx = atk.anchor === "self" ? e.x : e.tx, cy = (atk.anchor === "self" ? e.y : e.ty + 24);
+    if (!inView(cx - 220, cy - 220, cx + 220, cy + 220, vx, vy, 60)) continue;
+    const u = clamp(e.stateT / atk.windupSec, 0, 1);
+    const R = atk.radius;
+    drawEllipseStroke(ctx, cx, cy, R, R * 0.62, { color: atk.telegraph, width: atk.id === "seismic-stomp" ? 3.4 : 2.6, alpha: 0.88 });
+    drawEllipseStroke(ctx, cx, cy, R * u, R * 0.62 * u, { color: "#e6fbff", width: 2.6, alpha: 0.92 });
+    if (atk.id === "chalice-siphon") drawEllipseStroke(ctx, cx, cy, R * 0.55, R * 0.55 * 0.62, { color: "#8fffe0", width: 2, alpha: 0.85 });
+    if (atk.id === "pit-pound") drawEllipseStroke(ctx, cx, cy, R * 0.5, R * 0.5 * 0.62, { color: atk.telegraph, width: 1.6, alpha: 0.7 });
+  }
+}
+function clEnforcerStatusTag(e) {
+  if (e.enforcer.id === "frostbite_colossus") return e.exposedT > 0 ? { text: "EXPOSED", color: "#ffd27a" } : { text: "ARMORED", color: "#cfe6f5" };
+  if (e.enforcer.id === "boreal_cantor") return e.suppressTimer > 0 ? { text: "SUPPRESSED", color: "#ffc27a" } : { text: "MENDING", color: "#8fffe0" };
+  return null;
+}
+function drawCloisterEnforcerOverlay(e, a) {
+  if (!e.enforcer || e.dead) return;
+  const ex = lerp(e.px, e.x, a), ey = lerp(e.py, e.y, a), h = e.info.h;
+  // Overhead Enforcer HP bar (always visible, unlike the small hurt-only bars on Conclave foes).
+  drawBar(ctx, ex - 36, ey - h - 14, 72, 7, e.hp / e.maxHp, { bg: "rgba(4, 10, 22, 0.85)", fill: "#8fb8d8" });
+  const cue = e.state === "windup" && e.atk ? e.atk.cue : null;
+  nameTag(ctx, ex + (ex >= hero.x ? -1 : 1) * (e.info.w * 0.5 + 44), ey - h * 0.72, cue ? cue.text : "ENFORCER", cue ? cue.color : "#d8ecf8", { font: "bold 13px Georgia, serif" });
+  const tag = clEnforcerStatusTag(e);
+  if (tag) nameTag(ctx, ex, ey - h - 26, tag.text, tag.color, { font: "bold 11px Georgia, serif" });
+}
+// Top-center sapphire HUD Enforcer bar for the live Enforcer (midnight-sapphire & frost-silver theme).
+function drawCloisterEnforcerHudBar() {
+  const live = enemies.filter((e) => e.enforcer && !e.dead);
+  if (!live.length) return;
+  const p = VESPERA_PAL;
+  // Below the announcement banner (banner occupies y 48..76) so the two never overlap.
+  let y = 100;
+  for (const e of live.slice(0, 2)) {
+    const w = 300, x = VIEW_W / 2 - w / 2;
+    drawRect(ctx, x, y, w, 22, p.hudBg || "rgba(5, 11, 24, 0.84)");
+    drawStrokeRect(ctx, x, y, w, 22, { color: p.bossBarBorder || "#9ad8ff", width: 1.3 });
+    drawBar(ctx, x + 4, y + 12, w - 8, 7, e.hp / e.maxHp, { bg: "rgba(6, 18, 34, 0.92)", fill: p.bossBarFill || "#2884b8" });
+    const tag = clEnforcerStatusTag(e);
+    nameTag(ctx, VIEW_W / 2, y + 7, e.enforcer.name + "   " + Math.ceil(e.hp) + " / " + e.maxHp + (tag ? "   " + tag.text : ""), p.bossBarText || "#e6f6ff", { font: "bold 9px Georgia, serif" });
+    y += 26;
+  }
+}
+function drawCloisterEnforcerDots() {
+  if (!CL_ENF_CFG) return;
+  for (const p of clEnf.pits) {
+    if (!p.open) continue;
+    const dx = MM_X + (p.x / MAP_W) * MM_W, dy = MM_Y + (p.y / MAP_H) * MM_H;
+    drawRect(ctx, dx - 2.5, dy - 2.5, 5, 5, "#04101e");
+    drawStrokeRect(ctx, dx - 2.5, dy - 2.5, 5, 5, { color: "#3fa8e0", width: 1 });
+  }
+  for (const e of enemies) {
+    if (e.dead || !e.enforcer) continue;
+    const dx = MM_X + (e.x / MAP_W) * MM_W, dy = MM_Y + (e.y / MAP_H) * MM_H;
+    const m = e.enforcer.minimap || {};
+    if (m.shape === "diamond") {
+      withTransform(ctx, dx, dy, Math.PI / 4, 1, 1, () => {
+        drawRect(ctx, -3, -3, 6, 6, m.fill || "#7cf2ff");
+        drawStrokeRect(ctx, -4.5, -4.5, 9, 9, { color: m.border || "#d8fbff", width: 1 });
+      });
+    } else {
+      drawRect(ctx, dx - 3.5, dy - 3.5, 7, 7, m.fill || "#bfe9ff");
+      drawStrokeRect(ctx, dx - 4.5, dy - 4.5, 9, 9, { color: "#2b5c8a", width: 1 });
+    }
+  }
+}
+function cloisterEnforcersReport() {
+  return {
+    defs: CL_ENF_ROSTER.map((d) => ({ id: d.id, name: d.name, roleId: d.roleId, spawnRule: d.spawnRule, enforces: d.enforces, attacks: d.attacks.map((a) => ({ id: a.id, windupSec: a.windupSec, damage: a.damage, radius: a.radius, range: a.range })) })),
+    state: JSON.parse(JSON.stringify(clEnf.state)),
+    level: clEnfLevel(),
+    live: enemies.filter((e) => e.enforcer && !e.dead).map((e) => ({ id: e.id, role: e.role, enforcer: e.enforcer.id, x: +e.x.toFixed(1), y: +e.y.toFixed(1), hp: e.hp, maxHp: e.maxHp, state: e.state, attack: e.atk ? e.atk.id : null, exposedT: +e.exposedT.toFixed(2), suppressTimer: +e.suppressTimer.toFixed(2), appearance: e.appearance, dist: +Math.hypot(e.x - hero.x, e.y - hero.y).toFixed(1), spriteLoaded: !!IMG[e.info.sprite] })),
+    events: { ...clEnf.events }, cantorHeals: clEnf.cantorHeals.slice(), deathCause: clEnf.deathCause,
+    pits: clEnf.pits.map((p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), killR: p.killR, open: p.open, moved: p.moved })),
+    openPits: clEnf.pits.filter((p) => p.open).length, pitCollapsed: clEnf.pitCollapsed,
+    gems: cloister.gems.map((g) => ({ kind: g.kind, xp: g.xp || 0, x: +g.x.toFixed(0), y: +g.y.toFixed(0) })),
+    banner: cloister.bannerT > 0 ? cloister.bannerText : null,
+  };
 }
 
 // ======================= Boot =======================
@@ -5529,6 +5908,8 @@ if (typeof window !== "undefined") {
     cloisterTraps() { return IS_CLOISTER ? cloisterTrapsReport() : null; },
     cloisterSimps() { return IS_CLOISTER ? cloisterSimpsReport() : null; },
     cloisterChooseSimp(i) { return IS_CLOISTER ? chooseCloisterSimp(Number(i)) : false; },
+    cloisterEnforcers() { return IS_CLOISTER ? cloisterEnforcersReport() : null; },
+    cloisterSpawnEnforcer(id) { if (!IS_CLOISTER || !CL_ENF_CFG) return null; const e = spawnCloisterEnforcer(String(id), { quiet: false }); return e ? e.id : null; },
     heroAnim() {
       return {
         clip: heroAnim.clip, frame: heroAnim.frame, idleT: +heroAnim.idleT.toFixed(3), runPhase: +heroAnim.runPhase.toFixed(3),
