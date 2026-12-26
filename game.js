@@ -18,7 +18,7 @@ import {
   stepBehaviors, hopBob, swingCurve,
   createAudio,
   // Crimson combo animation (2026-12-25): sprite-mesh swing follow-through + hit recoil.
-  createMeshGrid, resetMesh, drawDeformedSprite, applyHitRecoil, applySwingFollowThrough, applyBendSway, applyJellyBounce, MESH_PRESETS,
+  createMeshGrid, resetMesh, drawDeformedSprite, applyHitRecoil, applySwingFollowThrough, applyBendSway, applyJellyBounce, applyCageOffsets, MESH_PRESETS,
   // Crimson socketed sword (?v=crimsonsockets1, 2026-12-26): Sprite Mesh Deformer v1.1 hand socket + Sprite System v2.8 socketed child.
   sampleMeshSocket, resolveSocket, drawSocketedChildFrame,
 } from "./vendor/newmann.js";
@@ -4522,6 +4522,7 @@ function stepCloister(dt) {
   else { cloister.aimX = hero.facing; cloister.aimY = 0; }
   hero.moving = moving;
   if (moving) hero.walkT += dt;
+  stepVesperaAnim(dt);
 
   stepCloisterSpawns(dt);
   stepCloisterEnemies(dt);
@@ -4536,24 +4537,114 @@ function stepCloister(dt) {
   cam.pan(dt, 0, 0);
 }
 
+// ---------- Stage 2: Vespera walk cycle + bust bounce (?v=vesperabounce1, 2026-12-26) ----------
+// Same Idle (12-frame ping-pong) and Run (12-frame distance-driven loop) structure Crimson uses, on Vespera's own
+// Grok Imagine strips (780x970 cells, feet planted at y=958). The bust then gets a localized sprite-mesh bounce:
+// a soft idle breath, a two-beat jiggle locked to the stride, and a short impulse when she casts.
+const VESPERA_STRIP_FRAMES = 12;
+const VESPERA_CELL_W = 660, VESPERA_CELL_H = 821;   // shipped cells (full-res 780x970 master downscaled; Sprite Maker decode limit 8192 px)
+const VESPERA_STRIP_FOOT_Y = 958 * 821 / 970;
+const VESPERA_STRIP_BODY_H = 927 * 821 / 970;      // run/idle content height inside a cell (top ~32 .. feet 958 at full res)
+const VESPERA_PNG_BODY_FRAC = 1003 / 1024; // hero-vespera.png content height / image height
+const VESPERA_RUN_STRIDE_PX = 150;         // same world px per full cycle as Crimson's run
+const VESPERA_IDLE_FPS = 9;
+// Bust centre measured on the packed cells: run u~0.52 v~0.25, idle u~0.50 v~0.26.
+const VESPERA_BUST = { run: { u: 0.52, v: 0.25, ru: 0.16, rv: 0.10 }, idle: { u: 0.50, v: 0.26, ru: 0.17, rv: 0.10 } };
+const vesperaAnim = {
+  idleT: 0, runPhase: 0, clip: "idle", frame: 0,
+  bounce: 0, bouncePhase: 0, impulse: 0, wasCast: false,
+};
+function vesperaStripReady() { return !!(IMG.vesperaIdle && IMG.vesperaRun); }
+function vesperaIdleFrame() {
+  const n = VESPERA_STRIP_FRAMES, span = (n - 1) * 2;
+  const k = Math.floor(vesperaAnim.idleT * VESPERA_IDLE_FPS) % span;
+  return k < n ? k : span - k;
+}
+function vesperaRunFrame() {
+  const p = vesperaAnim.runPhase - Math.floor(vesperaAnim.runPhase);
+  return Math.min(VESPERA_STRIP_FRAMES - 1, Math.floor(p * VESPERA_STRIP_FRAMES));
+}
+function stepVesperaAnim(dt) {
+  vesperaAnim.idleT += dt;
+  if (hero.moving) {
+    const dist = Math.hypot(hero.x - hero.px, hero.y - hero.py);
+    vesperaAnim.runPhase += dist / VESPERA_RUN_STRIDE_PX;
+  }
+  const casting = cloister.castT >= 0;
+  if (casting && !vesperaAnim.wasCast) vesperaAnim.impulse = 1;
+  vesperaAnim.wasCast = casting;
+  if (vesperaAnim.impulse > 0) vesperaAnim.impulse = Math.max(0, vesperaAnim.impulse - dt * 3.2);
+}
+function applyVesperaBustBounce(mesh, clip) {
+  const bust = VESPERA_BUST[clip] || VESPERA_BUST.idle;
+  const moving = !!hero.moving;
+  // Two vertical beats per stride, phase-locked to the run frames, plus a lighter idle breath.
+  const stride = vesperaAnim.runPhase * Math.PI * 4;
+  const breath = vesperaAnim.idleT * 2.6;
+  const amp = moving ? 0.034 : 0.014;
+  const wave = moving ? Math.sin(stride) : Math.sin(breath);
+  const kick = vesperaAnim.impulse * 0.028 * Math.sin(vesperaAnim.impulse * Math.PI);
+  const bounce = amp * wave + kick;
+  vesperaAnim.bounce = bounce;
+  vesperaAnim.bouncePhase = moving ? stride : breath;
+  applyCageOffsets(mesh, (pt) => {
+    const du = (pt.u - bust.u) / bust.ru;
+    const dv = (pt.v - bust.v) / bust.rv;
+    const w = Math.exp(-(du * du + dv * dv));
+    if (w < 0.02) return null;
+    // Vertical jiggle, with a little horizontal volume so the bust reads as soft rather than sliding.
+    return { dx: (pt.u - bust.u) * bounce * 0.55 * w, dy: bounce * w };
+  });
+}
+
 // ---------- Stage 2: Rendering (Pure Raw Sprites, Zero Raw Canvas Calls) ----------
 function drawVespera(hx, hy) {
-  const img = IMG.vespera;
-  if (!img) return;
   if (IMG.shadow) drawDecal(ctx, IMG.shadow, Math.round(hx), Math.round(hy) + 3, 52, 22, 0.56);
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const bob = hero.moving ? bobOffset(hero.walkT, 11, 2.4) : bobOffset(combat.time, 2.2, 0.9);
-  const w = VESPERA_H * iw / ih;
+  const flip = hero.facing < 0 ? -1 : 1;
+  if (!vesperaStripReady()) {
+    const img = IMG.vespera;
+    if (!img) return;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const bob = hero.moving ? bobOffset(hero.walkT, 11, 2.4) : bobOffset(combat.time, 2.2, 0.9);
+    const w = VESPERA_H * iw / ih;
+    if (!cloister.mesh) cloister.mesh = createMeshGrid(MESH_PRESETS.hero.cols, MESH_PRESETS.hero.rows);
+    const mesh = cloister.mesh;
+    mesh.source = { sx: 0, sy: 0, sw: iw, sh: ih };
+    resetMesh(mesh);
+    const t = combat.time;
+    const breathe = (hero.moving ? 0.022 : 0.018) * Math.sin(t * (hero.moving ? 7.5 : 2.6));
+    const swayBend = (hero.moving ? 0.042 * Math.sin(hero.walkT * 10.5) : 0.020 * Math.sin(t * 2.1));
+    const leanAngle = hero.moving ? 0.038 * Math.sin(hero.walkT * 5.5) : 0.012 * Math.sin(t * 1.7);
+    applyBendSway(mesh, { angle: leanAngle, bend: swayBend, breathe, anchorY: 1 });
+    applyVesperaBustBounce(mesh, "idle");
+    withTransform(ctx, hx, hy, 0, flip, 1, () => {
+      const st = drawDeformedSprite(ctx, img, mesh, { x: -w / 2, y: -VESPERA_H - Math.abs(bob), w, h: VESPERA_H }, { uvInsetPx: 1, clampUV: true });
+      cloister.meshDrawn = st && st.drawn ? st.drawn : 0;
+    });
+    return;
+  }
+  const running = !!hero.moving;
+  const sheet = running ? IMG.vesperaRun : IMG.vesperaIdle;
+  const frame = running ? vesperaRunFrame() : vesperaIdleFrame();
+  const clip = running ? "run" : "idle";
+  vesperaAnim.clip = clip;
+  vesperaAnim.frame = frame;
+  // Scale so the strip body matches hero-vespera.png's body height at VESPERA_H; feet stay planted.
+  const dh = VESPERA_H * VESPERA_PNG_BODY_FRAC * VESPERA_CELL_H / VESPERA_STRIP_BODY_H;
+  const dw = dh * VESPERA_CELL_W / VESPERA_CELL_H;
+  const bottom = hy + (VESPERA_CELL_H - VESPERA_STRIP_FOOT_Y) * dh / VESPERA_CELL_H;
+  const top = bottom - dh;
   if (!cloister.mesh) cloister.mesh = createMeshGrid(MESH_PRESETS.hero.cols, MESH_PRESETS.hero.rows);
   const mesh = cloister.mesh;
-  mesh.source = { sx: 0, sy: 0, sw: iw, sh: ih };
+  mesh.source = { sx: frame * VESPERA_CELL_W, sy: 0, sw: VESPERA_CELL_W, sh: VESPERA_CELL_H };
   resetMesh(mesh);
-  const flip = hero.facing < 0 ? -1 : 1;
   const t = combat.time;
-  const breathe = (hero.moving ? 0.022 : 0.018) * Math.sin(t * (hero.moving ? 7.5 : 2.6));
-  const swayBend = (hero.moving ? 0.042 * Math.sin(hero.walkT * 10.5) : 0.020 * Math.sin(t * 2.1));
-  const leanAngle = hero.moving ? 0.038 * Math.sin(hero.walkT * 5.5) : 0.012 * Math.sin(t * 1.7);
+  // Same stride sway / lean family as before, now layered under the frame cycle instead of standing in for it.
+  const breathe = (running ? 0.016 : 0.014) * Math.sin(t * (running ? 7.5 : 2.6));
+  const swayBend = running ? 0.028 * Math.sin(hero.walkT * 10.5) : 0.016 * Math.sin(t * 2.1);
+  const leanAngle = running ? 0.026 * Math.sin(hero.walkT * 5.5) : 0.010 * Math.sin(t * 1.7);
   applyBendSway(mesh, { angle: leanAngle, bend: swayBend, breathe, anchorY: 1 });
+  applyVesperaBustBounce(mesh, clip);
   if (cloister.castT >= 0) {
     applySwingFollowThrough(mesh, { dirX: cloister.castDir * flip, intensity: 0.42, phase: cloister.castT, anchorY: 1 });
   }
@@ -4562,7 +4653,7 @@ function drawVespera(hx, hy) {
   }
   // Pure raw sprite: zero white outline, zero wash, zero tint, zero flash.
   withTransform(ctx, hx, hy, 0, flip, 1, () => {
-    const st = drawDeformedSprite(ctx, img, mesh, { x: -w / 2, y: -VESPERA_H - Math.abs(bob), w, h: VESPERA_H }, { uvInsetPx: 1, clampUV: true });
+    const st = drawDeformedSprite(ctx, sheet, mesh, { x: -dw / 2, y: top - hy, w: dw, h: dh }, { uvInsetPx: 1, clampUV: true });
     cloister.meshDrawn = st && st.drawn ? st.drawn : 0;
   });
 }
@@ -6391,6 +6482,7 @@ if (typeof window !== "undefined") {
         facing: hero.facing, moving: hero.moving,
         aim: { x: +cloister.aimX.toFixed(2), y: +cloister.aimY.toFixed(2) },
         meshDrawn: cloister.meshDrawn, castT: +cloister.castT.toFixed(3),
+        anim: { clip: vesperaAnim.clip, frame: vesperaAnim.frame, runPhase: +vesperaAnim.runPhase.toFixed(3), idleT: +vesperaAnim.idleT.toFixed(3), bounce: +vesperaAnim.bounce.toFixed(4), bouncePhase: +vesperaAnim.bouncePhase.toFixed(3), walkT: +hero.walkT.toFixed(3) },
         hudRendered: cloister.hudRendered, minimapCached: !!minimapCache,
         room: room ? room.name : null,
         enemies: enemies.length,

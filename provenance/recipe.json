@@ -203,8 +203,8 @@
     {
       "id": "src.heroVespera",
       "path": "sources/hero-vespera.png",
-      "sha256": "fb1598b71d03a874719cdf31193478802d615f749b150ae1d045ab006e2070b3",
-      "description": "Vespera hero sprite: Grok Imagine (grok-imagine-image) full-body Frost Mage on flat green, background removed with Sprite Maker v1.2 cut-prop, trimmed and placed on a 1024x1024 transparent canvas matching hero.png"
+      "sha256": "e808c24db232dc804e7ca5e86b16de9783d6bc3e908db886062f5349a5041f75",
+      "description": "Vespera hero sprite upgraded for walk/bounce (?v=vesperabounce1): built-in Grok Imagine full-body Frost Empress with Crimson-scale bust, silver-white hair, ice tiara, sapphire-and-obsidian gown; magenta background removed and despilled, trimmed onto a 1024x1024 transparent canvas"
     },
     {
       "id": "src.waifuVespera",
@@ -1383,6 +1383,18 @@
       "path": "sources/card-ice-sigil-strip.png",
       "sha256": "0e0736034f4669c5def3f572e38a2023345a729eb1c87c0d77b3e6653f721dae",
       "description": "Permafrost Sigil animated Vespera card strip (12x 288x216), set-back waist-up framing matching Crimson, Grok Imagine Image + Video (built-in GenerateImage + GenerateVideo), 256-colour palette PNG"
+    },
+    {
+      "id": "src.vesperaIdleStrip",
+      "path": "sources/vespera-idle-strip.png",
+      "sha256": "067d0193c3c356440ba3b6dc9760bac4d245298104ec3c8139dabc2a41b61dab",
+      "description": "Vespera idle strip: 12 frames from a built-in Grok Imagine Video loop, cut out, despilled, aligned on a shared foot anchor, packed at full res 9360x970 then downscaled to 7920x821 (12 cells of 660x821) so Sprite Maker can decode it"
+    },
+    {
+      "id": "src.vesperaRunStrip",
+      "path": "sources/vespera-run-strip.png",
+      "sha256": "16e723c518033821c48f1a557d4d3cba9edb9c84008f0b6ba225d3b11c5b7153",
+      "description": "Vespera run/walk strip: 12 frames from a built-in Grok Imagine Video in-place walk loop, cut out, despilled, aligned on a shared foot anchor, packed at full res 9360x970 then downscaled to 7920x821 (12 cells of 660x821) so Sprite Maker can decode it"
     }
   ],
   "steps": [
@@ -5850,6 +5862,32 @@
         "expectWidth": 3456,
         "expectHeight": 216
       }
+    },
+    {
+      "id": "adopt.vesperaIdleStrip",
+      "op": "adopt",
+      "in": [
+        "src.vesperaIdleStrip"
+      ],
+      "out": "vesperaIdleStrip",
+      "params": {
+        "expectAlpha": true,
+        "expectWidth": 7920,
+        "expectHeight": 821
+      }
+    },
+    {
+      "id": "adopt.vesperaRunStrip",
+      "op": "adopt",
+      "in": [
+        "src.vesperaRunStrip"
+      ],
+      "out": "vesperaRunStrip",
+      "params": {
+        "expectAlpha": true,
+        "expectWidth": 7920,
+        "expectHeight": 821
+      }
     }
   ],
   "outputs": [
@@ -7081,6 +7119,16 @@
     {
       "file": "assets/card-ice-sigil-strip.png",
       "from": "cardIceSigil",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/vespera-idle-strip.png",
+      "from": "vesperaIdleStrip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/vespera-run-strip.png",
+      "from": "vesperaRunStrip",
       "kind": "declared-source"
     }
   ],

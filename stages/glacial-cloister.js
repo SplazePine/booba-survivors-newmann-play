@@ -100,7 +100,9 @@ export const GLACIAL_CLOISTER = Object.freeze({
 
   assets: Object.freeze({
     floorCloisterHd: "./assets/floor-cloister-hd.png?v=cloisterabyss1",
-    vespera: "./assets/hero-vespera.png?v=cloisterabyss1",
+    vespera: "./assets/hero-vespera.png?v=vesperabounce1",
+    vesperaIdle: "./assets/vespera-idle-strip.png?v=vesperabounce1",
+    vesperaRun: "./assets/vespera-run-strip.png?v=vesperabounce1",
     shadow: "./assets/shadow.png",
     balustradeCloisterPost: "./assets/balustrade-cloister-post.png?v=cloisterabyss1",
     balustradeCloisterRailH: "./assets/balustrade-cloister-rail-h.png?v=cloisterabyss1",
