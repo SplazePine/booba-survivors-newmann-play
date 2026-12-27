@@ -72,12 +72,12 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
 
   assets: Object.freeze({
     floorConservatory: "./assets/floor-conservatory.png?v=conservatoryabyss1",
-    drya: "./assets/hero-drya.png?v=dryacombat1",
-    dryaIdle: "./assets/drya-idle-strip.png?v=dryacombat1",
-    dryaRun: "./assets/drya-run-strip.png?v=dryacombat1",
-    fxThornWhip: "./assets/fx-thorn-whip.png?v=dryacombat1",
-    fxSeedPod: "./assets/fx-seed-pod.png?v=dryacombat1",
-    fxSporeBlossom: "./assets/fx-spore-blossom.png?v=dryacombat1",
+    drya: "./assets/hero-drya.png?v=dryawhip2",
+    dryaIdle: "./assets/drya-idle-strip.png?v=dryawhip2",
+    dryaRun: "./assets/drya-run-strip.png?v=dryawhip2",
+    fxThornWhip: "./assets/fx-thorn-whip.png?v=dryawhip2",
+    fxSeedPod: "./assets/fx-seed-pod.png?v=dryawhip2",
+    fxSporeBlossom: "./assets/fx-spore-blossom.png?v=dryawhip2",
     shadow: "./assets/shadow.png",
     balustradeConservatoryPost: "./assets/balustrade-conservatory-post.png?v=conservatoryabyss1",
     balustradeConservatoryRailH: "./assets/balustrade-conservatory-rail-h.png?v=conservatoryabyss1",

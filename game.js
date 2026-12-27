@@ -6693,19 +6693,21 @@ function stepConservatoryWeapons(dt) {
     const w = conservatoryKit.whips[i];
     w.t += dt;
     const u = clamp(w.t / w.dur, 0, 1);
-    const sweep = w.ang + (u - 0.5) * 2.3 * (w.mirror ? -1 : 1);
-    const tipX = hero.x + Math.cos(sweep) * w.reach * 0.82;
-    const tipY = hero.y - DRYA_H * 0.40 + Math.sin(sweep) * w.reach * 0.62;
+    const ext = dryaWhipExtend(u);
+    const reachNow = w.reach * ext;
+    const ca = Math.cos(w.ang), sa = Math.sin(w.ang);
+    const baseX = hero.x + ca * 16;
+    const baseY = hero.y - DRYA_H * 0.46 + sa * 8;
+    const tipX = baseX + ca * reachNow;
+    const tipY = baseY + sa * reachNow;
     for (let j = 0; j < enemies.length; j++) {
       const e = enemies[j];
       if (e.dead || w.hitIds.has(e.id)) continue;
-      const dx = e.x - hero.x, dy = (e.y - e.info.h * 0.4) - (hero.y - DRYA_H * 0.40);
-      const d = Math.hypot(dx, dy);
-      if (d > w.reach + e.r) continue;
-      let da = Math.atan2(dy, dx) - sweep;
-      while (da > Math.PI) da -= Math.PI * 2;
-      while (da < -Math.PI) da += Math.PI * 2;
-      if (Math.abs(da) < 0.9 || d < 28) {
+      const dx = e.x - baseX, dy = (e.y - e.info.h * 0.4) - baseY;
+      const along = dx * ca + dy * sa;
+      const perp = -dx * sa + dy * ca;
+      const halfW = 22 + (e.r || 0);
+      if (along >= -10 && along <= reachNow + (e.r || 0) && Math.abs(perp) <= halfW) {
         w.hitIds.add(e.id);
         damageDryaEnemy(e, w.damage, hero.x, hero.y, w.knockback);
         spawnDryaBurst(tipX, tipY, 5, 0.7);
@@ -6817,22 +6819,31 @@ function drawDryaRing(behind) {
     drawSprite(ctx, img, pt.x, pt.y, { w, h, rot: pt.a * 0.6 });
   }
 }
+// Outward Thorn Whip (?v=dryawhip2): extend from ~15% to full reach, hold the crack, then retract.
+function dryaWhipExtend(u) {
+  if (u < 0.34) {
+    const k = u / 0.34;
+    return 0.15 + 0.85 * (1 - (1 - k) * (1 - k));
+  }
+  if (u < 0.58) return 1;
+  const k = (u - 0.58) / 0.42;
+  return 1 - 0.88 * k * k;
+}
 function drawDryaWhips() {
   const img = IMG.fxThornWhip;
   if (!img || !conservatoryKit.whips.length) return;
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   for (let i = 0; i < conservatoryKit.whips.length; i++) {
     const w = conservatoryKit.whips[i];
     const u = clamp(w.t / w.dur, 0, 1);
-    const sweep = w.ang + (u - 0.5) * 2.3 * (w.mirror ? -1 : 1);
-    // Crescent art opens toward its lower-left; rotate so the arc face leads the sweep, offset off Drya's body.
-    // Offset cleanly off Drya's body: the crescent sits ahead of her along the sweep, its near edge clear of her silhouette.
-    const size = w.reach * 1.30;
-    const h = size * (ih / iw);
-    const ox = hero.x + Math.cos(sweep) * w.reach * 0.98;
-    const oy = hero.y - DRYA_H * 0.40 + Math.sin(sweep) * w.reach * 0.74;
-    const alpha = u < 0.12 ? 0.55 + 0.45 * (u / 0.12) : 1 - 0.35 * ((u - 0.12) / 0.88);
-    drawSprite(ctx, img, ox, oy, { w: size, h, rot: sweep + Math.PI * 0.75, alpha: clamp(alpha, 0, 1), flipX: w.mirror });
+    const ext = dryaWhipExtend(u);
+    const len = Math.max(8, w.reach * 1.22 * ext);
+    const thick = Math.max(18, w.reach * 0.20);
+    const ca = Math.cos(w.ang), sa = Math.sin(w.ang);
+    const baseX = hero.x + ca * 16;
+    const baseY = hero.y - DRYA_H * 0.46 + sa * 8;
+    const crack = (u > 0.30 && u < 0.62) ? Math.sin(((u - 0.30) / 0.32) * Math.PI) * 0.07 : 0;
+    const alpha = u < 0.08 ? 0.45 + 0.55 * (u / 0.08) : (u > 0.86 ? 1 - 0.55 * ((u - 0.86) / 0.14) : 1);
+    drawSprite(ctx, img, baseX, baseY, { w: len, h: thick, anchorX: 0.01, anchorY: 0.5, angle: w.ang + crack, alpha: clamp(alpha, 0, 1) });
   }
 }
 function drawDryaSeeds(a, vx, vy) {
