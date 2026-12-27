@@ -124,6 +124,16 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
     cardDryaPollen: "./assets/card-drya-pollen-strip.png?v=conservatorymobs1",
     cardDryaBloom: "./assets/card-drya-bloom-strip.png?v=conservatorymobs1",
     cardElixir: "./assets/card-elixir-strip.png",
+    // Step 4: Overgrown Conservatory botanical traps + Briarbound captive Simps
+    briarSpikeIdle: "./assets/briar-spike-idle.png?v=conservatorytraps1",
+    briarSpikeWarn: "./assets/briar-spike-warn.png?v=conservatorytraps1",
+    briarSpikeBlade: "./assets/briar-spike-blade.png?v=conservatorytraps1",
+    briarDartEmitter: "./assets/briar-dart-emitter.png?v=conservatorytraps1",
+    briarDartBolt: "./assets/briar-dart-bolt.png?v=conservatorytraps1",
+    conservatorySimpCaptive: "./assets/conservatory-simp-captive.png?v=conservatorytraps1",
+    conservatorySimpAlly: "./assets/conservatory-simp-ally.png?v=conservatorytraps1",
+    cardConservatorySimpConsume: "./assets/card-conservatory-simp-consume-strip.png?v=conservatorytraps1",
+    cardConservatorySimpAlly: "./assets/card-conservatory-simp-ally-strip.png?v=conservatorytraps1",
   }),
 
   bakeHeights: Object.freeze({
@@ -361,7 +371,53 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
   // Remaining placeholder slots to light up step-by-step:
   enforcers: null,  // Next: Stage 3 Enforcers
   boss: null,       // Next: The Rot-Mother + Hybrid Gate
-  traps: null,      // Next: Stage 3 environmental traps
-  simps: null,      // Next: Stage 3 captive simps
+  // Step 4 (2026-12-27): Briar-Spike Grates + Thornbloom dart plants, same declarative schema,
+  // chamber-relative placements, phase loops, damage and cooldowns as Stage 2's frost spike grates and icicle-dart emitters.
+  traps: Object.freeze({
+    spikeRel: Object.freeze([
+      { room: "start", ox: -150, oy: -189, phase: 0.0 },
+      { room: "pocket_hatchery", ox: 130, oy: 278, phase: 1.0 },
+      { room: "start", ox: -150, oy: 211, phase: 2.0 },
+      { room: "start", ox: 250, oy: 211, phase: 3.0 },
+      { room: "c_nw", ox: -15, oy: 76, phase: 0.5 },
+      { room: "c_mid_c", ox: -7, oy: -73, phase: 1.5 },
+      { room: "boss_den", ox: -50, oy: -101, phase: 2.5 },
+      { room: "c_mid_s", ox: -255, oy: -62, phase: 3.5 },
+      { room: "c_sw", ox: 40, oy: -120, phase: 0.8 },
+      { room: "c_se", ox: -60, oy: 90, phase: 2.2 },
+    ]),
+    dartRel: Object.freeze([
+      { room: "start", ox: -290, oy: -229, dx: 1, dy: 0, phase: 0.0, volley: 2 },
+      { room: "start", ox: 330, oy: 231, dx: -1, dy: 0, phase: 2.0, volley: 1 },
+      { room: "c_mid_n", ox: -320, oy: -321, dx: 0, dy: 1, phase: 1.0, volley: 2 },
+      { room: "c_ne", ox: -276, oy: -268, dx: 0, dy: 1, phase: 3.0, volley: 1 },
+      { room: "boss_den", ox: 500, oy: -301, dx: -1, dy: 0, phase: 0.7, volley: 2 },
+      { room: "pocket_vault", ox: 200, oy: 88, dx: 0, dy: -1, phase: 2.6, volley: 1 },
+      { room: "c_sw", ox: -380, oy: -220, dx: 1, dy: 0, phase: 1.6, volley: 2 },
+      { room: "c_ne", ox: 440, oy: 160, dx: -1, dy: 0, phase: 0.3, volley: 1 },
+    ]),
+  }),
+
+  // Step 4 (2026-12-27): four Briarbound captive Simps in four non-start chambers; CONSUME or LET THEM SIMP
+  // (15 s companion granting FURY / HASTE / MAGNET / SHIELD), mirroring Stage 2's captive Simp loop.
+  simps: Object.freeze({
+    buffs: Object.freeze({
+      fury:   { id: "fury",   name: "FURY",   card: "15S COMPANION - FURY (+35% DMG)",    hud: "FURY +35% DMG" },
+      haste:  { id: "haste",  name: "HASTE",  card: "15S COMPANION - HASTE (+25% SPEED)", hud: "HASTE +25% SPEED" },
+      magnet: { id: "magnet", name: "MAGNET", card: "15S COMPANION - MAGNET (2.2X PULL)", hud: "MAGNET 2.2X PULL" },
+      shield: { id: "shield", name: "SHIELD", card: "15S COMPANION - SHIELD (-40% DMG)",  hud: "SHIELD -40% DMG" },
+    }),
+    defs: Object.freeze([
+      { id: "conservatory-simp-haste",  room: "c_mid_n", ox: 0,    oy: 120,  buff: "haste" },
+      { id: "conservatory-simp-fury",   room: "c_mid_s", ox: 0,    oy: -130, buff: "fury" },
+      { id: "conservatory-simp-magnet", room: "c_nw",    ox: 150,  oy: -40,  buff: "magnet" },
+      { id: "conservatory-simp-shield", room: "c_se",    ox: -140, oy: -60,  buff: "shield" },
+    ]),
+    rescueR: 62,
+    labelR: 190,
+    companionSec: 15,
+    captiveH: 92,
+    allyH: 96,
+  }),
   music: null,      // Audio always done last per owner preference
 });
