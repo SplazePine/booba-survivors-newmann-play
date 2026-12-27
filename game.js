@@ -6405,21 +6405,473 @@ function stepConservatory(dt) {
   const res = stageMap.resolveCircleCollision(nx, ny, HERO_RADIUS);
   hero.x = res.x; hero.y = res.y;
   if (mx < 0) hero.facing = -1; else if (mx > 0) hero.facing = 1;
+  if (moving) { conservatoryKit.aimX = dir.x; conservatoryKit.aimY = dir.y; }
+  else { conservatoryKit.aimX = hero.facing; conservatoryKit.aimY = 0; }
   hero.moving = moving;
   if (moving) hero.walkT += dt;
+  stepDryaAnim(dt);
+  stepConservatoryWeapons(dt);
   cam.follow(hero.x, hero.y - DRYA_H * 0.35);
   cam.pan(dt, 0, 0);
 }
-function drawDrya(hx, hy) {
-  const img = IMG.drya;
-  if (!img) return;
-  if (IMG.shadow) drawDecal(ctx, IMG.shadow, Math.round(hx), Math.round(hy) + 3, 46, 20, 0.55);
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const bob = hero.moving ? bobOffset(hero.walkT, 11, 2.2) : bobOffset(tick / 60, 2.2, 0.8);
-  const w = DRYA_H * iw / ih;
-  // Pure raw sprite: no tint, no flash, no rim, no outline.
-  drawSprite(ctx, img, hx, hy - Math.abs(bob), { w, h: DRYA_H, anchorY: 1, flipX: hero.facing < 0 });
+// ---------- Stage 3 Step 2: Drya walk cycle + bust bounce (?v=dryacombat1, 2026-12-26) ----------
+// Same Idle (12-frame ping-pong) and Run (12-frame distance-driven loop) structure Crimson and Vespera use, on Drya's own
+// Grok Imagine strips (660x821 cells, feet planted at y=811). The bust then gets a localized sprite-mesh bounce:
+// a soft idle breath, a two-beat jiggle locked to the stride, and a short impulse when she lashes or casts.
+const DRYA_CFG = IS_CONSERVATORY ? STAGE.hero : null;
+const DRYA_STRIP_FRAMES = 12;
+const DRYA_CELL_W = 660, DRYA_CELL_H = 821;
+const DRYA_STRIP_FOOT_Y = 811;
+const DRYA_STRIP_BODY_H = 786;            // run/idle content height inside a cell (top ~25 .. feet 811)
+const DRYA_PNG_BODY_FRAC = 1010 / 1024;   // hero-drya.png content height / image height
+const DRYA_RUN_STRIDE_PX = 150;
+const DRYA_IDLE_FPS = 9;
+// Bust centre measured on the packed cells: run u~0.53 v~0.27, idle u~0.51 v~0.26.
+const DRYA_BUST = { run: { u: 0.53, v: 0.27, ru: 0.16, rv: 0.10 }, idle: { u: 0.51, v: 0.26, ru: 0.17, rv: 0.10 } };
+const dryaAnim = {
+  idleT: 0, runPhase: 0, clip: "idle", frame: 0,
+  bounce: 0, bouncePhase: 0, impulse: 0, wasCast: false,
+};
+const conservatoryKit = {
+  wp: null,
+  mesh: null,
+  meshDrawn: 0,
+  castT: -1,
+  castDir: 1,
+  aimX: 1,
+  aimY: 0,
+  whipCd: 0.35,
+  seedCd: 0.55,
+  ringAngle: 0,
+  whips: [],        // active Thorn Whip sweeps
+  whipQueue: [],    // second mirrored sweep at higher tiers
+  seeds: [],        // active Seed Pod projectiles
+  ringPts: [],      // reusable Spore Ring orbit scratch
+  motes: [],        // venom-green leaf / spore motes (drawRect only)
+  whipsFired: 0,
+  seedsFired: 0,
+  whipCdMax: 1.05,
+  seedCdMax: 1.0,
+};
+
+function dryaStripReady() { return !!(IMG.dryaIdle && IMG.dryaRun); }
+function dryaIdleFrame() {
+  const n = DRYA_STRIP_FRAMES, span = (n - 1) * 2;
+  const k = Math.floor(dryaAnim.idleT * DRYA_IDLE_FPS) % span;
+  return k < n ? k : span - k;
 }
+function dryaRunFrame() {
+  const p = dryaAnim.runPhase - Math.floor(dryaAnim.runPhase);
+  return Math.min(DRYA_STRIP_FRAMES - 1, Math.floor(p * DRYA_STRIP_FRAMES));
+}
+function stepDryaAnim(dt) {
+  dryaAnim.idleT += dt;
+  if (hero.moving) {
+    const dist = Math.hypot(hero.x - hero.px, hero.y - hero.py);
+    dryaAnim.runPhase += dist / DRYA_RUN_STRIDE_PX;
+  }
+  const casting = conservatoryKit.castT >= 0;
+  if (casting && !dryaAnim.wasCast) dryaAnim.impulse = 1;
+  dryaAnim.wasCast = casting;
+  if (dryaAnim.impulse > 0) dryaAnim.impulse = Math.max(0, dryaAnim.impulse - dt * 3.2);
+}
+function applyDryaBustBounce(mesh, clip) {
+  const bust = DRYA_BUST[clip] || DRYA_BUST.idle;
+  const moving = !!hero.moving;
+  const stride = dryaAnim.runPhase * Math.PI * 4;
+  const breath = dryaAnim.idleT * 2.6;
+  const amp = moving ? 0.034 : 0.014;
+  const wave = moving ? Math.sin(stride) : Math.sin(breath);
+  const kick = dryaAnim.impulse * 0.028 * Math.sin(dryaAnim.impulse * Math.PI);
+  const bounce = amp * wave + kick;
+  dryaAnim.bounce = bounce;
+  dryaAnim.bouncePhase = moving ? stride : breath;
+  applyCageOffsets(mesh, (pt) => {
+    const du = (pt.u - bust.u) / bust.ru;
+    const dv = (pt.v - bust.v) / bust.rv;
+    const w = Math.exp(-(du * du + dv * dv));
+    if (w < 0.02) return null;
+    return { dx: (pt.u - bust.u) * bounce * 0.55 * w, dy: bounce * w };
+  });
+}
+
+function drawDrya(hx, hy) {
+  if (IMG.shadow) drawDecal(ctx, IMG.shadow, Math.round(hx), Math.round(hy) + 3, 52, 22, 0.56);
+  const flip = hero.facing < 0 ? -1 : 1;
+  if (!dryaStripReady()) {
+    const img = IMG.drya;
+    if (!img) return;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const bob = hero.moving ? bobOffset(hero.walkT, 11, 2.2) : bobOffset(tick / 60, 2.2, 0.8);
+    const w = DRYA_H * iw / ih;
+    if (!conservatoryKit.mesh) conservatoryKit.mesh = createMeshGrid(MESH_PRESETS.hero.cols, MESH_PRESETS.hero.rows);
+    const mesh = conservatoryKit.mesh;
+    mesh.source = { sx: 0, sy: 0, sw: iw, sh: ih };
+    resetMesh(mesh);
+    applyDryaBustBounce(mesh, "idle");
+    withTransform(ctx, hx, hy, 0, flip, 1, () => {
+      const st = drawDeformedSprite(ctx, img, mesh, { x: -w / 2, y: -DRYA_H - Math.abs(bob), w, h: DRYA_H }, { uvInsetPx: 1, clampUV: true });
+      conservatoryKit.meshDrawn = st && st.drawn ? st.drawn : 0;
+    });
+    return;
+  }
+  const running = !!hero.moving;
+  const sheet = running ? IMG.dryaRun : IMG.dryaIdle;
+  const frame = running ? dryaRunFrame() : dryaIdleFrame();
+  const clip = running ? "run" : "idle";
+  dryaAnim.clip = clip;
+  dryaAnim.frame = frame;
+  const dh = DRYA_H * DRYA_PNG_BODY_FRAC * DRYA_CELL_H / DRYA_STRIP_BODY_H;
+  const dw = dh * DRYA_CELL_W / DRYA_CELL_H;
+  const bottom = hy + (DRYA_CELL_H - DRYA_STRIP_FOOT_Y) * dh / DRYA_CELL_H;
+  const top = bottom - dh;
+  if (!conservatoryKit.mesh) conservatoryKit.mesh = createMeshGrid(MESH_PRESETS.hero.cols, MESH_PRESETS.hero.rows);
+  const mesh = conservatoryKit.mesh;
+  mesh.source = { sx: frame * DRYA_CELL_W, sy: 0, sw: DRYA_CELL_W, sh: DRYA_CELL_H };
+  resetMesh(mesh);
+  const t = combat.time;
+  const breathe = (running ? 0.016 : 0.014) * Math.sin(t * (running ? 7.5 : 2.6));
+  const swayBend = running ? 0.028 * Math.sin(hero.walkT * 10.5) : 0.016 * Math.sin(t * 2.1);
+  const leanAngle = running ? 0.026 * Math.sin(hero.walkT * 5.5) : 0.010 * Math.sin(t * 1.7);
+  applyBendSway(mesh, { angle: leanAngle, bend: swayBend, breathe, anchorY: 1 });
+  applyDryaBustBounce(mesh, clip);
+  if (conservatoryKit.castT >= 0) {
+    applySwingFollowThrough(mesh, { dirX: conservatoryKit.castDir * flip, intensity: 0.42, phase: conservatoryKit.castT, anchorY: 1 });
+  }
+  // Pure raw sprite: zero white outline, zero wash, zero tint, zero flash.
+  withTransform(ctx, hx, hy, 0, flip, 1, () => {
+    const st = drawDeformedSprite(ctx, sheet, mesh, { x: -dw / 2, y: top - hy, w: dw, h: dh }, { uvInsetPx: 1, clampUV: true });
+    conservatoryKit.meshDrawn = st && st.drawn ? st.drawn : 0;
+  });
+}
+
+// ---------- Stage 3 Step 2: Drya's Briar Queen combat kit (Thorn Whip, Seed Pods, Spore Ring) ----------
+function dryaWeaponDef(id) {
+  return (DRYA_CFG && DRYA_CFG.weaponConfig && DRYA_CFG.weaponConfig.weapons.find((w) => w.id === id)) || null;
+}
+function dryaWeaponLevel(id) {
+  if (!conservatoryKit.wp || !conservatoryKit.wp.hasWeapon(id)) return 0;
+  return conservatoryKit.wp.getWeaponLevel(id);
+}
+function dryaWeaponTier(id) {
+  const lv = dryaWeaponLevel(id);
+  return lv <= 0 ? 0 : clamp(lv, 1, 5);
+}
+function dryaWeaponStats(id) {
+  const def = dryaWeaponDef(id);
+  const lv = dryaWeaponLevel(id);
+  if (!def || lv <= 0) return null;
+  return resolveWeaponStats(def, lv, {});
+}
+function dryaWeaponVisual(id) {
+  const def = dryaWeaponDef(id);
+  if (!def) return { scale: 1, intensity: 0.4, palette: ["#eaffd0", "#7dffb0", "#1f6b38"] };
+  return resolveVisualProfile(def, Math.max(1, dryaWeaponTier(id)));
+}
+function grantDryaWeapon(id, targetLv) {
+  if (!conservatoryKit.wp || targetLv <= 0) return;
+  if (!conservatoryKit.wp.hasWeapon(id)) conservatoryKit.wp.applyPick({ kind: "weapon", targetId: id });
+  let guard = 0;
+  while (conservatoryKit.wp.getWeaponLevel(id) < Math.min(5, targetLv) && guard++ < 6) conservatoryKit.wp.levelUpWeapon(id);
+}
+function spawnDryaMote(x, y, vx, vy, size, color, life) {
+  if (conservatoryKit.motes.length >= 160) return;
+  conservatoryKit.motes.push({ x, y, vx, vy, size, color, t: 0, life });
+}
+function spawnDryaBurst(x, y, count, speedMul) {
+  const n = Math.min(20, count || 10);
+  const sp = speedMul || 1;
+  for (let i = 0; i < n; i++) {
+    const h1 = hash01(i * 19 + tick * 7, Math.round(x), Math.round(y));
+    const h2 = hash01(i * 31 + tick * 11, Math.round(y), Math.round(x));
+    const ang = (i / n) * Math.PI * 2 + (h1 - 0.5) * 0.45;
+    const spd = (55 + h2 * 115) * sp;
+    const col = i % 3 === 0 ? "#e8c36a" : i % 3 === 1 ? "#9be86a" : "#3fbf68";
+    spawnDryaMote(x, y, Math.cos(ang) * spd, Math.sin(ang) * spd, 2.2 + h1 * 2.6, col, 0.24 + h2 * 0.22);
+  }
+}
+function findNearestDryaEnemy(hx, hy, maxR) {
+  let best = null, bestD2 = maxR * maxR;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.dead) continue;
+    const dx = e.x - hx, dy = (e.y - e.info.h * 0.45) - hy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) { bestD2 = d2; best = e; }
+  }
+  return best;
+}
+function damageDryaEnemy(e, dmg, fromX, fromY, knockback) {
+  if (!e || e.dead) return;
+  const dir = norm(e.x - fromX, e.y - fromY);
+  e.hp -= dmg;
+  e.hurtT = 0.14;
+  e.kbVx = (e.kbVx || 0) + dir.x * (knockback || 0);
+  e.kbVy = (e.kbVy || 0) + dir.y * (knockback || 0);
+  if (e.hp <= 0) e.dead = true;
+}
+function dryaAimAngle() {
+  const sx = hero.x, sy = hero.y - DRYA_H * 0.46;
+  const tgt = findNearestDryaEnemy(sx, sy, 620);
+  if (tgt) return Math.atan2((tgt.y - tgt.info.h * 0.45) - sy, tgt.x - sx);
+  return Math.atan2(conservatoryKit.aimY, conservatoryKit.aimX);
+}
+function startThornWhip(ang, mirror) {
+  const st = dryaWeaponStats("whip");
+  if (!st) return;
+  const vis = dryaWeaponVisual("whip");
+  const reach = (st.reach || 118) * (st.area || 1) * (0.94 + 0.06 * (vis.scale || 1));
+  conservatoryKit.whips.push({
+    ang, mirror: !!mirror, t: 0, dur: st.duration || 0.3,
+    reach, tier: dryaWeaponTier("whip"),
+    damage: st.damage || 5, knockback: st.knockback || 170,
+    hitIds: new Set(),
+  });
+  conservatoryKit.whipsFired++;
+}
+function fireThornWhip() {
+  const st = dryaWeaponStats("whip");
+  if (!st) return;
+  const ang = dryaAimAngle();
+  startThornWhip(ang, false);
+  const swings = Math.max(1, Math.round(st.count || 1));
+  if (swings >= 2) conservatoryKit.whipQueue.push({ delay: 0.16, ang: ang + Math.PI });
+  conservatoryKit.castT = 0;
+  conservatoryKit.castDir = Math.cos(ang) < 0 ? -1 : 1;
+  spawnDryaBurst(hero.x + Math.cos(ang) * 46, hero.y - DRYA_H * 0.42 + Math.sin(ang) * 30, 5, 0.55);
+}
+function fireSeedPods() {
+  const st = dryaWeaponStats("seeds");
+  if (!st) return;
+  const vis = dryaWeaponVisual("seeds");
+  const count = Math.max(1, Math.round(st.count || 1));
+  const speed = st.speed || 470;
+  const range = (st.range || 470) * (st.area || 1);
+  const scale = (st.scale || 1) * (0.92 + 0.08 * (vis.scale || 1));
+  const sx = hero.x + conservatoryKit.aimX * 14;
+  const sy = hero.y - DRYA_H * 0.48;
+  const baseAng = dryaAimAngle();
+  const spread = count > 1 ? 0.16 : 0;
+  for (let i = 0; i < count; i++) {
+    const ang = baseAng + (i - (count - 1) * 0.5) * spread;
+    conservatoryKit.seeds.push({
+      x: sx, y: sy, px: sx, py: sy,
+      vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+      ang, travel: 0, maxRange: range, scale, speed,
+      damage: st.damage || 4, knockback: st.knockback || 150,
+      pierceLeft: Math.max(1, Math.round(st.pierce || 1)),
+      hitIds: new Set(), moteAcc: 0, rot: 0,
+    });
+  }
+  conservatoryKit.seedsFired += count;
+  conservatoryKit.castT = 0;
+  conservatoryKit.castDir = Math.cos(baseAng) < 0 ? -1 : 1;
+  spawnDryaBurst(sx + Math.cos(baseAng) * 18, sy + Math.sin(baseAng) * 18, 4, 0.5);
+}
+function stepConservatoryWeapons(dt) {
+  if (!conservatoryKit.wp) return;
+  if (conservatoryKit.castT >= 0) {
+    conservatoryKit.castT += dt;
+    if (conservatoryKit.castT >= 0.34) conservatoryKit.castT = -1;
+  }
+  // 1. Thorn Whip starter sweep (scales in reach, damage and look with level)
+  const whipSt = dryaWeaponStats("whip");
+  if (whipSt) {
+    conservatoryKit.whipCd -= dt;
+    conservatoryKit.whipCdMax = Math.max(0.22, whipSt.cooldown || 1.05);
+    if (conservatoryKit.whipCd <= 0) {
+      fireThornWhip();
+      conservatoryKit.whipCd = conservatoryKit.whipCdMax;
+    }
+  }
+  for (let i = conservatoryKit.whipQueue.length - 1; i >= 0; i--) {
+    const q = conservatoryKit.whipQueue[i];
+    q.delay -= dt;
+    if (q.delay <= 0) { startThornWhip(q.ang, true); conservatoryKit.whipQueue.splice(i, 1); }
+  }
+  for (let i = conservatoryKit.whips.length - 1; i >= 0; i--) {
+    const w = conservatoryKit.whips[i];
+    w.t += dt;
+    const u = clamp(w.t / w.dur, 0, 1);
+    const sweep = w.ang + (u - 0.5) * 2.3 * (w.mirror ? -1 : 1);
+    const tipX = hero.x + Math.cos(sweep) * w.reach * 0.82;
+    const tipY = hero.y - DRYA_H * 0.40 + Math.sin(sweep) * w.reach * 0.62;
+    for (let j = 0; j < enemies.length; j++) {
+      const e = enemies[j];
+      if (e.dead || w.hitIds.has(e.id)) continue;
+      const dx = e.x - hero.x, dy = (e.y - e.info.h * 0.4) - (hero.y - DRYA_H * 0.40);
+      const d = Math.hypot(dx, dy);
+      if (d > w.reach + e.r) continue;
+      let da = Math.atan2(dy, dx) - sweep;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      if (Math.abs(da) < 0.9 || d < 28) {
+        w.hitIds.add(e.id);
+        damageDryaEnemy(e, w.damage, hero.x, hero.y, w.knockback);
+        spawnDryaBurst(tipX, tipY, 5, 0.7);
+      }
+    }
+    if (w.t >= w.dur) conservatoryKit.whips.splice(i, 1);
+  }
+
+  // 2. Seed Pods auto-aimed volleys (gentle homing toward the nearest foe)
+  const seedSt = dryaWeaponStats("seeds");
+  if (seedSt) {
+    conservatoryKit.seedCd -= dt;
+    conservatoryKit.seedCdMax = Math.max(0.2, seedSt.cooldown || 1.0);
+    if (conservatoryKit.seedCd <= 0) {
+      fireSeedPods();
+      conservatoryKit.seedCd = conservatoryKit.seedCdMax;
+    }
+  }
+  for (let i = conservatoryKit.seeds.length - 1; i >= 0; i--) {
+    const s = conservatoryKit.seeds[i];
+    s.px = s.x; s.py = s.y;
+    const tgt = findNearestDryaEnemy(s.x, s.y, 260);
+    if (tgt) {
+      const want = Math.atan2((tgt.y - tgt.info.h * 0.45) - s.y, tgt.x - s.x);
+      let da = want - s.ang;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      s.ang += clamp(da, -3.2 * dt, 3.2 * dt);
+      s.vx = Math.cos(s.ang) * s.speed; s.vy = Math.sin(s.ang) * s.speed;
+    }
+    const stepX = s.vx * dt, stepY = s.vy * dt;
+    s.x += stepX; s.y += stepY;
+    s.travel += Math.hypot(stepX, stepY);
+    s.rot += dt * 6;
+    s.moteAcc += dt;
+    if (s.moteAcc >= 0.036) {
+      s.moteAcc = 0;
+      spawnDryaMote(s.x - Math.cos(s.ang) * 14, s.y - Math.sin(s.ang) * 14, -s.vx * 0.06, -s.vy * 0.06, 2.2 * s.scale, "#9be86a", 0.2);
+    }
+    let expired = false;
+    for (let j = 0; j < enemies.length; j++) {
+      const e = enemies[j];
+      if (e.dead || s.hitIds.has(e.id)) continue;
+      const hr = e.r + 14 * s.scale;
+      const dx = s.x - e.x, dy = s.y - (e.y - e.info.h * 0.44);
+      if (dx * dx + dy * dy <= hr * hr) {
+        s.hitIds.add(e.id);
+        damageDryaEnemy(e, s.damage, s.x - s.vx * 0.02, s.y - s.vy * 0.02, s.knockback);
+        spawnDryaBurst(s.x, s.y, 7, 0.8);
+        s.pierceLeft--;
+        if (s.pierceLeft <= 0) { expired = true; break; }
+      }
+    }
+    if (expired || s.travel >= s.maxRange || !isWalkableAt(s.x, s.y)) {
+      spawnDryaBurst(s.x, s.y, 6, 0.7);
+      conservatoryKit.seeds.splice(i, 1);
+    }
+  }
+
+  // 3. Spore Ring orbiting nightshade blossoms
+  const ringSt = dryaWeaponStats("spores");
+  conservatoryKit.ringPts.length = 0;
+  if (ringSt) {
+    const vis = dryaWeaponVisual("spores");
+    const count = Math.max(1, Math.round(ringSt.count || 3));
+    const reach = (ringSt.reach || 84) * (ringSt.area || 1);
+    conservatoryKit.ringAngle = (conservatoryKit.ringAngle + (ringSt.speed || 2.35) * dt) % (Math.PI * 2);
+    const cy = hero.y - DRYA_H * 0.34;
+    const sc = 0.92 + 0.14 * (vis.scale || 1);
+    for (let i = 0; i < count; i++) {
+      const a = conservatoryKit.ringAngle + (i / count) * Math.PI * 2;
+      conservatoryKit.ringPts.push({ x: hero.x + Math.cos(a) * reach, y: cy + Math.sin(a) * reach * 0.56, a, behind: Math.sin(a) < 0, scale: sc });
+      const pt = conservatoryKit.ringPts[i];
+      for (let j = 0; j < enemies.length; j++) {
+        const e = enemies[j];
+        if (e.dead || e.ringHitCd > 0) continue;
+        const dx = pt.x - e.x, dy = pt.y - (e.y - e.info.h * 0.44);
+        const hr = e.r + 18 * sc;
+        if (dx * dx + dy * dy <= hr * hr) {
+          e.ringHitCd = Math.max(0.18, ringSt.cooldown || 0.42);
+          damageDryaEnemy(e, ringSt.damage || 3, hero.x, hero.y, ringSt.knockback || 150);
+        }
+      }
+    }
+  }
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.ringHitCd > 0) e.ringHitCd = Math.max(0, e.ringHitCd - dt);
+  }
+
+  for (let i = conservatoryKit.motes.length - 1; i >= 0; i--) {
+    const m = conservatoryKit.motes[i];
+    m.t += dt;
+    m.x += m.vx * dt; m.y += m.vy * dt;
+    m.vx *= 0.94; m.vy *= 0.94;
+    if (m.t >= m.life) conservatoryKit.motes.splice(i, 1);
+  }
+}
+
+function drawDryaRing(behind) {
+  const img = IMG.fxSporeBlossom;
+  if (!img || !conservatoryKit.ringPts.length) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  for (let i = 0; i < conservatoryKit.ringPts.length; i++) {
+    const pt = conservatoryKit.ringPts[i];
+    if (pt.behind !== behind) continue;
+    const h = 34 * pt.scale;
+    const w = h * (iw / ih);
+    drawSprite(ctx, img, pt.x, pt.y, { w, h, rot: pt.a * 0.6 });
+  }
+}
+function drawDryaWhips() {
+  const img = IMG.fxThornWhip;
+  if (!img || !conservatoryKit.whips.length) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  for (let i = 0; i < conservatoryKit.whips.length; i++) {
+    const w = conservatoryKit.whips[i];
+    const u = clamp(w.t / w.dur, 0, 1);
+    const sweep = w.ang + (u - 0.5) * 2.3 * (w.mirror ? -1 : 1);
+    // Crescent art opens toward its lower-left; rotate so the arc face leads the sweep, offset off Drya's body.
+    // Offset cleanly off Drya's body: the crescent sits ahead of her along the sweep, its near edge clear of her silhouette.
+    const size = w.reach * 1.30;
+    const h = size * (ih / iw);
+    const ox = hero.x + Math.cos(sweep) * w.reach * 0.98;
+    const oy = hero.y - DRYA_H * 0.40 + Math.sin(sweep) * w.reach * 0.74;
+    const alpha = u < 0.12 ? 0.55 + 0.45 * (u / 0.12) : 1 - 0.35 * ((u - 0.12) / 0.88);
+    drawSprite(ctx, img, ox, oy, { w: size, h, rot: sweep + Math.PI * 0.75, alpha: clamp(alpha, 0, 1), flipX: w.mirror });
+  }
+}
+function drawDryaSeeds(a, vx, vy) {
+  const img = IMG.fxSeedPod;
+  if (!img || !conservatoryKit.seeds.length) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  for (let i = 0; i < conservatoryKit.seeds.length; i++) {
+    const s = conservatoryKit.seeds[i];
+    const lx = lerp(s.px, s.x, a), ly = lerp(s.py, s.y, a);
+    const w = 46 * s.scale;
+    const h = w * (ih / iw);
+    if (!inView(lx - w, ly - w, lx + w, ly + w, vx, vy, 40)) continue;
+    drawSprite(ctx, img, lx, ly, { w, h, rot: s.ang });
+  }
+}
+function drawDryaMotes() {
+  for (let i = 0; i < conservatoryKit.motes.length; i++) {
+    const m = conservatoryKit.motes[i];
+    const alpha = clamp(1 - m.t / m.life, 0, 1);
+    drawRect(ctx, m.x - m.size * 0.5, m.y - m.size * 0.5, m.size, m.size, m.color, alpha);
+  }
+}
+
+// ---------- Stage 3 Step 2: inner-corner vertical balustrade draw order ----------
+// A vertical railing run is one tall sprite-stack sorted by its BOTTOM end, so a vertical rail at an inner corner drew
+// over Drya whenever she stood flush beside it with her feet above that bottom. Split each vertical rail into short
+// slices and sort every slice by its own bottom, so the rail behind her (north of her feet) stays behind and only the
+// part south of her feet draws in front. Stage 3 only; Stages 1 and 2 keep their own render paths.
+const DRYA_RAIL_SLICE = 6;
+const dryaRailSlices = [];
+let dryaRailSliceCount = 0;
+function dryaRailSlice(r, y0, y1) {
+  let s = dryaRailSlices[dryaRailSliceCount];
+  if (!s) { s = { axis: "v", side: "", ax: 0, ay: 0, bx: 0, by: 0 }; dryaRailSlices[dryaRailSliceCount] = s; }
+  s.side = r.side; s.ax = r.ax; s.bx = r.bx; s.ay = y0; s.by = y1;
+  dryaRailSliceCount++;
+  return s;
+}
+
 function drawConservatoryMinimap(hx, hy) {
   const p = DRYA_PAL;
   if (minimapCache) drawSprite(ctx, minimapCache, MM_X - MM_PAD, MM_Y - MM_PAD, { anchorX: 0, anchorY: 0, w: MM_W + MM_PAD * 2, h: MM_H + MM_PAD * 2 });
@@ -6445,10 +6897,40 @@ function drawConservatoryHud() {
   drawBar(ctx, 20, 38, 252, 8, 0, { bg: p.xpBg || "rgba(5, 20, 12, 0.92)", fill: p.xpFill || "#9be86a" });
   nameTag(ctx, 20, 56, "LV 1 · DRYA", p.hudAccent || "#e8c36a", { font: "bold 10px Georgia, serif", align: "left" });
   nameTag(ctx, 272, 56, "STAGE III · CONSERVATORY", p.hudSub || "#9fdcb0", { font: "bold 9px Georgia, serif", align: "right" });
+
+  // Active Briar Queen weapon slot badges (emerald-and-gold), mirroring Vespera's Glacial HUD slots
+  const order = (DRYA_CFG && DRYA_CFG.weaponOrder) || ["whip", "seeds", "spores"];
+  const tierNames = (DRYA_CFG && DRYA_CFG.tierNames) || {};
+  const sprites = (DRYA_CFG && DRYA_CFG.weaponSprites) || {};
+  let wy = 74;
+  for (let i = 0; i < order.length; i++) {
+    const id = order[i];
+    const lv = dryaWeaponLevel(id);
+    const active = lv > 0;
+    const tier = dryaWeaponTier(id);
+    const label = (tierNames[id] && tierNames[id][active ? tier : 1]) || id.toUpperCase();
+    drawRect(ctx, 12, wy, 208, 24, "rgba(4, 16, 10, 0.86)", active ? 0.92 : 0.52);
+    drawStrokeRect(ctx, 12, wy, 208, 24, { color: active ? (p.hudBorder || "#b8923e") : "#2c4a34", width: active ? 1.2 : 0.9 });
+    const icon = sprites[id] ? IMG[sprites[id]] : null;
+    if (icon) {
+      const iw = icon.naturalWidth || icon.width, ih = icon.naturalHeight || icon.height;
+      const sc = Math.min(28 / iw, 17 / ih);
+      drawSprite(ctx, icon, 27, wy + 12, { w: iw * sc, h: ih * sc, alpha: active ? 1 : 0.32 });
+    }
+    nameTag(ctx, 44, wy + 12, label, active ? (p.hudAccent || "#e8c36a") : "#5f7f68", { font: "bold 9px Georgia, serif", align: "left" });
+    nameTag(ctx, 212, wy + 12, active ? "LV " + lv : "LOCKED", active ? "#9be86a" : "#4d6656", { font: "bold 9px Georgia, serif", align: "right" });
+    if (active && (id === "whip" || id === "seeds")) {
+      const cd = id === "whip" ? conservatoryKit.whipCd : conservatoryKit.seedCd;
+      const cdMax = id === "whip" ? conservatoryKit.whipCdMax : conservatoryKit.seedCdMax;
+      const frac = clamp(1 - cd / Math.max(0.01, cdMax), 0, 1);
+      drawBar(ctx, 44, wy + 19, 128, 2.5, frac, { bg: "rgba(6, 26, 14, 0.9)", fill: "#7dffb0" });
+    }
+    wy += 28;
+  }
   const mm = Math.floor(combat.time / 60), ss = Math.floor(combat.time % 60);
   drawRect(ctx, VIEW_W / 2 - 130, 12, 260, 26, p.hudBg || "rgba(4, 16, 10, 0.84)");
   drawStrokeRect(ctx, VIEW_W / 2 - 130, 12, 260, 26, { color: p.hudBorder || "#b8923e", width: 1.2 });
-  nameTag(ctx, VIEW_W / 2, 25, "DRYA   " + mm + ":" + String(ss).padStart(2, "0") + "   THE BRIAR QUEEN", p.hudAccent || "#e8c36a", { font: "bold 11px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 25, "DRYA   " + mm + ":" + String(ss).padStart(2, "0") + "   THE BRIAR QUEEN" + (WEAPONS_ALL_PARAM ? "   FULL KIT" : ""), p.hudAccent || "#e8c36a", { font: "bold 11px Georgia, serif" });
 }
 function renderConservatory(alpha) {
   const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
@@ -6465,6 +6947,7 @@ function renderConservatory(alpha) {
       draws += drawGoldAbyss(vx, vy);
       draws += drawFloorCached(vx, vy);
       drawPostShadows(vx, vy);
+      dryaRailSliceCount = 0;
       _renderCount = 0;
       const pushItem = (kind, sy, ref) => {
         let it = _renderPool[_renderCount];
@@ -6479,7 +6962,14 @@ function renderConservatory(alpha) {
         const x0 = Math.min(r.ax, r.bx), x1 = Math.max(r.ax, r.bx);
         const y0 = Math.min(r.ay, r.by), y1 = Math.max(r.ay, r.by);
         if (!inView(x0 - 40, y0 - POST_H - 20, x1 + 40, y1 + 20, vx, vy, 60)) continue;
-        pushItem("rope", r.axis === "h" ? r.ay - 0.5 : y1 - 0.5, r);
+        if (r.axis === "v" && y1 - y0 > DRYA_RAIL_SLICE) {
+          for (let sy0 = y0; sy0 < y1 - 0.5; sy0 += DRYA_RAIL_SLICE) {
+            const sy1 = Math.min(y1, sy0 + DRYA_RAIL_SLICE);
+            pushItem("rope", sy1 - 0.5, dryaRailSlice(r, sy0, sy1));
+          }
+        } else {
+          pushItem("rope", r.axis === "h" ? r.ay - 0.5 : y1 - 0.5, r);
+        }
       }
       for (let i = 0; i < posts.length; i++) {
         const p = posts[i];
@@ -6491,9 +6981,12 @@ function renderConservatory(alpha) {
       for (const it of sortByY(_renderItems, (d) => d.sy)) {
         if (it.kind === "rope") drawRope(it.r);
         else if (it.kind === "post") drawPost(it.p);
-        else drawDrya(hx, hy);
+        else { drawDryaRing(true); drawDrya(hx, hy); drawDryaRing(false); }
         draws++;
       }
+      drawDryaWhips();
+      drawDryaSeeds(a, vx, vy);
+      drawDryaMotes();
     });
     drawConservatoryHud();
     drawConservatoryMinimap(hx, hy);
@@ -6510,9 +7003,23 @@ function bootConservatory() {
   bakeFloorTile();
   bakeCombatSprites();
   bakeAbyssArt();
+  hero.maxHp = (DRYA_CFG && DRYA_CFG.maxHp) || 20;
+  hero.hp = hero.maxHp;
   hero.x = hero.px = stageMap.start.x;
   hero.y = hero.py = stageMap.start.y;
   hero.vx = 0; hero.vy = 0; hero.facing = 1; hero.moving = false;
+  conservatoryKit.aimX = 1; conservatoryKit.aimY = 0;
+  conservatoryKit.wp = DRYA_CFG && DRYA_CFG.weaponConfig ? createWeaponProgression(DRYA_CFG.weaponConfig) : null;
+  if (conservatoryKit.wp) {
+    const forcedLv = (WEAPON_LV_PARAM !== null && Number.isFinite(Number(WEAPON_LV_PARAM))) ? clamp(Math.round(Number(WEAPON_LV_PARAM)), 1, 5) : null;
+    const starter = (DRYA_CFG && DRYA_CFG.starterWeapon) || "whip";
+    grantDryaWeapon(starter, WEAPONS_ALL_PARAM ? (forcedLv || 3) : (forcedLv || 1));
+    if (WEAPONS_ALL_PARAM) {
+      const kitLv = forcedLv || 3;
+      grantDryaWeapon("seeds", kitLv);
+      grantDryaWeapon("spores", kitLv);
+    }
+  }
   cam.jumpTo(hero.x, hero.y - DRYA_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
@@ -6914,6 +7421,17 @@ if (typeof window !== "undefined") {
       const r = roles.takeDamage(b.id, 1, { knockbackX: 0, knockbackY: 0, stagger: b.actor.poise + 25 }); b.hp = r.hp;
       b.hp = b.actor.hp;
       return { state: b.actor.state, armor: armorOf(b), hp: b.hp };
+    },
+    conservatoryCombat() {
+      if (!IS_CONSERVATORY) return null;
+      return {
+        clip: dryaAnim.clip, frame: dryaAnim.frame, bounce: +dryaAnim.bounce.toFixed(4), strips: dryaStripReady(),
+        meshDrawn: conservatoryKit.meshDrawn,
+        weapons: { whip: dryaWeaponLevel("whip"), seeds: dryaWeaponLevel("seeds"), spores: dryaWeaponLevel("spores") },
+        whips: conservatoryKit.whips.length, seeds: conservatoryKit.seeds.length, ring: conservatoryKit.ringPts.length,
+        whipsFired: conservatoryKit.whipsFired, seedsFired: conservatoryKit.seedsFired,
+        hero: { x: hero.x, y: hero.y, facing: hero.facing, moving: hero.moving },
+      };
     },
     moveHeroTo(x, y) {
       const r = stageMap.resolveCircleCollision(Number(x), Number(y), HERO_RADIUS);

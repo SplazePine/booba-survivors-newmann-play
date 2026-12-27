@@ -329,8 +329,8 @@
     {
       "id": "src.heroDrya",
       "path": "sources/hero-drya.png",
-      "sha256": "7d1fbfb50d5260bc82f1d8a63a84ff34e9eb11862f5becf05e74be47f6c82c40",
-      "description": "Drya hero sprite v2: Grok Imagine full-body Briar Queen on flat grey, clean transparent cutout placed on 1024x1024 RGBA canvas matching hero.png"
+      "sha256": "747f3bf073ad2bb7014b50f5cf10d3fb850c8288106977308933c608973aea73",
+      "description": "Drya hero sprite upgraded for walk/bounce (?v=dryacombat1): built-in Grok Imagine full-body Briar Queen with Crimson/Vespera-scale bust, emerald-black hair, nightshade-and-thorn crown, living thorny vines, glowing botanical hands; magenta background removed with Sprite Maker v1.2 cut-prop and despilled, trimmed onto a 1024x1024 transparent canvas"
     },
     {
       "id": "src.waifuDrya",
@@ -1449,6 +1449,36 @@
       "path": "sources/balustrade-conservatory-rail-v-raw.jpg",
       "sha256": "148ab520f9fde2d1a3a263871079f18b51f5ac29bf9e2a90c0102e2877bb90a7",
       "description": "Stage 3 Wrought-Iron Briar Balustrade vertical rail: solid dark iron side rail with briar vines and emerald and crimson roses, built-in Grok Imagine from approved Border #1; cut via Sprite Maker v1.2 cutProp"
+    },
+    {
+      "id": "src.dryaIdleStrip",
+      "path": "sources/drya-idle-strip.png",
+      "sha256": "4106738669d58e954a24f503d0501b0e416f42e84f1fc7c34990652f95904dc6",
+      "description": "Drya idle strip: 12 frames (video frames 1..45 step 4) from a built-in Grok Imagine Video idle loop of the upgraded Drya, each cut with Sprite Maker v1.2 cut-prop and despilled, aligned on a shared foot anchor (y=811) and torso centre, packed into 7920x821 (12 cells of 660x821) so Sprite Maker can decode it"
+    },
+    {
+      "id": "src.dryaRunStrip",
+      "path": "sources/drya-run-strip.png",
+      "sha256": "2e99ca8713a9fb085860b5cbcee2abad44c5fae5da31e2826b75e83273aa0a38",
+      "description": "Drya run/walk strip: 12 frames (video frames 32,36,41,45,49,54,58,62,67,71,75,80) of one walk cycle from a built-in Grok Imagine Video of the upgraded Drya, each cut with Sprite Maker v1.2 cut-prop and despilled, scale-normalised and aligned on a shared foot anchor (y=811) and torso centre, packed into 7920x821 (12 cells of 660x821)"
+    },
+    {
+      "id": "src.fxThornWhip",
+      "path": "sources/fx-thorn-whip.png",
+      "sha256": "cf0e79d3f6eb5195cf219cbf09c5276d293048111a1783d2a01aeeb766de23ec",
+      "description": "Thorn Whip VFX: built-in Grok Imagine painted barbed briar vine crescent with crimson roses and venom-green glow on magenta, cut with Sprite Maker v1.2 cut-prop and despilled"
+    },
+    {
+      "id": "src.fxSeedPod",
+      "path": "sources/fx-seed-pod.png",
+      "sha256": "a317ed829f56b8d99a2a4bafd0399d36405123eb33ecd74755dd7507487f5e73",
+      "description": "Seed Pods projectile VFX: built-in Grok Imagine painted emerald-and-gold seed pod bolt with venom-green core on magenta, cut with Sprite Maker v1.2 cut-prop and despilled"
+    },
+    {
+      "id": "src.fxSporeBlossom",
+      "path": "sources/fx-spore-blossom.png",
+      "sha256": "a54605edf520367099e7b1c824657a6e2569da5b2e53a7dae18dea1c7ff0cbb1",
+      "description": "Spore Ring blossom VFX: built-in Grok Imagine painted bioluminescent nightshade blossom with thorny tendrils on magenta, cut with Sprite Maker v1.2 cut-prop and despilled"
     }
   ],
   "steps": [
@@ -6236,6 +6266,65 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "adopt.dryaIdleStrip",
+      "op": "adopt",
+      "in": [
+        "src.dryaIdleStrip"
+      ],
+      "out": "dryaIdleStrip",
+      "params": {
+        "expectAlpha": true,
+        "expectWidth": 7920,
+        "expectHeight": 821
+      }
+    },
+    {
+      "id": "adopt.dryaRunStrip",
+      "op": "adopt",
+      "in": [
+        "src.dryaRunStrip"
+      ],
+      "out": "dryaRunStrip",
+      "params": {
+        "expectAlpha": true,
+        "expectWidth": 7920,
+        "expectHeight": 821
+      }
+    },
+    {
+      "id": "adopt.fxThornWhip",
+      "op": "adopt",
+      "in": [
+        "src.fxThornWhip"
+      ],
+      "out": "fxThornWhip",
+      "params": {
+        "expectAlpha": true
+      }
+    },
+    {
+      "id": "adopt.fxSeedPod",
+      "op": "adopt",
+      "in": [
+        "src.fxSeedPod"
+      ],
+      "out": "fxSeedPod",
+      "params": {
+        "expectAlpha": true
+      }
+    },
+    {
+      "id": "adopt.fxSporeBlossom",
+      "op": "adopt",
+      "in": [
+        "src.fxSporeBlossom"
+      ],
+      "out": "fxSporeBlossom",
+      "params": {
+        "expectAlpha": true
+      }
     }
   ],
   "outputs": [
@@ -7523,6 +7612,31 @@
       "file": "assets/balustrade-conservatory-rail-v.png",
       "from": "balustradeConservatoryRailV",
       "kind": "generated"
+    },
+    {
+      "file": "assets/drya-idle-strip.png",
+      "from": "dryaIdleStrip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/drya-run-strip.png",
+      "from": "dryaRunStrip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/fx-thorn-whip.png",
+      "from": "fxThornWhip",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/fx-seed-pod.png",
+      "from": "fxSeedPod",
+      "kind": "declared-source"
+    },
+    {
+      "file": "assets/fx-spore-blossom.png",
+      "from": "fxSporeBlossom",
+      "kind": "declared-source"
     }
   ],
   "listing": {
