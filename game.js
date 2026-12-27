@@ -6389,16 +6389,48 @@ const DRYA_PAL = STAGE.palette;
 const conservatory = { floorTiles: 0 };
 function stepConservatory(dt) {
   tick++;
+  trackMusicPointer();
+  trackLevelUpPointer();
+  if (mode === 'levelup') {
+    if (input.pressed('pick1')) { pickDryaCard(0); return; }
+    if (input.pressed('pick2')) { pickDryaCard(1); return; }
+    if (input.pressed('pick3')) { pickDryaCard(2); return; }
+    if (luPointer.clicked) {
+      const { x, y } = luPointer.clicked; luPointer.clicked = null;
+      const cards = conservatoryRun.cards || [];
+      for (let i = 0; i < cards.length; i++) {
+        const r = levelCardRect(i);
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { pickDryaCard(i); return; }
+      }
+    }
+    return;
+  }
+  if (mode === 'over') {
+    if (input.pressed('pick1') || input.pressed('retry')) { retryConservatoryRun(); return; }
+    if (luPointer.clicked) {
+      const { x, y } = luPointer.clicked; luPointer.clicked = null;
+      if (x >= VIEW_W / 2 - 120 && x <= VIEW_W / 2 + 120 && y >= 280 && y <= 326) retryConservatoryRun();
+    }
+    return;
+  }
+  if (conservatoryRun.hitstopT > 0) {
+    conservatoryRun.hitstopT = Math.max(0, conservatoryRun.hitstopT - dt);
+    return;
+  }
   combat.time += dt;
+  if (conservatoryRun.heroIframe > 0) conservatoryRun.heroIframe = Math.max(0, conservatoryRun.heroIframe - dt);
+  if (conservatoryRun.heroHurtT > 0) conservatoryRun.heroHurtT = Math.max(0, conservatoryRun.heroHurtT - dt);
+  if (conservatoryRun.bannerT > 0) conservatoryRun.bannerT = Math.max(0, conservatoryRun.bannerT - dt);
   hero.px = hero.x; hero.py = hero.y;
   prevCamX = cam.x; prevCamY = cam.y;
   const mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
   const my = (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
   const dir = norm(mx, my);
   const moving = dir.len > 0;
+  const moveSpd = HERO_SPEED * (1 + dryaPassiveMods().moveSpeed);
   const k = 1 - Math.exp(-(moving ? 18 : 24) * dt);
-  hero.vx = lerp(hero.vx, dir.x * HERO_SPEED, k);
-  hero.vy = lerp(hero.vy, dir.y * HERO_SPEED, k);
+  hero.vx = lerp(hero.vx, dir.x * moveSpd, k);
+  hero.vy = lerp(hero.vy, dir.y * moveSpd, k);
   if (!moving && Math.abs(hero.vx) < 1 && Math.abs(hero.vy) < 1) { hero.vx = 0; hero.vy = 0; }
   const nx = clamp(hero.x + hero.vx * dt, HERO_RADIUS, MAP_W - HERO_RADIUS);
   const ny = clamp(hero.y + hero.vy * dt, HERO_RADIUS, MAP_H - HERO_RADIUS);
@@ -6410,7 +6442,14 @@ function stepConservatory(dt) {
   hero.moving = moving;
   if (moving) hero.walkT += dt;
   stepDryaAnim(dt);
+  stepConservatorySpawns(dt);
+  stepConservatoryEnemies(dt);
   stepConservatoryWeapons(dt);
+  stepConservatoryPickups(dt);
+  for (let i = conservatoryRun.popups.length - 1; i >= 0; i--) {
+    conservatoryRun.popups[i].t += dt;
+    if (conservatoryRun.popups[i].t >= 0.78) conservatoryRun.popups.splice(i, 1);
+  }
   cam.follow(hero.x, hero.y - DRYA_H * 0.35);
   cam.pan(dt, 0, 0);
 }
@@ -6555,13 +6594,27 @@ function dryaWeaponLevel(id) {
 }
 function dryaWeaponTier(id) {
   const lv = dryaWeaponLevel(id);
-  return lv <= 0 ? 0 : clamp(lv, 1, 5);
+  if (lv <= 0) return 0;
+  return dryaWeaponEvolved(id) ? 6 : clamp(lv, 1, 5);
 }
 function dryaWeaponStats(id) {
   const def = dryaWeaponDef(id);
   const lv = dryaWeaponLevel(id);
   if (!def || lv <= 0) return null;
-  return resolveWeaponStats(def, lv, {});
+  const mods = dryaPassiveMods();
+  let st = null;
+  if (dryaWeaponEvolved(id) && DRYA_CFG && DRYA_CFG.weaponConfig && DRYA_CFG.weaponConfig.recipes) {
+    const rec = DRYA_CFG.weaponConfig.recipes.find((r) => r.baseWeapon === id);
+    if (rec && rec.evolvedStats) st = { ...rec.evolvedStats };
+  }
+  if (!st) st = resolveWeaponStats(def, lv, {});
+  const out = { ...st };
+  out.damage = Math.max(1, Math.round((out.damage || 1) * (1 + mods.might)));
+  out.cooldown = Math.max(0.18, (out.cooldown || 0.8) / (1 + mods.haste));
+  out.area = (out.area || 1) * (1 + mods.area);
+  if (out.knockback) out.knockback = Math.round(out.knockback * (1 + (mods.knockback || 0)));
+  if (id === 'seeds' && out.pierce) out.pierce = Math.round(out.pierce) + (mods.pierce || 0);
+  return out;
 }
 function dryaWeaponVisual(id) {
   const def = dryaWeaponDef(id);
@@ -6604,11 +6657,28 @@ function findNearestDryaEnemy(hx, hy, maxR) {
 function damageDryaEnemy(e, dmg, fromX, fromY, knockback) {
   if (!e || e.dead) return;
   const dir = norm(e.x - fromX, e.y - fromY);
-  e.hp -= dmg;
+  const amount = Math.max(1, Math.round(dmg));
+  e.hp -= amount;
   e.hurtT = 0.14;
-  e.kbVx = (e.kbVx || 0) + dir.x * (knockback || 0);
-  e.kbVy = (e.kbVy || 0) + dir.y * (knockback || 0);
-  if (e.hp <= 0) e.dead = true;
+  const resist = (DRYA_ENEMIES && DRYA_ENEMIES.knockbackResist && DRYA_ENEMIES.knockbackResist[e.role]) || 0;
+  const kb = (knockback || 0) * (1 - resist);
+  e.kbVx = (e.kbVx || 0) + dir.x * kb;
+  e.kbVy = (e.kbVy || 0) + dir.y * kb;
+  conservatoryRun.hitstopT = Math.max(conservatoryRun.hitstopT, 0.022);
+  const hh = (e.info && e.info.h) ? e.info.h : 70;
+  dryaPopup(e.x + (E.rng() - 0.5) * 18, e.y - hh * 0.75, '-' + amount, '#d8ffd0');
+  spawnDryaBurst(e.x, e.y - hh * 0.45, 7, 0.85);
+  if (e.hp <= 0) {
+    e.dead = true;
+    conservatoryRun.kills++;
+    spawnDryaBurst(e.x, e.y - hh * 0.45, 15, 1.3);
+    const xpVal = (e.info && e.info.xp) || 1;
+    const gemKey = xpVal >= 5 ? 'gemGold' : xpVal >= 2 ? 'gemPurple' : 'gemGreen';
+    conservatoryRun.gems.push({ kind: 'xp', x: e.x, y: e.y - 6, xp: xpVal, sprite: gemKey, age: 0 });
+    if (E.rng() < 0.065 && hero.hp < hero.maxHp) {
+      conservatoryRun.gems.push({ kind: 'heal', x: e.x + 12, y: e.y - 4, heal: 4, sprite: 'healChalice', age: 0 });
+    }
+  }
 }
 function dryaAimAngle() {
   const sx = hero.x, sy = hero.y - DRYA_H * 0.46;
@@ -6902,11 +6972,11 @@ function drawConservatoryHud() {
   drawRect(ctx, 12, 12, 268, 56, p.hudBg || "rgba(4, 16, 10, 0.84)");
   drawStrokeRect(ctx, 12, 12, 268, 56, { color: p.hudBorder || "#b8923e", width: 1.4 });
   drawStrokeRect(ctx, 14, 14, 264, 52, { color: p.hudInnerBorder || "#2c6b40", width: 0.8 });
-  const maxHp = STAGE.hero.maxHp || 20;
-  drawBar(ctx, 20, 19, 252, 14, 1, { bg: p.hpBg || "rgba(6, 26, 14, 0.94)", fill: p.hpFill || "#3fbf68" });
-  nameTag(ctx, 146, 26, maxHp + " / " + maxHp, p.hpText || "#ecfff2", { font: "bold 10px Georgia, serif" });
-  drawBar(ctx, 20, 38, 252, 8, 0, { bg: p.xpBg || "rgba(5, 20, 12, 0.92)", fill: p.xpFill || "#9be86a" });
-  nameTag(ctx, 20, 56, "LV 1 · DRYA", p.hudAccent || "#e8c36a", { font: "bold 10px Georgia, serif", align: "left" });
+  const xs = conservatoryRun.xp ? conservatoryRun.xp.snapshot() : { level: 1, progress: 0 };
+  drawBar(ctx, 20, 19, 252, 14, hero.maxHp > 0 ? hero.hp / hero.maxHp : 0, { bg: p.hpBg || "rgba(6, 26, 14, 0.94)", fill: p.hpFill || "#3fbf68" });
+  nameTag(ctx, 146, 26, Math.ceil(hero.hp) + " / " + hero.maxHp, p.hpText || "#ecfff2", { font: "bold 10px Georgia, serif" });
+  drawBar(ctx, 20, 38, 252, 8, xs.progress || 0, { bg: p.xpBg || "rgba(5, 20, 12, 0.92)", fill: p.xpFill || "#9be86a" });
+  nameTag(ctx, 20, 56, "LV " + xs.level + " · K " + conservatoryRun.kills, p.hudAccent || "#e8c36a", { font: "bold 10px Georgia, serif", align: "left" });
   nameTag(ctx, 272, 56, "STAGE III · CONSERVATORY", p.hudSub || "#9fdcb0", { font: "bold 9px Georgia, serif", align: "right" });
 
   // Active Briar Queen weapon slot badges (emerald-and-gold), mirroring Vespera's Glacial HUD slots
@@ -6941,9 +7011,31 @@ function drawConservatoryHud() {
   const mm = Math.floor(combat.time / 60), ss = Math.floor(combat.time % 60);
   drawRect(ctx, VIEW_W / 2 - 130, 12, 260, 26, p.hudBg || "rgba(4, 16, 10, 0.84)");
   drawStrokeRect(ctx, VIEW_W / 2 - 130, 12, 260, 26, { color: p.hudBorder || "#b8923e", width: 1.2 });
-  nameTag(ctx, VIEW_W / 2, 25, "DRYA   " + mm + ":" + String(ss).padStart(2, "0") + "   THE BRIAR QUEEN" + (WEAPONS_ALL_PARAM ? "   FULL KIT" : ""), p.hudAccent || "#e8c36a", { font: "bold 11px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 25, "DRYA   " + mm + ":" + String(ss).padStart(2, "0") + "   FOES " + enemies.length + (WEAPONS_ALL_PARAM ? "   FULL KIT" : ""), p.hudAccent || "#e8c36a", { font: "bold 11px Georgia, serif" });
+  const passIds = ["sap", "growth", "vines", "venom", "ward", "barbs", "pollen", "bloom"];
+  const passNames = { sap: "LIVING SAP", growth: "WILD GROWTH", vines: "WINDRUNNER VINES", venom: "NIGHTSHADE VENOM", ward: "BRIAR WARD", barbs: "BARBED BRIARS", pollen: "GOLDEN POLLEN", bloom: "BLOOM CANOPY" };
+  let py = wy;
+  if (conservatoryKit.wp) {
+    for (let i = 0; i < passIds.length; i++) {
+      const id = passIds[i];
+      const lv = conservatoryKit.wp.getPassiveLevel(id) || 0;
+      if (lv <= 0) continue;
+      drawRect(ctx, 12, py, 208, 20, "rgba(4, 16, 10, 0.82)");
+      drawStrokeRect(ctx, 12, py, 208, 20, { color: "#b8923e", width: 1 });
+      nameTag(ctx, 20, py + 10, passNames[id], "#e8c36a", { font: "bold 8px Georgia, serif", align: "left" });
+      nameTag(ctx, 212, py + 10, "LV " + lv, "#9be86a", { font: "bold 8px Georgia, serif", align: "right" });
+      py += 22;
+    }
+  }
+  if (conservatoryRun.bannerT > 0 && conservatoryRun.bannerText && mode !== "levelup") {
+    const ba = clamp(conservatoryRun.bannerT / 0.4, 0, 1);
+    drawRect(ctx, VIEW_W / 2 - 200, 48, 400, 26, "rgba(4, 16, 10, 0.9)", ba);
+    drawStrokeRect(ctx, VIEW_W / 2 - 200, 48, 400, 26, { color: "#e8c36a", width: 1.3 });
+    nameTag(ctx, VIEW_W / 2, 61, conservatoryRun.bannerText, "#ecfff2", { font: "bold 12px Georgia, serif" });
+  }
 }
 function renderConservatory(alpha) {
+  cardRenderCount++;
   const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
   const hx = lerp(hero.px, hero.x, a), hy = lerp(hero.py, hero.y, a);
   const cx = lerp(prevCamX, cam.x, a), cy = lerp(prevCamY, cam.y, a);
@@ -6958,6 +7050,9 @@ function renderConservatory(alpha) {
       draws += drawGoldAbyss(vx, vy);
       draws += drawFloorCached(vx, vy);
       drawPostShadows(vx, vy);
+      drawConservatoryTelegraphs(vx, vy);
+      drawConservatoryGems(vx, vy);
+      drawConservatoryAfterimages(vx, vy);
       dryaRailSliceCount = 0;
       _renderCount = 0;
       const pushItem = (kind, sy, ref) => {
@@ -6966,6 +7061,7 @@ function renderConservatory(alpha) {
         it.kind = kind; it.sy = sy; it.r = null; it.p = null; it.tr = null; it.a = null; it.e = null;
         if (kind === "rope") it.r = ref;
         else if (kind === "post") it.p = ref;
+        else if (kind === "enemy") it.e = ref;
         _renderItems[_renderCount++] = it;
       };
       for (let i = 0; i < ropes.length; i++) {
@@ -6987,20 +7083,31 @@ function renderConservatory(alpha) {
         if (!inView(p.x - 60, p.y - POST_H - 20, p.x + 60, p.y + 20, vx, vy, 60)) continue;
         pushItem("post", p.y, p);
       }
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        if (!inView(e.x - 80, e.y - 160, e.x + 80, e.y + 40, vx, vy, 40)) continue;
+        pushItem("enemy", e.y, e);
+      }
       pushItem("hero", hy, null);
       _renderItems.length = _renderCount;
       for (const it of sortByY(_renderItems, (d) => d.sy)) {
         if (it.kind === "rope") drawRope(it.r);
         else if (it.kind === "post") drawPost(it.p);
+        else if (it.kind === "enemy") drawConservatoryEnemy(it.e, a);
         else { drawDryaRing(true); drawDrya(hx, hy); drawDryaRing(false); }
         draws++;
       }
       drawDryaWhips();
       drawDryaSeeds(a, vx, vy);
+      drawConservatoryOrbs(a, vx, vy);
       drawDryaMotes();
+      if (conservatoryRun.popups.length) drawPopups(ctx, conservatoryRun.popups);
     });
     drawConservatoryHud();
     drawConservatoryMinimap(hx, hy);
+    if (mode === "levelup") drawDryaLevelUpCards();
+    if (mode === "over") drawDryaDeathChoice();
   });
   stats.frames++;
   stats.drawCount = draws;
@@ -7020,6 +7127,8 @@ function bootConservatory() {
   hero.y = hero.py = stageMap.start.y;
   hero.vx = 0; hero.vy = 0; hero.facing = 1; hero.moving = false;
   conservatoryKit.aimX = 1; conservatoryKit.aimY = 0;
+  conservatoryRun.xp = createXp({});
+  conservatoryRun.spawnT = 1.0;
   conservatoryKit.wp = DRYA_CFG && DRYA_CFG.weaponConfig ? createWeaponProgression(DRYA_CFG.weaponConfig) : null;
   if (conservatoryKit.wp) {
     const forcedLv = (WEAPON_LV_PARAM !== null && Number.isFinite(Number(WEAPON_LV_PARAM))) ? clamp(Math.round(Number(WEAPON_LV_PARAM)), 1, 5) : null;
@@ -7038,6 +7147,556 @@ function bootConservatory() {
   loop.on("logic", (e) => { stepConservatory(e.dt); });
   loop.on("render", (e) => { renderConservatory(e ? e.alpha : 1); });
   loop.start();
+}
+
+
+// ---------- Stage 3 Step 3: Blighted Order creatures, gradual waves, XP, Drya level-up cards (?v=conservatorymobs1) ----------
+const DRYA_ENEMIES = IS_CONSERVATORY ? STAGE.enemies : null;
+const DRYA_CARD_ART = (DRYA_CFG && DRYA_CFG.cardArt) || {};
+const DRYA_CARD_INFO = (DRYA_CFG && DRYA_CFG.cardInfo) || {};
+const conservatoryRun = {
+  xp: null,
+  spawnT: 1.0,
+  nextEnemyId: 1,
+  kills: 0,
+  ringIdx: 0,
+  cards: null,
+  levelQueue: 0,
+  heroIframe: 0,
+  heroHurtT: 0,
+  bannerText: "",
+  bannerT: 0,
+  hitstopT: 0,
+  gems: [],
+  orbs: [],
+  afterimages: [],
+  popups: [],
+  rolesSeen: new Set(),
+  orbsFired: 0,
+};
+
+function dryaWeaponEvolved(id) {
+  return !!(conservatoryKit.wp && conservatoryKit.wp.hasWeapon(id) && conservatoryKit.wp.isEvolved(id));
+}
+function dryaPassiveMods() {
+  const wp = conservatoryKit.wp;
+  if (!wp) return { might: 0, haste: 0, moveSpeed: 0, area: 0, pickupRange: 0, armor: 0, wardSec: 0, pierce: 0, knockback: 0 };
+  const lv = (id) => wp.getPassiveLevel(id) || 0;
+  return {
+    might: lv("venom") * 0.12,
+    haste: lv("pollen") * 0.08,
+    moveSpeed: lv("vines") * 0.08,
+    area: lv("bloom") * 0.10,
+    pickupRange: lv("growth") * 0.18,
+    armor: Math.min(0.40, lv("sap") * 0.06),
+    wardSec: lv("ward") * 0.25,
+    pierce: lv("barbs"),
+    knockback: lv("barbs") * 0.12,
+  };
+}
+function dryaBanner(text, dur) {
+  conservatoryRun.bannerText = String(text || "");
+  conservatoryRun.bannerT = dur || 1.8;
+}
+function dryaPopup(x, y, text, color) {
+  if (conservatoryRun.popups.length >= 48) conservatoryRun.popups.shift();
+  conservatoryRun.popups.push({ x, y, text: String(text), color: color || "#d8ffd0", t: 0 });
+}
+function conservatoryRingForTime(t) {
+  const rings = (DRYA_ENEMIES && DRYA_ENEMIES.densityRings) || [];
+  let idx = 0;
+  for (let i = 0; i < rings.length; i++) if (t >= rings[i].atSec) idx = i;
+  conservatoryRun.ringIdx = idx;
+  return rings[idx] || null;
+}
+function spawnConservatoryEnemy(roleId, x, y) {
+  if (!DRYA_ENEMIES) return null;
+  const info = DRYA_ENEMIES.info[roleId] || DRYA_ENEMIES.info.fodder;
+  const st = DRYA_ENEMIES.stats[roleId] || DRYA_ENEMIES.stats.fodder;
+  const hpMul = 1 + conservatoryRun.ringIdx * (DRYA_ENEMIES.waveHpStep || 0.22);
+  const maxHp = Math.max(4, Math.round(st.hp * hpMul));
+  const e = {
+    id: "d" + (conservatoryRun.nextEnemyId++),
+    role: roleId, info, st,
+    x, y, px: x, py: y,
+    vx: 0, vy: 0, kbVx: 0, kbVy: 0,
+    hp: maxHp, maxHp, r: info.r,
+    facing: x >= hero.x ? -1 : 1,
+    hopPhase: E.rng() * Math.PI * 2,
+    hurtT: 0, contactCd: 0.25,
+    state: "chase", stateT: 0,
+    atkCd: 0.7 + E.rng() * 1.1,
+    ringHitCd: 0,
+    dashDx: 1, dashDy: 0, dashX0: x, dashY0: y, afterT: 0,
+    dead: false,
+  };
+  enemies.push(e);
+  conservatoryRun.rolesSeen.add(roleId);
+  return e;
+}
+function findConservatorySpawnPoint() {
+  for (let tries = 0; tries < 20; tries++) {
+    const ang = E.rng() * Math.PI * 2;
+    const dist = 360 + E.rng() * 210;
+    const sx = clamp(hero.x + Math.cos(ang) * dist, 120, MAP_W - 120);
+    const sy = clamp(hero.y + Math.sin(ang) * dist, 120, MAP_H - 120);
+    if (isWalkableAt(sx, sy) && stageMap.getSDF(sx, sy) >= 34) return { x: sx, y: sy };
+  }
+  return null;
+}
+function stepConservatorySpawns(dt) {
+  if (!DRYA_ENEMIES) return;
+  const ring = conservatoryRingForTime(combat.time);
+  if (!ring) return;
+  const cap = Math.min(DRYA_ENEMIES.activeCap || 76, ring.maxLive || 24);
+  conservatoryRun.spawnT -= dt;
+  const liveCount = enemies.length;
+  if (conservatoryRun.spawnT > 0) return;
+  if (liveCount >= cap) { conservatoryRun.spawnT = 0.5; return; }
+  const counts = { fodder: 0, bruiser: 0, ranged: 0, dasher: 0 };
+  for (let i = 0; i < enemies.length; i++) {
+    const r = enemies[i].role;
+    if (counts[r] !== undefined) counts[r]++;
+  }
+  const roleOrder = ["fodder", "bruiser", "ranged", "dasher"];
+  const batch = 1;
+  for (let b = 0; b < batch; b++) {
+    if (enemies.length >= cap) break;
+    const candidates = [];
+    for (let i = 0; i < roleOrder.length; i++) {
+      const r = roleOrder[i];
+      const maxR = (ring.maxActiveByRole && ring.maxActiveByRole[r]) || 0;
+      if (counts[r] < maxR) {
+        const w = r === "fodder" ? 4 : (counts[r] === 0 ? 5 : 2);
+        for (let k = 0; k < w; k++) candidates.push(r);
+      }
+    }
+    if (!candidates.length) break;
+    const picked = candidates[Math.floor(E.rng() * candidates.length)];
+    const pt = findConservatorySpawnPoint();
+    if (pt) {
+      spawnConservatoryEnemy(picked, pt.x, pt.y);
+      counts[picked]++;
+    }
+  }
+  const cd = ring.cooldown || 1.3;
+  const belowFloor = liveCount + 1 < (ring.minLive || 0);
+  conservatoryRun.spawnT = belowFloor ? Math.max(0.45, cd * 0.6) : Math.max(0.45, cd);
+}
+function hurtDryaHero(rawDmg, srcX, srcY) {
+  if (mode !== "play" || GOD || conservatoryRun.heroIframe > 0) return false;
+  const mods = dryaPassiveMods();
+  const dmg = Math.max(1, Math.round(rawDmg * (1 - mods.armor)));
+  hero.hp = Math.max(0, hero.hp - dmg);
+  conservatoryRun.heroIframe = ((DRYA_CFG && DRYA_CFG.iframeSec) || 0.7) + (mods.wardSec || 0);
+  conservatoryRun.heroHurtT = 0.24;
+  const d = norm(hero.x - srcX, hero.y - srcY);
+  hero.vx += d.x * 160;
+  hero.vy += d.y * 160;
+  dryaPopup(hero.x, hero.y - DRYA_H - 6, "-" + dmg, "#9be86a");
+  spawnDryaBurst(hero.x, hero.y - DRYA_H * 0.45, 10, 1.1);
+  if (hero.hp <= 0) {
+    mode = "over";
+    luPointer.clicked = null;
+  }
+  return true;
+}
+function stepConservatoryEnemies(dt) {
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.dead) { enemies.splice(i, 1); continue; }
+    e.px = e.x; e.py = e.y;
+    if (e.hurtT > 0) e.hurtT = Math.max(0, e.hurtT - dt);
+    if (e.contactCd > 0) e.contactCd = Math.max(0, e.contactCd - dt);
+    if (e.atkCd > 0) e.atkCd = Math.max(0, e.atkCd - dt);
+    e.hopPhase += dt * (e.info.hop ? e.info.hop.rate : 8);
+    const dx = hero.x - e.x, dy = hero.y - e.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = dx / dist, ny = dy / dist;
+    if (e.state !== "dash") e.facing = dx < 0 ? -1 : 1;
+    let moveX = 0, moveY = 0;
+    if (e.role === "bruiser") {
+      if (e.state === "windup") {
+        e.stateT += dt;
+        if (e.stateT >= e.st.slamWindup) {
+          spawnDryaBurst(e.x, e.y - 10, 18, 1.55);
+          if (dist <= e.st.slamRadius + HERO_RADIUS) hurtDryaHero(e.st.dmg, e.x, e.y);
+          e.state = "chase"; e.stateT = 0; e.atkCd = e.st.slamCd;
+        }
+      } else if (dist <= e.st.slamRange && e.atkCd <= 0) {
+        e.state = "windup"; e.stateT = 0;
+      } else {
+        moveX = nx * e.st.speed; moveY = ny * e.st.speed;
+      }
+    } else if (e.role === "ranged") {
+      if (e.state === "windup") {
+        e.stateT += dt;
+        if (e.stateT >= e.st.castWindup) {
+          const sx = e.x, sy = e.y - e.info.h * 0.48;
+          const aim = norm(hero.x - sx, (hero.y - DRYA_H * 0.42) - sy);
+          conservatoryRun.orbs.push({
+            x: sx, y: sy, px: sx, py: sy,
+            vx: aim.x * e.st.orbSpeed, vy: aim.y * e.st.orbSpeed,
+            r: e.st.orbRadius || 11, dmg: e.st.dmg,
+            t: 0, life: 2.8, rot: Math.atan2(aim.y, aim.x),
+          });
+          conservatoryRun.orbsFired++;
+          spawnDryaBurst(sx, sy, 6, 0.7);
+          e.state = "chase"; e.stateT = 0; e.atkCd = e.st.castCd;
+        }
+      } else if (dist < e.st.keepMin) { moveX = -nx * e.st.speed * 0.85; moveY = -ny * e.st.speed * 0.85; }
+      else if (dist > e.st.keepMax) { moveX = nx * e.st.speed; moveY = ny * e.st.speed; }
+      else if (e.atkCd <= 0) { e.state = "windup"; e.stateT = 0; }
+      else { moveX = -ny * e.st.speed * 0.45; moveY = nx * e.st.speed * 0.45; }
+    } else if (e.role === "dasher") {
+      if (e.state === "windup") {
+        e.stateT += dt;
+        if (e.stateT >= e.st.dashWindup) {
+          e.state = "dash"; e.stateT = 0; e.afterT = 0;
+          spawnDryaBurst(e.x, e.y - 20, 8, 1.0);
+        }
+      } else if (e.state === "dash") {
+        e.stateT += dt; e.afterT += dt;
+        moveX = e.dashDx * e.st.dashSpeed;
+        moveY = e.dashDy * e.st.dashSpeed;
+        if (e.afterT >= 0.055) {
+          e.afterT = 0;
+          if (conservatoryRun.afterimages.length < 28) {
+            conservatoryRun.afterimages.push({ x: e.x, y: e.y, sprite: e.info.sprite, h: e.info.h, facing: e.facing, t: 0, life: 0.24 });
+          }
+        }
+        if (e.stateT >= e.st.dashDur) { e.state = "chase"; e.stateT = 0; e.atkCd = e.st.dashCd; }
+      } else if (dist <= e.st.dashTrigger && dist >= 70 && e.atkCd <= 0) {
+        e.state = "windup"; e.stateT = 0;
+        e.dashDx = nx; e.dashDy = ny; e.dashX0 = e.x; e.dashY0 = e.y;
+        e.facing = nx < 0 ? -1 : 1;
+      } else {
+        moveX = nx * e.st.speed; moveY = ny * e.st.speed;
+      }
+    } else {
+      moveX = nx * e.st.speed; moveY = ny * e.st.speed;
+    }
+    for (let j = 0; j < enemies.length; j++) {
+      if (i === j) continue;
+      const o = enemies[j];
+      if (o.dead) continue;
+      const sx = e.x - o.x, sy = e.y - o.y;
+      const minD = e.r + o.r;
+      const d2 = sx * sx + sy * sy;
+      if (d2 > 0.1 && d2 < minD * minD) {
+        const d = Math.sqrt(d2);
+        const push = ((minD - d) / minD) * 140;
+        moveX += (sx / d) * push;
+        moveY += (sy / d) * push;
+      }
+    }
+    e.kbVx *= Math.exp(-9 * dt);
+    e.kbVy *= Math.exp(-9 * dt);
+    const tx = clamp(e.x + (moveX + e.kbVx) * dt, e.r + 16, MAP_W - e.r - 16);
+    const ty = clamp(e.y + (moveY + e.kbVy) * dt, e.r + 16, MAP_H - e.r - 16);
+    const col = stageMap.resolveCircleCollision(tx, ty, e.r);
+    e.x = col.x; e.y = col.y;
+    const cdx = hero.x - e.x, cdy = hero.y - e.y;
+    const hitR = HERO_RADIUS + e.r * 0.85;
+    if (cdx * cdx + cdy * cdy <= hitR * hitR && e.contactCd <= 0) {
+      e.contactCd = e.st.contactCd || 0.75;
+      hurtDryaHero(e.st.dmg, e.x, e.y);
+    }
+  }
+  for (let i = conservatoryRun.orbs.length - 1; i >= 0; i--) {
+    const o = conservatoryRun.orbs[i];
+    o.px = o.x; o.py = o.y;
+    o.t += dt;
+    o.x += o.vx * dt; o.y += o.vy * dt;
+    o.rot += dt * 4.5;
+    const dx = hero.x - o.x, dy = (hero.y - DRYA_H * 0.42) - o.y;
+    if (dx * dx + dy * dy <= (HERO_RADIUS + o.r) * (HERO_RADIUS + o.r)) {
+      hurtDryaHero(o.dmg, o.x, o.y);
+      spawnDryaBurst(o.x, o.y, 8, 0.9);
+      conservatoryRun.orbs.splice(i, 1);
+      continue;
+    }
+    if (o.t >= o.life || !isWalkableAt(o.x, o.y)) {
+      spawnDryaBurst(o.x, o.y, 5, 0.6);
+      conservatoryRun.orbs.splice(i, 1);
+    }
+  }
+  for (let i = conservatoryRun.afterimages.length - 1; i >= 0; i--) {
+    const af = conservatoryRun.afterimages[i];
+    af.t += dt;
+    if (af.t >= af.life) conservatoryRun.afterimages.splice(i, 1);
+  }
+}
+function stepConservatoryPickups(dt) {
+  const mods = dryaPassiveMods();
+  const pullR = 115 * (1 + mods.pickupRange);
+  const pullR2 = pullR * pullR;
+  for (let i = conservatoryRun.gems.length - 1; i >= 0; i--) {
+    const g = conservatoryRun.gems[i];
+    g.age += dt;
+    const dx = hero.x - g.x, dy = (hero.y - 18) - g.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= 28 * 28) {
+      if (g.kind === "heal") {
+        const before = hero.hp;
+        hero.hp = Math.min(hero.maxHp, hero.hp + (g.heal || 4));
+        dryaPopup(hero.x, hero.y - DRYA_H - 4, "+" + Math.round(hero.hp - before) + " HP", "#b8ffd0");
+      } else if (conservatoryRun.xp) {
+        const r = conservatoryRun.xp.collectGem(g.xp || 1);
+        for (let k = 0; k < r.levelUps.length; k++) conservatoryRun.levelQueue++;
+      }
+      conservatoryRun.gems.splice(i, 1);
+      continue;
+    }
+    if (d2 <= pullR2) {
+      const d = Math.sqrt(d2) || 1;
+      const spd = 290 + (1 - d / pullR) * 260;
+      g.x += (dx / d) * spd * dt;
+      g.y += (dy / d) * spd * dt;
+    }
+  }
+  if (conservatoryRun.levelQueue > 0 && !conservatoryRun.cards && mode === "play") openDryaLevelUp();
+}
+function openDryaLevelUp() {
+  if (!conservatoryKit.wp) return;
+  let choices = [];
+  try { choices = conservatoryKit.wp.draftChoices({ count: 3, rng: E.rng }) || []; } catch (err) { choices = []; }
+  if (!choices.length) {
+    conservatoryRun.levelQueue = Math.max(0, conservatoryRun.levelQueue - 1);
+    hero.hp = Math.min(hero.maxHp, hero.hp + 4);
+    return;
+  }
+  conservatoryRun.cards = choices;
+  luPointer.clicked = null;
+  mode = "levelup";
+}
+function pickDryaCard(i) {
+  if (!conservatoryRun.cards || !conservatoryRun.cards[i] || !conservatoryKit.wp) return false;
+  const c = conservatoryRun.cards[i];
+  try { conservatoryKit.wp.applyPick(c); } catch (err) { /* ignore invalid pick */ }
+  const id = c.targetId || c.id;
+  if (id === "sap") {
+    hero.maxHp += 2;
+    hero.hp = Math.min(hero.maxHp, hero.hp + 2);
+  }
+  if (id === "elixir" || c.kind === "fallback") hero.hp = Math.min(hero.maxHp, hero.hp + 5);
+  const tierNames = (DRYA_CFG && DRYA_CFG.tierNames) || {};
+  const baseId = id === "briar_cataclysm" ? "whip" : id === "worldroot_barrage" ? "seeds" : id === "queens_canopy" ? "spores" : id;
+  const t = dryaWeaponTier(baseId);
+  if (c.kind === "evolution") dryaBanner("EVOLVED · " + String(c.name || id).toUpperCase(), 2.2);
+  else if (tierNames[id] && t > 0) dryaBanner(tierNames[id][t] + "  LV " + t, 1.8);
+  else dryaBanner(String((DRYA_CARD_INFO[id] && DRYA_CARD_INFO[id].name) || c.name || id).toUpperCase(), 1.6);
+  conservatoryRun.cards = null;
+  conservatoryRun.levelQueue = Math.max(0, conservatoryRun.levelQueue - 1);
+  luPointer.clicked = null;
+  mode = "play";
+  if (conservatoryRun.levelQueue > 0) openDryaLevelUp();
+  return true;
+}
+function retryConservatoryRun() {
+  enemies.length = 0;
+  conservatoryKit.whips.length = 0;
+  conservatoryKit.whipQueue.length = 0;
+  conservatoryKit.seeds.length = 0;
+  conservatoryKit.motes.length = 0;
+  conservatoryRun.gems.length = 0;
+  conservatoryRun.orbs.length = 0;
+  conservatoryRun.afterimages.length = 0;
+  conservatoryRun.popups.length = 0;
+  conservatoryRun.cards = null;
+  conservatoryRun.levelQueue = 0;
+  conservatoryRun.kills = 0;
+  conservatoryRun.ringIdx = 0;
+  conservatoryRun.spawnT = 1.0;
+  conservatoryRun.heroIframe = 1.0;
+  conservatoryRun.heroHurtT = 0;
+  combat.time = 0;
+  hero.maxHp = (DRYA_CFG && DRYA_CFG.maxHp) || 20;
+  hero.hp = hero.maxHp;
+  hero.x = hero.px = stageMap.start.x;
+  hero.y = hero.py = stageMap.start.y;
+  hero.vx = 0; hero.vy = 0; hero.facing = 1; hero.moving = false;
+  conservatoryRun.xp = createXp({});
+  conservatoryKit.wp = DRYA_CFG && DRYA_CFG.weaponConfig ? createWeaponProgression(DRYA_CFG.weaponConfig) : null;
+  if (conservatoryKit.wp) {
+    const starter = (DRYA_CFG && DRYA_CFG.starterWeapon) || "whip";
+    grantDryaWeapon(starter, WEAPONS_ALL_PARAM ? 3 : 1);
+    if (WEAPONS_ALL_PARAM) { grantDryaWeapon("seeds", 3); grantDryaWeapon("spores", 3); }
+  }
+  cam.jumpTo(hero.x, hero.y - DRYA_H * 0.35);
+  prevCamX = cam.x; prevCamY = cam.y;
+  luPointer.clicked = null;
+  mode = "play";
+  dryaBanner("THE OVERGROWN CONSERVATORY · FRESH RUN", 1.8);
+  return true;
+}
+function dryaCardText(c) {
+  const id = c.targetId || c.id;
+  if (c.kind === "evolution") return "EVOLVED: " + String(c.name || id).toUpperCase();
+  if (id === "whip") return c.isNew ? "NEW: OUTWARD BARBED LASH" : "LONGER THORN WHIP · LV " + (c.toLevel || (dryaWeaponLevel("whip") + 1));
+  if (id === "seeds") return c.isNew ? "NEW: HOMING SEED VOLLEY" : "MORE SEED PODS · LV " + (c.toLevel || (dryaWeaponLevel("seeds") + 1));
+  if (id === "spores") return c.isNew ? "NEW: ORBITING NIGHTSHADE" : "+1 BLOSSOM + WIDER RING · LV " + (c.toLevel || (dryaWeaponLevel("spores") + 1));
+  if (id === "sap") return "+2 MAX HP, HEAL 2, +6% ARMOR";
+  if (id === "growth") return "+18% GEM PULL";
+  if (id === "vines") return "+8% MOVE SPEED";
+  if (id === "venom") return "+12% NATURE MIGHT";
+  if (id === "ward") return "+0.25S WARD AFTER EACH HIT";
+  if (id === "barbs") return "+1 SEED PIERCE, +12% KNOCKBACK";
+  if (id === "pollen") return "+8% ATTACK HASTE";
+  if (id === "bloom") return "+10% WEAPON AREA";
+  if (id === "elixir" || c.kind === "fallback") return "INSTANT HEAL +5 HP";
+  return String(c.description || c.name || "");
+}
+function drawConservatoryGems(vx, vy) {
+  for (let i = 0; i < conservatoryRun.gems.length; i++) {
+    const g = conservatoryRun.gems[i];
+    if (!inView(g.x - 24, g.y - 36, g.x + 24, g.y + 16, vx, vy, 30)) continue;
+    const img = IMG[g.sprite];
+    if (!img) continue;
+    const bob = Math.sin(combat.time * 5 + g.x * 0.05) * 3;
+    const h = g.kind === "heal" ? 28 : 22;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const w = h * (iw / ih);
+    if (IMG.shadow) drawDecal(ctx, IMG.shadow, Math.round(g.x), Math.round(g.y) + 4, 18, 8, 0.38);
+    drawSprite(ctx, img, g.x, g.y - h * 0.5 + bob, { w, h });
+  }
+}
+function drawConservatoryAfterimages(vx, vy) {
+  for (let i = 0; i < conservatoryRun.afterimages.length; i++) {
+    const af = conservatoryRun.afterimages[i];
+    if (!inView(af.x - 60, af.y - af.h - 20, af.x + 60, af.y + 20, vx, vy, 40)) continue;
+    const img = IMG[af.sprite];
+    if (!img) continue;
+    const alpha = clamp(1 - af.t / af.life, 0, 1) * 0.38;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const w = af.h * (iw / ih);
+    drawSprite(ctx, img, af.x, af.y - af.h * 0.5, { w, h: af.h, flipX: af.facing < 0, alpha });
+  }
+}
+function drawConservatoryEnemy(e, a) {
+  const ex = lerp(e.px, e.x, a), ey = lerp(e.py, e.y, a);
+  const img = IMG[e.info.sprite];
+  if (!img) return;
+  const sw = Math.max(30, e.r * 2.2);
+  if (IMG.shadow) drawDecal(ctx, IMG.shadow, Math.round(ex), Math.round(ey) + 3, sw, Math.round(sw * 0.42), 0.52);
+  const hop = e.info.hop ? Math.abs(Math.sin(e.hopPhase)) * e.info.hop.height : 0;
+  const recoilLift = e.hurtT > 0 ? Math.sin((e.hurtT / 0.14) * Math.PI) * 5 : 0;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const h = e.info.h;
+  const w = h * (iw / ih);
+  drawSprite(ctx, img, ex, ey - h * 0.5 - hop - recoilLift, { w, h, flipX: e.facing < 0 });
+  if (e.hp < e.maxHp) {
+    const bw = Math.min(54, Math.max(28, e.r * 1.9));
+    drawBar(ctx, ex - bw * 0.5, ey - h - 10, bw, 4, e.hp / e.maxHp, { bg: "rgba(4, 16, 10, 0.85)", fill: "#7dffb0" });
+  }
+}
+function drawConservatoryOrbs(a, vx, vy) {
+  const img = IMG.fxSporeBlossom;
+  for (let i = 0; i < conservatoryRun.orbs.length; i++) {
+    const o = conservatoryRun.orbs[i];
+    const ox = lerp(o.px, o.x, a), oy = lerp(o.py, o.y, a);
+    if (!inView(ox - 30, oy - 30, ox + 30, oy + 30, vx, vy, 20)) continue;
+    if (!img) continue;
+    const h = 26;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    drawSprite(ctx, img, ox, oy, { w: h * (iw / ih), h, rotation: o.rot });
+  }
+}
+function drawConservatoryTelegraphs(vx, vy) {
+  const p = DRYA_PAL;
+  const fill = p.telegraphFill || "rgba(90, 210, 110, 0.22)";
+  const border = p.telegraphBorder || "#9be86a";
+  const warn = p.telegraphWarn || "#e8c36a";
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.dead || e.state !== "windup") continue;
+    if (!inView(e.x - 260, e.y - 260, e.x + 260, e.y + 260, vx, vy, 60)) continue;
+    if (e.role === "bruiser") {
+      const u = clamp(e.stateT / e.st.slamWindup, 0, 1);
+      const R = e.st.slamRadius;
+      drawEllipseStroke(ctx, e.x, e.y - 4, R, R * 0.62, { color: border, width: 2.2, alpha: 0.85 });
+      drawEllipseStroke(ctx, e.x, e.y - 4, R * u, R * 0.62 * u, { color: warn, width: 3.0, alpha: 0.92 });
+    } else if (e.role === "dasher") {
+      const u = clamp(e.stateT / e.st.dashWindup, 0, 1);
+      const len = e.st.dashLen || 235;
+      const w = e.st.dashWidth || 34;
+      const ang = Math.atan2(e.dashDy, e.dashDx);
+      withTransform(ctx, e.dashX0, e.dashY0 - 8, ang, 1, 1, () => {
+        drawRect(ctx, 0, -w * 0.5, len, w, fill, 0.55 + u * 0.35);
+        drawRect(ctx, 0, -w * 0.24, len * u, w * 0.48, warn, 0.35);
+        drawStrokeRect(ctx, 0, -w * 0.5, len, w, { color: border, width: 1.8 });
+      });
+    } else if (e.role === "ranged") {
+      const u = clamp(e.stateT / e.st.castWindup, 0, 1);
+      const r = 16 + (1 - u) * 20;
+      drawEllipseStroke(ctx, e.x, e.y - e.info.h * 0.46, r, r, { color: warn, width: 2, alpha: 0.78 });
+    }
+  }
+}
+function drawDryaLevelUpCards() {
+  const p = DRYA_PAL;
+  const xs = conservatoryRun.xp ? conservatoryRun.xp.snapshot() : { level: 1 };
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(2, 10, 6, 0.62)");
+  nameTag(ctx, VIEW_W / 2, 72, "LEVEL " + xs.level + "  -  CHOOSE A BRIAR UPGRADE", "#e8c36a", { font: "bold 24px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 96, "PRESS 1 / 2 / 3 OR CLICK A CARD", "#b8e8c4", { font: "12px Georgia, serif" });
+  const port = LU_PORT;
+  drawRect(ctx, port.x, port.y, port.w, port.h, p.cardBg || "rgba(4, 16, 10, 0.96)");
+  drawStrokeRect(ctx, port.x, port.y, port.w, port.h, { color: p.cardBorder || "#b8923e", width: 2 });
+  drawStrokeRect(ctx, port.x + 4, port.y + 4, port.w - 8, port.h - 8, { color: "rgba(155, 232, 106, 0.45)", width: 1 });
+  const vArt = IMG.waifuDrya;
+  const aw = 162, ah = Math.round(aw * WAIFU_LAYOUT_ASPECT);
+  const ax = port.x + (port.w - aw) / 2, ay = port.y + 8;
+  drawRect(ctx, ax, ay, aw, ah, "#04100a");
+  if (vArt) {
+    const wf = waifuStripFrame(vArt);
+    drawSpriteFrame(ctx, vArt, cardAnimFrame(), wf.fw, wf.fh, ax + aw / 2, ay + ah / 2, { w: aw, h: ah });
+  }
+  drawStrokeRect(ctx, ax - 1, ay - 1, aw + 2, ah + 2, { color: "#9be86a", width: 2 });
+  nameTag(ctx, port.x + port.w / 2, port.y + 252, "DRYA", "#ecfff2", { font: "bold 15px Georgia, serif" });
+  nameTag(ctx, port.x + port.w / 2, port.y + 276, "LEVEL " + xs.level, "#9be86a", { font: "11px Georgia, serif" });
+
+  const cards = conservatoryRun.cards || [];
+  const ptr = levelUpPointer();
+  const frame = cardAnimFrame();
+  for (let i = 0; i < cards.length; i++) {
+    const c = cards[i];
+    const r = levelCardRect(i), x = r.x, y = r.y, cw = r.w, ch = r.h;
+    const isEvo = c.kind === "evolution";
+    const hover = ptr.active && ptr.x >= x && ptr.x <= x + cw && ptr.y >= y && ptr.y <= y + ch;
+    drawRect(ctx, x, y, cw, ch, isEvo ? (p.cardEvoBg || "rgba(8, 32, 18, 0.97)") : (p.cardBg || "rgba(4, 16, 10, 0.96)"));
+    drawStrokeRect(ctx, x, y, cw, ch, { color: isEvo ? (p.cardEvoBorder || "#9be86a") : (hover ? (p.cardHover || "#e8c36a") : (p.cardBorder || "#b8923e")), width: isEvo ? 3 : 2 });
+    const id = c.targetId || c.id;
+    const info = DRYA_CARD_INFO[id] || { name: String(c.name || id).toUpperCase(), icon: "fxThornWhip" };
+    const art = IMG[DRYA_CARD_ART[id]] || (c.kind === "fallback" ? IMG.cardElixir : null);
+    const caw = cw - 16, cah = Math.round(caw * CARD_LAYOUT_ASPECT);
+    const cax = x + 8, cay = y + 8;
+    drawRect(ctx, cax, cay, caw, cah, "#04100a");
+    if (art) {
+      const cf = cardStripFrame(art);
+      drawSpriteFrame(ctx, art, frame, cf.fw, cf.fh, cax + caw / 2, cay + cah / 2, { w: caw, h: cah });
+    }
+    drawStrokeRect(ctx, cax - 1, cay - 1, caw + 2, cah + 2, { color: isEvo ? "#9be86a" : (hover ? "#f0d890" : "#c9a24a"), width: 2 });
+    drawRect(ctx, x + 12, y + 12, 26, 22, "#12351f");
+    drawStrokeRect(ctx, x + 12, y + 12, 26, 22, { color: "#e8c36a", width: 1.5 });
+    nameTag(ctx, x + 25, y + 23, String(i + 1), "#ecfff2", { font: "bold 13px Georgia, serif" });
+    if (isEvo) {
+      drawRect(ctx, x + cw - 132, y + 12, 120, 22, "#1a4a28");
+      drawStrokeRect(ctx, x + cw - 132, y + 12, 120, 22, { color: "#d8ffd0", width: 1.5 });
+      nameTag(ctx, x + cw - 72, y + 23, "EVOLUTION READY!", "#ecfff2", { font: "bold 10px Georgia, serif" });
+    }
+    nameTag(ctx, x + cw / 2, y + 206, info.name, "#ecfff2", { font: "bold 15px Georgia, serif" });
+    drawRect(ctx, x + 16, y + 222, cw - 32, 1, "rgba(201, 162, 74, 0.55)");
+    nameTag(ctx, x + cw / 2, y + 246, dryaCardText(c), "#b8e8c4", { font: "11px Georgia, serif" });
+    nameTag(ctx, x + cw / 2, y + 288, "PRESS " + (i + 1), "#9be86a", { font: "bold 12px Georgia, serif" });
+  }
+}
+function drawDryaDeathChoice() {
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(2, 8, 4, 0.72)");
+  nameTag(ctx, VIEW_W / 2, 210, "THE BRIAR QUEEN FALLS", "#e8c36a", { font: "bold 28px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 250, "PRESS 1 OR CLICK TO RETRY", "#b8e8c4", { font: "14px Georgia, serif" });
+  drawRect(ctx, VIEW_W / 2 - 120, 280, 240, 46, "rgba(4, 16, 10, 0.94)");
+  drawStrokeRect(ctx, VIEW_W / 2 - 120, 280, 240, 46, { color: "#b8923e", width: 2 });
+  nameTag(ctx, VIEW_W / 2, 303, "RETRY RUN", "#ecfff2", { font: "bold 16px Georgia, serif" });
 }
 
 // ======================= Boot =======================
@@ -7433,9 +8092,42 @@ if (typeof window !== "undefined") {
       b.hp = b.actor.hp;
       return { state: b.actor.state, armor: armorOf(b), hp: b.hp };
     },
+    conservatorySpawn(role, x, y) {
+      if (!IS_CONSERVATORY) return null;
+      const e = spawnConservatoryEnemy(String(role), Number(x), Number(y));
+      return e ? e.id : null;
+    },
+    conservatoryGiveXp(n) {
+      if (!IS_CONSERVATORY || !conservatoryRun.xp) return null;
+      const r = conservatoryRun.xp.gain(Math.max(0, Math.round(Number(n) || 0)));
+      for (let i = 0; i < r.levelUps.length; i++) conservatoryRun.levelQueue++;
+      if (conservatoryRun.levelQueue > 0 && !conservatoryRun.cards && mode === "play") openDryaLevelUp();
+      return conservatoryRun.xp.snapshot();
+    },
+    conservatoryPickCard(i) { return IS_CONSERVATORY ? pickDryaCard(Number(i)) : false; },
     conservatoryCombat() {
       if (!IS_CONSERVATORY) return null;
+      const xs = conservatoryRun.xp ? conservatoryRun.xp.snapshot() : { level: 1, xp: 0, progress: 0 };
+      const roleCounts = { fodder: 0, bruiser: 0, ranged: 0, dasher: 0 };
+      for (let i = 0; i < enemies.length; i++) {
+        const rr = enemies[i].role;
+        if (roleCounts[rr] !== undefined) roleCounts[rr]++;
+      }
       return {
+        mode,
+        hp: hero.hp, maxHp: hero.maxHp,
+        level: xs.level, xp: xs.xp, progress: xs.progress,
+        kills: conservatoryRun.kills,
+        time: +combat.time.toFixed(2),
+        enemies: enemies.filter((e) => !e.dead).length,
+        roleCounts,
+        rolesSeen: Array.from(conservatoryRun.rolesSeen),
+        gems: conservatoryRun.gems.length,
+        gemList: conservatoryRun.gems.map((g) => ({ x: +g.x.toFixed(1), y: +g.y.toFixed(1), kind: g.kind, xp: g.xp || 0 })),
+        cards: conservatoryRun.cards ? conservatoryRun.cards.map((c) => ({ id: c.targetId || c.id, name: c.name, kind: c.kind })) : null,
+        passives: conservatoryKit.wp ? Object.fromEntries(["sap","growth","vines","venom","ward","barbs","pollen","bloom"].map((id) => [id, conservatoryKit.wp.getPassiveLevel(id) || 0])) : null,
+        spawnT: +conservatoryRun.spawnT.toFixed(2),
+        ringIdx: conservatoryRun.ringIdx,
         clip: dryaAnim.clip, frame: dryaAnim.frame, bounce: +dryaAnim.bounce.toFixed(4), strips: dryaStripReady(),
         meshDrawn: conservatoryKit.meshDrawn,
         weapons: { whip: dryaWeaponLevel("whip"), seeds: dryaWeaponLevel("seeds"), spores: dryaWeaponLevel("spores") },

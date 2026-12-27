@@ -6,7 +6,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.abyssAstrolabeInnerPlateL5:223f4ffffe48ee6f:s0"
    ],
@@ -20,7 +20,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.abyssAstrolabePlateTwilight:2ee7c0025767561c:s0"
    ],
@@ -34,7 +34,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.abyssAstrolabeRings:f4f2b8fc18841ebd:s0"
    ],
@@ -48,7 +48,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.abyssCathedralSpires:1a03daa19d6f9d4f:s0"
    ],
@@ -62,7 +62,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.abyssChasmBaseTwilight:d85616b45538fd67:s0"
    ],
@@ -76,7 +76,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.abyssChasmMistHybrid:54ebf5e2c754df29:s0"
    ],
@@ -90,7 +90,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssCloisterArch:71be31374e0557e4:s0",
     "cutProp.abyssCloisterArch:938ca2d1ad9b2d23:s0",
@@ -106,7 +106,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssCloisterBg:ba02f050c96ed264:s0",
     "seamless.abyssCloisterBg:180a2fd9a31dc7c8:s42"
@@ -121,7 +121,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssCloisterCrystalA:d17da8c9aab362bf:s0",
     "cutProp.abyssCloisterCrystalA:4323db246a5bca34:s0",
@@ -137,7 +137,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssCloisterCrystalB:5c82cba620329a10:s0",
     "cutProp.abyssCloisterCrystalB:446cbc2e2f4824da:s0",
@@ -153,7 +153,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssCloisterLedge:24fbec54cd0e4c83:s0",
     "seamless.abyssCloisterLedge:9415caf43d7fcde0:s42"
@@ -168,7 +168,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssCloisterStatueA:1695956d87436767:s0",
     "cutProp.abyssCloisterStatueA:0e0a747ee0dec27e:s0",
@@ -184,7 +184,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssCloisterStatueB:ab0bff5443c579ac:s0",
     "cutProp.abyssCloisterStatueB:59b5ef23910ba93c:s0",
@@ -200,7 +200,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.coinSea:ac793ff5dcc74956:s0",
     "seamless.coinSea:dc66b0e709489351:s42"
@@ -215,7 +215,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssConservatoryBg:c47c217e2b123920:s0",
     "seamless.abyssConservatoryBg:c4a340c368bda876:s42"
@@ -230,7 +230,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssConservatoryGate:f5e288140f66cdb7:s0",
     "cutProp.abyssConservatoryGate:52617c00b9557e20:s0",
@@ -246,7 +246,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssConservatoryLedge:d13ecdfff354b472:s0",
     "crop.abyssConservatoryLedge:81a5c026ff79e11a:s0",
@@ -262,7 +262,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssConservatoryMonolith:dd1cdbbd6fa5ed1f:s0",
     "cutProp.abyssConservatoryMonolith:2f94e0d41d3c3ef3:s0",
@@ -278,7 +278,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssConservatoryTerrace:7e7fa716d336ce0c:s0",
     "cutProp.abyssConservatoryTerrace:5a083caf847dd9dc:s0",
@@ -294,7 +294,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssConservatoryZiggurat:aac5f3d4e672fe52:s0",
     "cutProp.abyssConservatoryZiggurat:d9a0665a73149c98:s0",
@@ -310,7 +310,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.goldHoard:7785bedef2fe7392:s0",
     "seamless.goldHoard:d9dcf98c1a9117d5:s42"
@@ -325,7 +325,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.lmArmor:d9d6a742e70d7859:s0",
     "cutProp.lmArmor:44a09cd2c1b00ebd:s0",
@@ -341,7 +341,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.lmBlades:659d696fbb0339d8:s0",
     "cutProp.lmBlades:d29ff915209431eb:s0",
@@ -357,7 +357,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.lmChalices:461a6918257220e6:s0",
     "cutProp.lmChalices:98ea6f762fdf6f38:s0",
@@ -373,7 +373,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.abyssLanternTwilight:98eefb578d7d523e:s0"
    ],
@@ -387,7 +387,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.pileChest:4c5a05aff6f5a10f:s0",
     "cutProp.pileChest:bbfcba5652b426d4:s0",
@@ -403,7 +403,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.pileCoins:641d27160ca79fc2:s0",
     "cutProp.pileCoins:ce24a2b3a8e46e04:s0",
@@ -419,7 +419,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.pileCrown:84a0025b774ffa7d:s0",
     "cutProp.pileCrown:679957e7be2ef9b8:s0",
@@ -435,7 +435,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.pitGold:9f8eb6e74c4d3172:s0",
     "cutProp.pitGold:5787b598e0530259:s0",
@@ -451,7 +451,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.pit:7894534234d9f1c8:s0",
     "cutProp.pit:2c167b63d9052c90:s0",
@@ -467,7 +467,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.abyssScarlet:935284b7dd152e48:s0",
     "resize.abyssScarlet:cc41badb64754013:s0",
@@ -483,7 +483,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.abyssSpiresPlateL5:ff5d6c0a60855279:s0"
    ],
@@ -497,7 +497,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.stoneLedge:df3432ceae63e124:s0",
     "crop.stoneLedge:c07dca431a8adb32:s0",
@@ -513,7 +513,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.abyssTwilightMist:5f6dcfba8612ca5e:s0"
    ],
@@ -527,7 +527,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.vaultFloor:5d9f5f9e5138c2a0:s0",
     "seamless.vaultFloor:08dbc983e11015dd:s42"
@@ -542,7 +542,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.archLintelScarlet:90e89f3905f95139:s0",
     "trim.archLintelScarlet:0c91e95b7af2707c:s0"
@@ -557,7 +557,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.aura:41e707270ef6e094:s0",
     "trim.aura:06a1c9d0aac3fab5:s0"
@@ -572,7 +572,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.balustradeCloisterPost:1e776b5f47c31f69:s0",
     "cutProp.balustradeCloisterPost:eda8370d542efbe2:s0",
@@ -588,7 +588,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.balustradeCloisterRailH:1d4d08fe27317b8a:s0",
     "cutProp.balustradeCloisterRailH:225c6b768a54ab9e:s0",
@@ -604,7 +604,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.balustradeCloisterRailV:69149bef1b292005:s0",
     "cutProp.balustradeCloisterRailV:17844c17e4b87fcd:s0",
@@ -620,7 +620,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.balustradeConservatoryPost:5e4231bec1244910:s0",
     "cutProp.balustradeConservatoryPost:4ea6f7ac80f9fc43:s0",
@@ -636,7 +636,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.balustradeConservatoryRailH:e45af08c8ca34803:s0",
     "cutProp.balustradeConservatoryRailH:616366919736a43c:s0",
@@ -652,7 +652,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.balustradeConservatoryRailV:7572704d11655bf5:s0",
     "cutProp.balustradeConservatoryRailV:d9fd60dfd4e0eda7:s0",
@@ -668,7 +668,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.bannerGlacial:ce32691b96e1c5f9:s0",
     "trim.bannerGlacial:9e131327d36358a8:s0"
@@ -683,7 +683,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.barricadeScarlet:3fcd391470163ebf:s0"
    ],
@@ -697,7 +697,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.blightedAcolyte:e18933a00db7de17:s0"
    ],
@@ -711,7 +711,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.blightedAlchemist:4eefa3b33418819d:s0"
    ],
@@ -725,7 +725,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.blightedHulk:ccc39b584412ad3c:s0"
    ],
@@ -739,7 +739,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.blightedHusk:b3263992d245fe1e:s0"
    ],
@@ -753,7 +753,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.blightedStalker:3fdb0a857a13663d:s0"
    ],
@@ -767,7 +767,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.sigil:980b43469890519c:s0",
     "trim.sigil:1708f741556fd6a0:s0"
@@ -782,7 +782,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.borderTrimScarlet:9a36c165b7eef983:s0",
     "resize.borderTrimScarlet:54157aaf387a9c00:s0",
@@ -798,7 +798,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.gorgon:2c42fede65a65ff9:s0",
     "cutProp.gorgon:e79c5b2be5a76aa7:s0",
@@ -814,7 +814,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.bossGlacialGorgon:1fd4663dfbfbc89b:s0",
     "cutProp.bossGlacialGorgon:00c22fdac882196b:s0",
@@ -830,7 +830,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.matriarch:8115dbbe19d7cf66:s0",
     "trim.matriarch:3d86cce79d9bb3d7:s0"
@@ -845,7 +845,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.bossMirrorQueen:47de33b4052ed13b:s0"
    ],
@@ -859,7 +859,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.overlord:0d9e96c2aca69556:s0",
     "trim.overlord:2a537f5af42e77a9:s0"
@@ -874,7 +874,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.bossRotMother:40c4bb65170537e3:s0"
    ],
@@ -888,7 +888,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.brazier:833d0592f410e878:s0",
     "trim.brazier:92839ef30c4e34d5:s0"
@@ -903,7 +903,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardstrip.bolt:d10dcdc8dc3bc28f:s0"
    ],
@@ -917,7 +917,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardstrip.cleave:3b9fe015536922a9:s0"
    ],
@@ -926,12 +926,166 @@
    ]
   },
   {
+   "file": "assets/card-drya-barbs-strip.png",
+   "sha256": "bbdcce9273fe183a3861a0a034ac9bca0afc6a50f02b20970871c61693c00769",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaBarbs:92ad86cd1bb0d071:s0"
+   ],
+   "inputs": [
+    "src.cardDryaBarbs:bbdcce9273fe183a3861a0a034ac9bca0afc6a50f02b20970871c61693c00769"
+   ]
+  },
+  {
+   "file": "assets/card-drya-bloom-strip.png",
+   "sha256": "f1daf638a07777af99668ba07a80557b991b7d4819f29a98b603a290035616a6",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaBloom:82600daae82d6890:s0"
+   ],
+   "inputs": [
+    "src.cardDryaBloom:f1daf638a07777af99668ba07a80557b991b7d4819f29a98b603a290035616a6"
+   ]
+  },
+  {
+   "file": "assets/card-drya-growth-strip.png",
+   "sha256": "7c51b29e4fa546319370727ee29ca4f2c3d421f2dd3a00b28976ee5b6d7cffe8",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaGrowth:11f3258cf562c975:s0"
+   ],
+   "inputs": [
+    "src.cardDryaGrowth:7c51b29e4fa546319370727ee29ca4f2c3d421f2dd3a00b28976ee5b6d7cffe8"
+   ]
+  },
+  {
+   "file": "assets/card-drya-pollen-strip.png",
+   "sha256": "1b5a537f4ce2997d37e6c6113046fd6dcfac57f5ed5230c4b0535fed0b287c81",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaPollen:17fc080ba6845ac0:s0"
+   ],
+   "inputs": [
+    "src.cardDryaPollen:1b5a537f4ce2997d37e6c6113046fd6dcfac57f5ed5230c4b0535fed0b287c81"
+   ]
+  },
+  {
+   "file": "assets/card-drya-sap-strip.png",
+   "sha256": "40cdab10c0332693a81f636a3a4f911fcac4fd09d393ce4331ef590324531200",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaSap:5739e44cd2c9cd5d:s0"
+   ],
+   "inputs": [
+    "src.cardDryaSap:40cdab10c0332693a81f636a3a4f911fcac4fd09d393ce4331ef590324531200"
+   ]
+  },
+  {
+   "file": "assets/card-drya-seeds-strip.png",
+   "sha256": "ba489438c34fa8d260e27d581af7179637fe4856b9efb040d4922262cf0b43c1",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaSeeds:e388fab611bf30a0:s0"
+   ],
+   "inputs": [
+    "src.cardDryaSeeds:ba489438c34fa8d260e27d581af7179637fe4856b9efb040d4922262cf0b43c1"
+   ]
+  },
+  {
+   "file": "assets/card-drya-spores-strip.png",
+   "sha256": "620b7cfa4a1196fb29dfb04bfce277ccc33c2bc883cb7c43f95df894baf72038",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaSpores:83824835d4533815:s0"
+   ],
+   "inputs": [
+    "src.cardDryaSpores:620b7cfa4a1196fb29dfb04bfce277ccc33c2bc883cb7c43f95df894baf72038"
+   ]
+  },
+  {
+   "file": "assets/card-drya-venom-strip.png",
+   "sha256": "413fad82e664f7ce646eb633a0f35ceba18cbfbb764a42f59d440f5a0e6e4450",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaVenom:a397cc853379d119:s0"
+   ],
+   "inputs": [
+    "src.cardDryaVenom:413fad82e664f7ce646eb633a0f35ceba18cbfbb764a42f59d440f5a0e6e4450"
+   ]
+  },
+  {
+   "file": "assets/card-drya-vines-strip.png",
+   "sha256": "19bfcd4f4086c248cd95571dfab7628b79f45cea411d8aa8b3bd851e5a48c7a2",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaVines:7de479ab4d9b07b0:s0"
+   ],
+   "inputs": [
+    "src.cardDryaVines:19bfcd4f4086c248cd95571dfab7628b79f45cea411d8aa8b3bd851e5a48c7a2"
+   ]
+  },
+  {
+   "file": "assets/card-drya-ward-strip.png",
+   "sha256": "ce44987edc7f386d716291ef4123ff56c29120a6de4609d66f13713fdf19ba74",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaWard:bb197608d10cc8e9:s0"
+   ],
+   "inputs": [
+    "src.cardDryaWard:ce44987edc7f386d716291ef4123ff56c29120a6de4609d66f13713fdf19ba74"
+   ]
+  },
+  {
+   "file": "assets/card-drya-whip-strip.png",
+   "sha256": "a2dd93d0af164aebd71c7625c17f0f5ccb07907c37fc87fa69c9d4fe2b55ec41",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "declared-source",
+   "recipe": "booba-survivors-assets@735c877129e74745",
+   "steps": [
+    "adopt.cardDryaWhip:8b80648de2523c45:s0"
+   ],
+   "inputs": [
+    "src.cardDryaWhip:a2dd93d0af164aebd71c7625c17f0f5ccb07907c37fc87fa69c9d4fe2b55ec41"
+   ]
+  },
+  {
    "file": "assets/card-elixir-strip.png",
    "sha256": "b51f1329acd5ef0c0ff8d41b596966d1bfd7d14286f6a336e543a29930d42bb5",
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardstrip.elixir:dd01c9da40cf9981:s0"
    ],
@@ -945,7 +1099,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardEvoBarrage:84b10347324427ca:s0"
    ],
@@ -959,7 +1113,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardEvoBriar:8ed6d5ac095e4a3e:s0"
    ],
@@ -973,7 +1127,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardEvoCanopy:8264ba449669423d:s0"
    ],
@@ -987,7 +1141,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardEvoCataclysm:e8ed79315ff9e4ae:s0"
    ],
@@ -1001,7 +1155,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardEvoCrown:63966ba3f3be2710:s0"
    ],
@@ -1015,7 +1169,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardEvoHalo:becb8633a4eceb07:s0"
    ],
@@ -1029,7 +1183,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardEvoNova:d394f2ae91491864:s0"
    ],
@@ -1043,7 +1197,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardEvoWinter:e930ef24a23b3560:s0"
    ],
@@ -1057,7 +1211,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardEvoWorldroot:e6a4beae03014012:s0"
    ],
@@ -1071,7 +1225,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardFrostSimpAlly:6dc1f568134ac9b3:s0"
    ],
@@ -1085,7 +1239,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardFrostSimpConsume:46d65ebeb3ead397:s0"
    ],
@@ -1099,7 +1253,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardstrip.haste:c24d5b0afc1e2af2:s0"
    ],
@@ -1113,7 +1267,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardstrip.heart:aa21d2341772db76:s0"
    ],
@@ -1127,7 +1281,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardIceHaste:8fc85bfc411e0f97:s0"
    ],
@@ -1141,7 +1295,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardIceHeart:834e68d3be6fb515:s0"
    ],
@@ -1155,7 +1309,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardIceLance:06cb1fc4dfc00bff:s0"
    ],
@@ -1169,7 +1323,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardIceMagnet:2bf11e815f17a86a:s0"
    ],
@@ -1183,7 +1337,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardIceNova:608fc18bf030b586:s0"
    ],
@@ -1197,7 +1351,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardIceRing:d54e51f4df180d49:s0"
    ],
@@ -1211,7 +1365,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardIceSigil:b1c57353f3db3e18:s0"
    ],
@@ -1225,7 +1379,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardIceWard:b3eada6ec3c2f290:s0"
    ],
@@ -1239,7 +1393,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardstrip.magnet:eb71341f07e82dce:s0"
    ],
@@ -1253,7 +1407,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardNatureGrowth:7cd1503f185a313d:s0"
    ],
@@ -1267,7 +1421,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardNatureSap:cd508f411becbcbf:s0"
    ],
@@ -1281,7 +1435,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardNatureSeeds:cfaa1ae238a85ec9:s0"
    ],
@@ -1295,7 +1449,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardNatureSpores:2bbc45a07ab493f2:s0"
    ],
@@ -1309,7 +1463,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardNatureVines:d182671461c7b28a:s0"
    ],
@@ -1323,7 +1477,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardNatureWhip:416d1629e45887b7:s0"
    ],
@@ -1337,7 +1491,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardstrip.sigil:7efb76a0e8ded326:s0"
    ],
@@ -1351,7 +1505,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardstrip.simpAlly:0b3a8886521c53c3:s0"
    ],
@@ -1365,7 +1519,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.cardstrip.simpConsume:41dc8dd9445f4230:s0"
    ],
@@ -1379,7 +1533,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.carpetScarlet:4e948201ce19fd3b:s0",
     "resize.carpetScarlet:5ffa11c89fb2b79f:s0",
@@ -1395,7 +1549,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.chandelierScarlet:d7f451f29950a9a2:s0",
     "trim.chandelierScarlet:f6566f028a157d15:s0"
@@ -1410,7 +1564,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.conclaveGolem:8e73d3b34449f600:s0"
    ],
@@ -1424,7 +1578,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.conclaveSeer:5b19e9f51eeda0d1:s0"
    ],
@@ -1438,7 +1592,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.conclaveShardslayer:788f2dc8be320d11:s0"
    ],
@@ -1452,7 +1606,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.conclaveThrall:5130469d1f41cde6:s0"
    ],
@@ -1466,7 +1620,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.conclaveWarden:1b3c3611eb37adc1:s0"
    ],
@@ -1480,7 +1634,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.covenantHexer:cbb8f3a2bd2d8e36:s0"
    ],
@@ -1494,7 +1648,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.covenantThrall:6c386ed376a35956:s0"
    ],
@@ -1508,7 +1662,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.covenantVowhunter:ed1d405a87eba79e:s0"
    ],
@@ -1522,7 +1676,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.covenantWarden:4f6817805e0dd349:s0"
    ],
@@ -1536,7 +1690,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.daisScarlet:998ec8354edbcdc1:s0",
     "resize.daisScarlet:d6f480783764e0d6:s0",
@@ -1552,7 +1706,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.decalFrostSeal:094ab1f8080a5cde:s0"
    ],
@@ -1566,7 +1720,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.decalMosaicScarlet:ac53589751d9a61f:s0",
     "trim.decalMosaicScarlet:97cbd9696b985342:s0"
@@ -1581,7 +1735,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.decalRootSeal:8629fdf1f09a3fa0:s0"
    ],
@@ -1595,7 +1749,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.decalRubbleScarlet:490b4fb69cbc85ed:s0",
     "trim.decalRubbleScarlet:746dca541636eda6:s0"
@@ -1610,7 +1764,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.dropOffSkirtTwilight:3c5c15f5f6551dec:s0"
    ],
@@ -1624,7 +1778,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.dryaIdleStrip:1da2546141450b1a:s0"
    ],
@@ -1638,7 +1792,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.dryaRunStrip:d497702e8c390628:s0"
    ],
@@ -1652,7 +1806,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.crawler:0d4caf3c7c021630:s0",
     "trim.crawler:a8711c73f5e03c88:s0"
@@ -1667,7 +1821,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.viper:3c667949b9e7dba0:s0",
     "cutProp.viper:6232fceb3b3c3438:s0",
@@ -1683,7 +1837,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.enemyFrostViper:563e40320fa5b8b0:s0",
     "cutProp.enemyFrostViper:7f54dfc03b917ebd:s0",
@@ -1699,7 +1853,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.enemyGlacialGolem:c20d0aa1757ecf21:s0",
     "cutProp.enemyGlacialGolem:0944d1897b8ce3fd:s0",
@@ -1715,7 +1869,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.gourd:72b3bd7172ed78b5:s0",
     "trim.gourd:05528c49d60204e9:s0"
@@ -1730,7 +1884,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.imp:15c6b81f3e288637:s0",
     "trim.imp:6a2c178f0c35274e:s0"
@@ -1745,7 +1899,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.enemyMirrorSeer:965621fbeb539bc1:s0",
     "cutProp.enemyMirrorSeer:4ccf8221f0fcb7c9:s0",
@@ -1761,7 +1915,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.enemyRimeHusk:a4a639146bd578ac:s0",
     "cutProp.enemyRimeHusk:a7d65a93ba270516:s0",
@@ -1777,7 +1931,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.shambler:b44d67b5db275303:s0",
     "trim.shambler:9da8eeb2ad1e1036:s0"
@@ -1792,7 +1946,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.enemyShardslayer:626d302e255a56b2:s0",
     "cutProp.enemyShardslayer:4b9e6e7e5c986e0e:s0",
@@ -1808,7 +1962,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.wisp:543ba05a903f32f4:s0",
     "trim.wisp:d279cf950d6f5158:s0"
@@ -1823,7 +1977,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.bc:d9d333df0941b6ba:s0",
     "cutProp.bc:de9c3aae53f8e8b5:s0",
@@ -1839,7 +1993,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.enforcerBorealCantor:99a0c67e38cc2f1c:s0",
     "cutProp.enforcerBorealCantor:7878910a7bf0b6bb:s0",
@@ -1855,7 +2009,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.enforcerFrostbiteColossus:8cae257cce750d47:s0",
     "cutProp.enforcerFrostbiteColossus:cf2f4f73cd4bdb58:s0",
@@ -1871,7 +2025,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.ig:99dad81ae1405757:s0",
     "cutProp.ig:35139836a83503b8:s0",
@@ -1887,7 +2041,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.floorCloisterHd:0d798a020c3cf67b:s0",
     "seamless.floorCloisterHd:b9b15842729975be:s42"
@@ -1902,7 +2056,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.floorCloister:e3750d18fcd05c87:s0"
    ],
@@ -1916,7 +2070,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.floorConservatory:10e087c8ca757fa9:s0"
    ],
@@ -1930,7 +2084,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.floorScarletV2:3c634c27139b0c61:s0",
     "resize.floorScarletV2:fd27bafa0dafc338:s0",
@@ -1946,7 +2100,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.floorStoneA:7a36422121852f00:s0"
    ],
@@ -1960,7 +2114,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.floorStoneB:f65c3eb0ccdc4243:s0"
    ],
@@ -1974,7 +2128,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.floor:50b881889a85749e:s0",
     "resize.floor:16c3e42618d173fc:s0",
@@ -1990,7 +2144,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.frostCrevassePit:e4f309dcdcaf6966:s0",
     "cutProp.frostCrevassePit:73dd48aee3a0d359:s0",
@@ -2006,7 +2160,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.frostDartBolt:f2ce42ae63e59d62:s0",
     "cutProp.frostDartBolt:f50540df7686114d:s0",
@@ -2022,7 +2176,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.frostDartEmitter:ce053d8ce7360146:s0",
     "cutProp.frostDartEmitter:bffa73a53b52b5fc:s0",
@@ -2038,7 +2192,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.frostSimpAlly:1d22357739355f37:s0",
     "cutProp.frostSimpAlly:f9a33a43598d0bdc:s0",
@@ -2054,7 +2208,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.frostSimpCaptive:19677693e43ec3b7:s0",
     "cutProp.frostSimpCaptive:0aacac314cc9d0b4:s0",
@@ -2070,7 +2224,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.frostSpikeBlade:4fe6de1ad75fc532:s0",
     "cutProp.frostSpikeBlade:d2b1639f62ac6b30:s0",
@@ -2086,7 +2240,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.frostSpikeIdle:d324a008075c3c86:s0",
     "cutProp.frostSpikeIdle:7f3d5f5f5afc4c53:s0",
@@ -2102,7 +2256,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.frostSpikeWarn:2c7900fcd006c73b:s0",
     "cutProp.frostSpikeWarn:61968e036516fe63:s0",
@@ -2118,7 +2272,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.fxFrostOrb:07976d596ca2dcdb:s0",
     "cutProp.fxFrostOrb:19d6aedbea535b8f:s0",
@@ -2134,7 +2288,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.fxFrostbiteShard:4fbdd088e3644759:s0",
     "cutProp.fxFrostbiteShard:6a46e128c4f5ae94:s0",
@@ -2150,7 +2304,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.fxGlacialLance:9301763ffc334a87:s0",
     "cutProp.fxGlacialLance:7079bedee8f7a0d4:s0",
@@ -2166,7 +2320,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.fxSeedPod:6f26da4b561a2e19:s0"
    ],
@@ -2180,7 +2334,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.fxShatterNova:d65c30cb750e1891:s0",
     "cutProp.fxShatterNova:f60df8c265098380:s0",
@@ -2196,7 +2350,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.fxSporeBlossom:e5abd76fc08c297b:s0"
    ],
@@ -2210,7 +2364,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.fxThornWhip:c0529c61241cac70:s0"
    ],
@@ -2224,7 +2378,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.gothicArchPortal2x:3d442069d636a329:s0"
    ],
@@ -2238,7 +2392,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.gothicButtressPier:6eb2f234e234a01f:s0"
    ],
@@ -2252,7 +2406,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.gothicCornerButtress2x:3ba15c6cdb9a6226:s0"
    ],
@@ -2266,7 +2420,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.gothicCornerCapSquare:e13ff1c9208d3abf:s0"
    ],
@@ -2280,7 +2434,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.gothicFloorMedallion2x:cc91b881b6a4fa45:s0"
    ],
@@ -2294,7 +2448,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.layer4MedallionMutedStone:21fc9c49116b6760:s0"
    ],
@@ -2308,7 +2462,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.gothicStainedShaft2x:d4acc07af130b69a:s0"
    ],
@@ -2322,7 +2476,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.gothicWallCap:14aa085896954734:s0"
    ],
@@ -2336,7 +2490,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.gothicWallSouth:95bcc93545c926db:s0"
    ],
@@ -2350,7 +2504,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.heal:8ffaa06976959392:s0",
     "trim.heal:c043e2ad861275b3:s0"
@@ -2365,7 +2519,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.heroDrya:38a57bed105967e3:s0"
    ],
@@ -2379,7 +2533,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.herostrip.idleBody:016c38424a25046e:s0"
    ],
@@ -2393,7 +2547,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.herostrip.idle:3c1215a3bc5106c0:s0"
    ],
@@ -2407,7 +2561,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.herostrip.idleSword:89e17dc7b66b86d5:s0"
    ],
@@ -2421,7 +2575,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.herostrip.runBody:fd50c8e18b059cf2:s0"
    ],
@@ -2435,7 +2589,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.herostrip.run:4a10da833e381b3c:s0"
    ],
@@ -2449,7 +2603,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.herostrip.runSword:471b4f60cbf31da2:s0"
    ],
@@ -2463,7 +2617,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.heroVespera:5cd6b818e22fecb0:s0"
    ],
@@ -2477,7 +2631,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.hero:6e4fead9dbf90f31:s0"
    ],
@@ -2491,7 +2645,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.iconCleave2x:ec41b768c99c68b2:s0"
    ],
@@ -2505,7 +2659,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.iconSigil2x:13d61101eecb5fc8:s0"
    ],
@@ -2519,7 +2673,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.layer3FloorArchReliquary:e6a9ce0b53b1b92c:s0"
    ],
@@ -2533,7 +2687,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.layer3FloorArchScarlet:86d12106e5e8b8ef:s0"
    ],
@@ -2547,7 +2701,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.layer4LightPoolCyan:ddada28ec7381df4:s0"
    ],
@@ -2561,7 +2715,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.layer4LightPoolRuby:38015e6371abc1e8:s0"
    ],
@@ -2575,7 +2729,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.layer4LightPoolWarm:bfbca14b1eb8d878:s0"
    ],
@@ -2589,7 +2743,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.pillarScarlet:180acdeb2ee24157:s0"
    ],
@@ -2603,7 +2757,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.pillar:c564fbf92706344b:s0",
     "trim.pillar:53593a8b4f8cfd7e:s0"
@@ -2618,7 +2772,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.poiReliquaryScarlet:b4e4f661894e8901:s0",
     "trim.poiReliquaryScarlet:19861927abcb103d:s0"
@@ -2633,7 +2787,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.poiSimpScarlet:3e7ad7a0af33fdca:s0",
     "trim.poiSimpScarlet:1fc9be3fc6f07ac0:s0"
@@ -2648,7 +2802,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.propBriarPillar:bedc19b9657ab31a:s0"
    ],
@@ -2662,7 +2816,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.propLantern:cf5c92b3517fbdcd:s0"
    ],
@@ -2676,7 +2830,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.propObelisk:6b4db2496b84bb03:s0"
    ],
@@ -2690,7 +2844,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.propSporeLantern:3ff071f2c812a3e7:s0"
    ],
@@ -2704,7 +2858,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.reliquaryMonolithCracked:0297ad7af19daca0:s0"
    ],
@@ -2718,7 +2872,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.reliquaryMonolithIntact:292d31b54a282ea7:s0"
    ],
@@ -2732,7 +2886,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.reliquaryMonolithRubble:dc16f19ce625842a:s0"
    ],
@@ -2746,7 +2900,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.rune:f9bd1dff2885a482:s0",
     "trim.rune:4628c64d94456b65:s0"
@@ -2761,7 +2915,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.bolt:f87ac5a2c23b4d48:s0",
     "trim.bolt:c2e1019e6f33e083:s0"
@@ -2776,7 +2930,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.scarletPlateNE:863288badc104556:s0"
    ],
@@ -2790,7 +2944,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.scarletPlateNW:9545053118f35168:s0"
    ],
@@ -2804,7 +2958,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.scarletPlateSE:c6b1df6b206fa36e:s0"
    ],
@@ -2818,7 +2972,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.scarletPlateSW:05cf4f70db6c75cd:s0"
    ],
@@ -2832,7 +2986,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.shadow:7b0c066953eb19c2:s0",
     "trim.shadow:f2c227eace5e629d:s0"
@@ -2847,7 +3001,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.sideJambGlacial:1f269059c53e3785:s0",
     "trim.sideJambGlacial:0836175b9295a8a2:s0"
@@ -2862,7 +3016,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.sideJambScarlet:88094d255042fe48:s0",
     "trim.sideJambScarlet:2c083b0ed4578c8a:s0"
@@ -2877,7 +3031,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.simpAlly:20f3e479278951ad:s0",
     "trim.simpAlly:ca6c7e218f7ac3e0:s0",
@@ -2893,7 +3047,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.simpCaptive:0fd5fe1ddb893919:s0",
     "trim.simpCaptive:f7c411e4cdc32d2a:s0",
@@ -2909,7 +3063,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.slash:cc8b1fc33583bd30:s0",
     "trim.slash:775ab58e9e10bd21:s0"
@@ -2924,7 +3078,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt_smartTileConservatoryLock:dda10f66ead68ae8:s0"
    ],
@@ -2938,7 +3092,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt_smartTileConservatoryAtlasA:0957f699326d63d1:s0"
    ],
@@ -2952,7 +3106,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt_smartTileConservatoryAtlasB:c4c997c92ae96d71:s0"
    ],
@@ -2966,7 +3120,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt_smartTileConservatoryOccluder:bad392dc3f5a19a4:s0"
    ],
@@ -2980,7 +3134,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt_smartTileConservatoryPack:09cbf3bdda21ce64:s0"
    ],
@@ -2994,7 +3148,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt_smartTileConservatoryReceipt:0a45a893fed9a0fb:s0"
    ],
@@ -3008,7 +3162,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileGlacialLock:7f7ac0f93f43fc72:s0"
    ],
@@ -3022,7 +3176,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileGlacialAtlasA:37d5e4ba6846f7ba:s0"
    ],
@@ -3036,7 +3190,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileGlacialAtlasB:1969179e620437cb:s0"
    ],
@@ -3050,7 +3204,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileGlacialOccluder:e520766301b23732:s0"
    ],
@@ -3064,7 +3218,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileGlacialPack:deb0592dcca616aa:s0"
    ],
@@ -3078,7 +3232,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileGlacialReceipt:10cfdb5dca91f744:s0"
    ],
@@ -3092,7 +3246,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileScarletLock:449b70ad227ec38c:s0"
    ],
@@ -3106,7 +3260,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileScarletAtlasA:aaad18330f0c3762:s0"
    ],
@@ -3120,7 +3274,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileScarletAtlasB:455deeb2f68e8419:s0"
    ],
@@ -3134,7 +3288,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileScarletOccluder:d6fe38dbb0922f9b:s0"
    ],
@@ -3148,7 +3302,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileScarletPack:33507480c6a58525:s0"
    ],
@@ -3162,7 +3316,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.smartTileScarletReceipt:d247509bf8a4e6ae:s0"
    ],
@@ -3176,7 +3330,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.svh:822f13117ae1043f:s0",
     "cutProp.svh:8eaab787748f19de:s0",
@@ -3192,7 +3346,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.svpost:18a236a32e869b2f:s0",
     "cutProp.svpost:31a329ae28764ca1:s0",
@@ -3208,7 +3362,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.svh:822f13117ae1043f:s0",
     "crop.ropeh:efe38a93b0895155:s0",
@@ -3225,7 +3379,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.svv:d3fbb8a6614bbff9:s0",
     "crop.ropev:9e040c5d4273f8c1:s0",
@@ -3242,7 +3396,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.svv:d3fbb8a6614bbff9:s0",
     "cutProp.svv:6f8cea1aa00d34f2:s0",
@@ -3258,7 +3412,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.trapDartBolt:1bb433114b929d22:s0",
     "cutProp.trapDartBolt:ea46e99470ccc862:s0",
@@ -3274,7 +3428,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.trapDartEmitter:cb693730236b5650:s0",
     "cutProp.trapDartEmitter:b7fcbde3c7e60885:s0",
@@ -3290,7 +3444,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.trapSpikeActive:63210bc369230306:s0",
     "cutProp.trapSpikeActive:fecbecb88c899590:s0",
@@ -3306,7 +3460,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.trapSpikeThickBlades:f22a3cd9027fa0be:s0",
     "crop.trapSpikeBlade:2868f0a390930430:s0",
@@ -3323,7 +3477,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.trapSpikeBlades:bec01bdca15bc554:s0",
     "cutProp.trapSpikeBlades:21e9b5bee91bea07:s0",
@@ -3339,7 +3493,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.trapSpikeIdle:6581b93338fe04ca:s0",
     "cutProp.trapSpikeIdle:da41b9ccaf638f15:s0",
@@ -3355,7 +3509,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.trapSpikeWarn:f487977ae84122ac:s0",
     "cutProp.trapSpikeWarn:f1220e8adafdb09f:s0",
@@ -3371,7 +3525,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.vesperaIdleStrip:6b8bdb42b369a02d:s0"
    ],
@@ -3385,7 +3539,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.vesperaRunStrip:13f99d8962bce16e:s0"
    ],
@@ -3399,7 +3553,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.waifu.crimson:a77b09974be3bb75:s0"
    ],
@@ -3413,7 +3567,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.waifuDrya:ac85b80db467457b:s0"
    ],
@@ -3427,7 +3581,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.waifuVespera:4576d3c706ab5ff7:s0"
    ],
@@ -3441,7 +3595,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.wallCapObsidian:ed1f8f950151893b:s0"
    ],
@@ -3455,7 +3609,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.wallCornerScarlet:a8d8cef8ebaef678:s0",
     "resize.wallCornerScarlet:3be59c86a4af0242:s0",
@@ -3471,7 +3625,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.wallFacadeGothic:08d141410daeba23:s0"
    ],
@@ -3485,7 +3639,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.wallFacadeScarlet:905838fc929f4a1c:s0",
     "resize.wallFacadeScarlet:63a1d24b940df74f:s0",
@@ -3501,7 +3655,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.wallNorthScarlet:2652bce78eb8d178:s0",
     "resize.wallNorthScarlet:1f076317401a1e1c:s0",
@@ -3517,7 +3671,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.wallPierGothic:d91fef3bf4f069ad:s0"
    ],
@@ -3531,7 +3685,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.wallScarlet:19a256d625d9579b:s0",
     "resize.wallScarlet:055843b309515dbc:s0",
@@ -3547,7 +3701,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.wallSconceScarlet:f2fa138b4eb728ec:s0",
     "trim.wallSconceScarlet:da6c69198074a246:s0"
@@ -3562,7 +3716,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "decode.wallSideScarlet:efcbea1afa8f478f:s0",
     "resize.wallSideScarlet:0d72366ef0f8bb7b:s0",
@@ -3578,7 +3732,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "adopt.wallSkirtAbyss:2e4572d1b6de899d:s0"
    ],
@@ -3592,7 +3746,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.gemau:8ea23311d0c5eba3:s0",
     "trim.gemau:3e9379e19e27d258:s0"
@@ -3607,7 +3761,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.gemg:183f12812f515966:s0",
     "trim.gemg:3298e3143c5f6d26:s0"
@@ -3622,7 +3776,7 @@
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "generated",
-   "recipe": "booba-survivors-assets@017461c98956f408",
+   "recipe": "booba-survivors-assets@735c877129e74745",
    "steps": [
     "cutProp.gemp:d6160ab128527540:s0",
     "trim.gemp:b357f6df71404835:s0"

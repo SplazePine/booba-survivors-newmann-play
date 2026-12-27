@@ -1,3 +1,7 @@
+const DR = (id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respawnSec) => ({
+  id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respawnSec,
+});
+
 // Stage 3: The Overgrown Conservatory — declarative stage configuration.
 // Mirrors GLACIAL_CLOISTER's schema so each layer (abyss, perimeter, hero combat kit & HUD, enemies,
 // traps, simps, enforcers, and Stage 3's boss) lights up step-by-step on top of the shared core.
@@ -7,6 +11,9 @@
 // Step 2 (2026-12-26): Drya's upgraded Briar Queen sprite, 12-frame idle/run strips + localized bust bounce matched to
 // Crimson and Vespera, her LORE.md nature arsenal (Thorn Whip starter sweep, Seed Pods auto-aimed volleys, Spore Ring
 // orbit + ?weapons=all preview), emerald-and-gold weapon HUD badges, and the inner-corner vertical railing draw-order fix.
+// Step 3 (2026-12-26): 4 Blighted Order creatures (Blight-Spore Husk, Ironbark Hulk, Venom-Bloom Acolyte, Razor-Mantis
+// Stalker), gradual opening wave ramp matching polished Stage 2, XP gems + leveling, and Drya's 11-card animated
+// level-up pool (3 weapons + 8 Conservatory passives) with set-back waist-up card strips.
 
 export const OVERGROWN_CONSERVATORY = Object.freeze({
   id: "conservatory",
@@ -15,7 +22,7 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
   stageRoman: "III",
   title: "THE OVERGROWN CONSERVATORY",
   subtitle: "STAGE III · THE OVERGROWN CONSERVATORY",
-  stripped: true,
+  stripped: false,
 
   map: Object.freeze({
     preset: "classic-dungeon",
@@ -68,6 +75,14 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
     minimapRoom: "#9fe0b0",
     minimapBorder: "#b8923e",
     minimapDot: "#7dffb0",
+    telegraphFill: "rgba(90, 210, 110, 0.22)",
+    telegraphBorder: "#9be86a",
+    telegraphWarn: "#e8c36a",
+    cardBg: "rgba(4, 16, 10, 0.96)",
+    cardEvoBg: "rgba(8, 32, 18, 0.97)",
+    cardBorder: "#b8923e",
+    cardHover: "#e8c36a",
+    cardEvoBorder: "#9be86a",
   }),
 
   assets: Object.freeze({
@@ -88,6 +103,27 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
     abyssConservatoryMonolith: "./assets/abyss-conservatory-monolith.png?v=conservatoryabyss1",
     abyssConservatoryTerrace: "./assets/abyss-conservatory-terrace.png?v=conservatoryabyss1",
     abyssConservatoryGate: "./assets/abyss-conservatory-gate.png?v=conservatoryabyss1",
+    blightedHusk: "./assets/blighted-husk.png?v=conservatorymobs1",
+    blightedHulk: "./assets/blighted-hulk.png?v=conservatorymobs1",
+    blightedAcolyte: "./assets/blighted-acolyte.png?v=conservatorymobs1",
+    blightedStalker: "./assets/blighted-stalker.png?v=conservatorymobs1",
+    gemGreen: "./assets/xp-gem-green.png",
+    gemPurple: "./assets/xp-gem-purple.png",
+    gemGold: "./assets/xp-gem-gold.png",
+    healChalice: "./assets/heal-chalice.png",
+    waifuDrya: "./assets/waifu-drya-select.png?v=conservatorymobs1",
+    cardDryaWhip: "./assets/card-drya-whip-strip.png?v=conservatorymobs1",
+    cardDryaSeeds: "./assets/card-drya-seeds-strip.png?v=conservatorymobs1",
+    cardDryaSpores: "./assets/card-drya-spores-strip.png?v=conservatorymobs1",
+    cardDryaSap: "./assets/card-drya-sap-strip.png?v=conservatorymobs1",
+    cardDryaGrowth: "./assets/card-drya-growth-strip.png?v=conservatorymobs1",
+    cardDryaVines: "./assets/card-drya-vines-strip.png?v=conservatorymobs1",
+    cardDryaVenom: "./assets/card-drya-venom-strip.png?v=conservatorymobs1",
+    cardDryaWard: "./assets/card-drya-ward-strip.png?v=conservatorymobs1",
+    cardDryaBarbs: "./assets/card-drya-barbs-strip.png?v=conservatorymobs1",
+    cardDryaPollen: "./assets/card-drya-pollen-strip.png?v=conservatorymobs1",
+    cardDryaBloom: "./assets/card-drya-bloom-strip.png?v=conservatorymobs1",
+    cardElixir: "./assets/card-elixir-strip.png",
   }),
 
   bakeHeights: Object.freeze({
@@ -174,6 +210,40 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
       seeds: "fxSeedPod",
       spores: "fxSporeBlossom",
     }),
+    cardArt: Object.freeze({
+      whip: "cardDryaWhip",
+      seeds: "cardDryaSeeds",
+      spores: "cardDryaSpores",
+      sap: "cardDryaSap",
+      growth: "cardDryaGrowth",
+      vines: "cardDryaVines",
+      venom: "cardDryaVenom",
+      ward: "cardDryaWard",
+      barbs: "cardDryaBarbs",
+      pollen: "cardDryaPollen",
+      bloom: "cardDryaBloom",
+      elixir: "cardElixir",
+      briar_cataclysm: "cardDryaWhip",
+      worldroot_barrage: "cardDryaSeeds",
+      queens_canopy: "cardDryaSpores",
+    }),
+    cardInfo: Object.freeze({
+      whip: { name: "THORN WHIP", icon: "fxThornWhip" },
+      seeds: { name: "SEED PODS", icon: "fxSeedPod" },
+      spores: { name: "SPORE RING", icon: "fxSporeBlossom" },
+      sap: { name: "LIVING SAP", icon: "healChalice" },
+      growth: { name: "WILD GROWTH", icon: "fxSeedPod" },
+      vines: { name: "WINDRUNNER VINES", icon: "fxSporeBlossom" },
+      venom: { name: "NIGHTSHADE VENOM", icon: "fxSporeBlossom" },
+      ward: { name: "BRIAR WARD", icon: "fxThornWhip" },
+      barbs: { name: "BARBED BRIARS", icon: "fxThornWhip" },
+      pollen: { name: "GOLDEN POLLEN", icon: "fxSeedPod" },
+      bloom: { name: "BLOOM CANOPY", icon: "fxSporeBlossom" },
+      elixir: { name: "SAP ELIXIR", icon: "healChalice" },
+      briar_cataclysm: { name: "BRIAR CATACLYSM", icon: "fxThornWhip" },
+      worldroot_barrage: { name: "WORLD-ROOT BARRAGE", icon: "fxSeedPod" },
+      queens_canopy: { name: "QUEEN'S CANOPY", icon: "fxSporeBlossom" },
+    }),
     weaponConfig: {
       weapons: [
         {
@@ -225,11 +295,70 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
           },
         },
       ],
+      passives: [
+        { id: "sap", name: "LIVING SAP", maxLevel: 4, modifiers: { maxHp: 2, armor: 0.06 } },
+        { id: "growth", name: "WILD GROWTH", maxLevel: 4, modifiers: { pickupRange: 0.18 } },
+        { id: "vines", name: "WINDRUNNER VINES", maxLevel: 4, modifiers: { moveSpeed: 0.08 } },
+        { id: "venom", name: "NIGHTSHADE VENOM", maxLevel: 4, modifiers: { might: 0.12 } },
+        { id: "ward", name: "BRIAR WARD", maxLevel: 4, modifiers: { wardSec: 0.25 } },
+        { id: "barbs", name: "BARBED BRIARS", maxLevel: 4, modifiers: { pierceBonus: 1, knockback: 0.12 } },
+        { id: "pollen", name: "GOLDEN POLLEN", maxLevel: 4, modifiers: { haste: 0.08 } },
+        { id: "bloom", name: "BLOOM CANOPY", maxLevel: 4, modifiers: { area: 0.10 } },
+      ],
+      recipes: [
+        {
+          id: "briar_cataclysm", name: "BRIAR CATACLYSM", baseWeapon: "whip",
+          requiresWeaponLevel: 5, catalystPassive: "sap", requiresPassiveLevel: 1,
+          evolvedStats: { damage: 18, cooldown: 0.55, reach: 220, area: 1.55, count: 2, knockback: 280, duration: 0.40 },
+        },
+        {
+          id: "worldroot_barrage", name: "WORLD-ROOT BARRAGE", baseWeapon: "seeds",
+          requiresWeaponLevel: 5, catalystPassive: "growth", requiresPassiveLevel: 1,
+          evolvedStats: { damage: 14, cooldown: 0.48, speed: 620, count: 5, pierce: 4, knockback: 240, range: 640, scale: 1.42 },
+        },
+        {
+          id: "queens_canopy", name: "QUEEN'S CANOPY", baseWeapon: "spores",
+          requiresWeaponLevel: 5, catalystPassive: "vines", requiresPassiveLevel: 1,
+          evolvedStats: { damage: 12, cooldown: 0.22, reach: 128, area: 1.56, count: 8, speed: 4.2, knockback: 230 },
+        },
+      ],
+      startingWeapons: ["whip"],
+      startingPassives: [],
+      maxWeapons: 4,
+      maxPassives: 4,
+      guaranteedEvolution: true,
+      fallbackCard: { id: "elixir", name: "SAP ELIXIR", description: "INSTANT HEAL +5 HP" },
     },
   }),
 
+  // Step 3: Blighted Order 4-role roster + gradual wave density rings (mirrors polished GLACIAL_CLOISTER.enemies)
+  enemies: Object.freeze({
+    info: Object.freeze({
+      fodder:  { name: "BLIGHT-SPORE HUSK",    sprite: "blightedHusk",    w: 58,  h: 90,  r: 17, hop: { rate: 11,  height: 4.5 }, xp: 1 },
+      bruiser: { name: "IRONBARK HULK",        sprite: "blightedHulk",    w: 104, h: 120, r: 28, hop: { rate: 5.5, height: 3.0 }, xp: 3 },
+      ranged:  { name: "VENOM-BLOOM ACOLYTE",  sprite: "blightedAcolyte", w: 64,  h: 96,  r: 18, hop: { rate: 3.2, height: 5.5 }, xp: 2 },
+      dasher:  { name: "RAZOR-MANTIS STALKER", sprite: "blightedStalker", w: 92,  h: 84,  r: 19, hop: { rate: 9.5, height: 4.0 }, xp: 3 },
+    }),
+    stats: Object.freeze({
+      fodder:  { hp: 8,  speed: 108, dmg: 1, contactCd: 0.70 },
+      bruiser: { hp: 30, speed: 68,  dmg: 3, contactCd: 0.85, slamRange: 145, slamWindup: 0.95, slamRadius: 96, slamCd: 3.2 },
+      ranged:  { hp: 14, speed: 84,  dmg: 2, contactCd: 0.80, keepMin: 195, keepMax: 330, castWindup: 0.65, castCd: 2.6, orbSpeed: 295, orbRadius: 11 },
+      dasher:  { hp: 16, speed: 126, dmg: 2, contactCd: 0.70, dashTrigger: 260, dashWindup: 0.72, dashDur: 0.42, dashSpeed: 490, dashWidth: 34, dashLen: 235, dashCd: 2.9 },
+    }),
+    knockbackResist: Object.freeze({ fodder: 0, bruiser: 0.55, ranged: 0.12, dasher: 0.25 }),
+    projectileSprite: "fxSporeBlossom",
+    waveHpStep: 0.22,
+    activeCap: 76,
+    densityRings: [
+      DR("opening",        "Ring 0 - Blight Advance",      0,   0,  8,   2.4, { fodder: 8,  bruiser: 0,  ranged: 0,  dasher: 0  }, { fodder: 4.5, bruiser: 1.5, ranged: 1.5, dasher: 1.2 }),
+      DR("first-pressure", "Ring 1 - Conservatory Grip",   45,  18, 26,  1.3, { fodder: 18, bruiser: 3,  ranged: 3,  dasher: 2  }, { fodder: 5.5, bruiser: 2.0, ranged: 1.8, dasher: 1.5 }),
+      DR("mixed-threat",   "Ring 2 - Venom Volley",        110, 30, 42,  1.1, { fodder: 28, bruiser: 5,  ranged: 5,  dasher: 4  }, { fodder: 6.5, bruiser: 2.0, ranged: 1.8, dasher: 1.6 }),
+      DR("elite-check",    "Ring 3 - Blighted Choir",      200, 46, 62,  0.9, { fodder: 42, bruiser: 8,  ranged: 8,  dasher: 6  }, { fodder: 7.5, bruiser: 2.2, ranged: 2.0, dasher: 1.8 }),
+      DR("swarm-squeeze",  "Ring 4 - Overgrown Wilds",     310, 60, 76,  0.75,{ fodder: 54, bruiser: 10, ranged: 10, dasher: 8  }, { fodder: 8.5, bruiser: 2.4, ranged: 2.2, dasher: 2.0 }),
+    ],
+  }),
+
   // Remaining placeholder slots to light up step-by-step:
-  enemies: null,    // Next: Blighted Order enemy roster + wave density rings
   enforcers: null,  // Next: Stage 3 Enforcers
   boss: null,       // Next: The Rot-Mother + Hybrid Gate
   traps: null,      // Next: Stage 3 environmental traps
