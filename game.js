@@ -7042,12 +7042,12 @@ function drawConservatoryHud() {
       py += 22;
     }
   }
-  if (conservatoryRun.bannerT > 0 && conservatoryRun.bannerText && mode !== "levelup") {
+  if (conservatoryRun.bannerT > 0 && conservatoryRun.bannerText && mode !== "levelup" && mode !== "victory") {
     const ba = clamp(conservatoryRun.bannerT / 0.4, 0, 1);
-    const by = (CV_BOSS_CFG && cvActiveGorgon()) ? 102 : 48;
-    drawRect(ctx, VIEW_W / 2 - 200, by, 400, 26, "rgba(4, 16, 10, 0.9)", ba);
-    drawStrokeRect(ctx, VIEW_W / 2 - 200, by, 400, 26, { color: "#e8c36a", width: 1.3 });
-    nameTag(ctx, VIEW_W / 2, by + 13, conservatoryRun.bannerText, "#ecfff2", { font: "bold 12px Georgia, serif" });
+    const bl = conservatoryBannerLayout(conservatoryRun.bannerText);
+    drawRect(ctx, bl.x, bl.y, bl.w, bl.h, "rgba(4, 16, 10, 0.9)", ba);
+    drawStrokeRect(ctx, bl.x, bl.y, bl.w, bl.h, { color: "#e8c36a", width: 1.4 });
+    nameTag(ctx, bl.x + bl.w / 2, bl.y + 14, conservatoryRun.bannerText, "#ecfff2", { font: "bold " + bl.fontPx + "px Georgia, serif" });
   }
 }
 function renderConservatory(alpha) {
@@ -9395,18 +9395,37 @@ function drawConservatoryPetrify(hx, hy) {
   drawArcStroke(ctx, hx, hy - DRYA_H * 0.48, 42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, { color: "#e8c36a", width: 4, alpha: 0.95 });
   nameTag(ctx, hx, hy - DRYA_H - 18, "PETRIFIED " + cvBoss.petrifyT.toFixed(1) + "s", "#d8ffe0", { font: "bold 12px Georgia, serif" });
 }
+function conservatoryBannerLayout(text) {
+  // Keep Stage 3 banners inside the gap between the left HUD (ends x=280) and the minimap (starts x=770).
+  const leftLimit = 288, rightLimit = 762, avail = rightLimit - leftLimit;
+  const s = String(text || "");
+  const fontPx = s.length * 8.2 + 28 <= avail ? 12 : (s.length * 6.9 + 28 <= avail ? 10 : 9);
+  const est = s.length * (fontPx === 12 ? 8.2 : fontPx === 10 ? 6.9 : 6.2);
+  const bw = Math.min(avail, Math.max(400, Math.ceil(est + 28)));
+  const bx = Math.round(clamp(VIEW_W / 2 - bw / 2, leftLimit, rightLimit - bw));
+  const by = (CV_BOSS_CFG && cvActiveGorgon()) ? 102 : 48;
+  return { x: bx, y: by, w: bw, h: 28, right: bx + bw, fontPx, estTextW: Math.ceil(est), avail, leftLimit, rightLimit };
+}
+function conservatoryBossHudLayout() {
+  const leftLimit = 288, rightLimit = 762, avail = rightLimit - leftLimit;
+  const bw = Math.min(448, avail);
+  const bx = Math.round((leftLimit + rightLimit - bw) / 2);
+  const by = 44, bh = 52;
+  return { x: bx, y: by, w: bw, h: bh, right: bx + bw, leftLimit, rightLimit, phase2Label: "PHASE II · CANOPY FURY" };
+}
 function drawConservatoryBossHudBar() {
   const boss = cvActiveGorgon();
   if (!boss || !CV_BOSS_CFG) return;
   const pal = STAGE.palette;
-  const bx = VIEW_W / 2 - 224, by = 44, bw = 448, bh = 52;
+  const hl = conservatoryBossHudLayout();
+  const bx = hl.x, by = hl.y, bw = hl.w, bh = hl.h;
   drawRect(ctx, bx, by, bw, bh, "rgba(4, 16, 10, 0.92)");
   drawStrokeRect(ctx, bx, by, bw, bh, { color: pal.hudBorder || "#e8c36a", width: 1.8 });
   drawStrokeRect(ctx, bx + 3, by + 3, bw - 6, bh - 6, { color: "#2d6b47", width: 1 });
   nameTag(ctx, bx + 12, by + 14, CV_BOSS_CFG.name, "#ecfff2", { font: "bold 12px Georgia, serif", align: "left" });
-  nameTag(ctx, bx + bw - 12, by + 14, boss.gorgonPhase >= 2 ? "PHASE II · SERPENT-CANOPY FURY" : "PHASE I", boss.gorgonPhase >= 2 ? "#9be86a" : "#e8c36a", { font: "bold 10px Georgia, serif", align: "right" });
+  nameTag(ctx, bx + bw - 12, by + 14, boss.gorgonPhase >= 2 ? hl.phase2Label : "PHASE I", boss.gorgonPhase >= 2 ? "#9be86a" : "#e8c36a", { font: "bold 10px Georgia, serif", align: "right" });
   drawBar(ctx, bx + 12, by + 22, bw - 24, 13, boss.hp / boss.maxHp, { bg: "rgba(4, 18, 10, 0.95)", fill: boss.gorgonPhase >= 2 ? "#7dffb0" : "#34a862" });
-  nameTag(ctx, VIEW_W / 2, by + 29, Math.ceil(boss.hp) + " / " + boss.maxHp, "#ecfff2", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, bx + bw / 2, by + 29, Math.ceil(boss.hp) + " / " + boss.maxHp, "#ecfff2", { font: "bold 10px Georgia, serif" });
   const stg = cvBossStaggered(boss);
   const armPct = Math.round(cvBossArmor(boss) * 100);
   nameTag(ctx, bx + 12, by + 44, stg ? "STAGGERED · ARMOR BROKEN" : "ARMOR " + armPct + "%", stg ? "#ffb13c" : "#d8f0dd", { font: "bold 10px Georgia, serif", align: "left" });
@@ -9483,6 +9502,13 @@ function conservatoryBossReport() {
     hybridGate: CV_BOSS_CFG ? { level: CV_BOSS_CFG.hybridGate.level, time: CV_BOSS_CFG.hybridGate.timeSec, finalSpawned: cvBoss.spawned, reason: cvBoss.reason } : null,
     events: { ...cvBoss.events },
     banner: conservatoryRun.bannerT > 0 ? conservatoryRun.bannerText : null,
+    hudLayout: {
+      bossBar: conservatoryBossHudLayout(),
+      banner: (conservatoryRun.bannerT > 0 && conservatoryRun.bannerText && mode !== "levelup" && mode !== "victory")
+        ? conservatoryBannerLayout(conservatoryRun.bannerText)
+        : null,
+    },
     music: STAGE.music,
   };
 }
+
