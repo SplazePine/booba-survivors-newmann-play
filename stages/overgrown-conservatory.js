@@ -134,6 +134,10 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
     conservatorySimpAlly: "./assets/conservatory-simp-ally.png?v=conservatorytraps1",
     cardConservatorySimpConsume: "./assets/card-conservatory-simp-consume-strip.png?v=simpcards2",
     cardConservatorySimpAlly: "./assets/card-conservatory-simp-ally-strip.png?v=simpcards2",
+    // Step 5: Overgrown Conservatory Enforcers + root-torn sinkhole pit
+    enforcerRootbreakerColossus: "./assets/enforcer-rootbreaker-colossus.png?v=conservatoryenforcers1",
+    enforcerVerdantCantor: "./assets/enforcer-verdant-cantor.png?v=conservatoryenforcers1",
+    rootSinkholePit: "./assets/root-sinkhole-pit.png?v=conservatoryenforcers1",
   }),
 
   bakeHeights: Object.freeze({
@@ -348,14 +352,20 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
       bruiser: { name: "IRONBARK HULK",        sprite: "blightedHulk",    w: 104, h: 120, r: 28, hop: { rate: 5.5, height: 3.0 }, xp: 3 },
       ranged:  { name: "VENOM-BLOOM ACOLYTE",  sprite: "blightedAcolyte", w: 64,  h: 96,  r: 18, hop: { rate: 3.2, height: 5.5 }, xp: 2 },
       dasher:  { name: "RAZOR-MANTIS STALKER", sprite: "blightedStalker", w: 92,  h: 84,  r: 19, hop: { rate: 9.5, height: 4.0 }, xp: 3 },
+      // Step 5: Conservatory Enforcers (mirror Stage 2 Frostbite Colossus / Boreal Cantor draw sizes)
+      enforcer_rootbreaker_colossus: { name: "ROOTBREAKER COLOSSUS", sprite: "enforcerRootbreakerColossus", w: 120, h: 130, r: 36, hop: { rate: 4,   height: 2.5 }, xp: 12 },
+      enforcer_verdant_cantor:       { name: "VERDANT CANTOR",       sprite: "enforcerVerdantCantor",       w: 112, h: 142, r: 34, hop: { rate: 3.5, height: 3 },   xp: 16 },
     }),
     stats: Object.freeze({
       fodder:  { hp: 8,  speed: 108, dmg: 1, contactCd: 0.70 },
       bruiser: { hp: 30, speed: 68,  dmg: 3, contactCd: 0.85, slamRange: 145, slamWindup: 0.95, slamRadius: 96, slamCd: 3.2 },
       ranged:  { hp: 14, speed: 84,  dmg: 2, contactCd: 0.80, keepMin: 195, keepMax: 330, castWindup: 0.65, castCd: 2.6, orbSpeed: 295, orbRadius: 11 },
       dasher:  { hp: 16, speed: 126, dmg: 2, contactCd: 0.70, dashTrigger: 260, dashWindup: 0.72, dashDur: 0.42, dashSpeed: 490, dashWidth: 34, dashLen: 235, dashCd: 2.9 },
+      // Stage 2 Frostbite Colossus: hp 170, speed 82, contact 3; Boreal Cantor: hp 210, speed 62, contact 3.
+      enforcer_rootbreaker_colossus: { hp: 170, speed: 82, dmg: 3, contactCd: 1.0 },
+      enforcer_verdant_cantor:       { hp: 210, speed: 62, dmg: 3, contactCd: 1.0 },
     }),
-    knockbackResist: Object.freeze({ fodder: 0, bruiser: 0.55, ranged: 0.12, dasher: 0.25 }),
+    knockbackResist: Object.freeze({ fodder: 0, bruiser: 0.55, ranged: 0.12, dasher: 0.25, enforcer_rootbreaker_colossus: 0.92, enforcer_verdant_cantor: 0.9 }),
     projectileSprite: "fxSporeBlossom",
     waveHpStep: 0.22,
     activeCap: 76,
@@ -369,7 +379,74 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
   }),
 
   // Remaining placeholder slots to light up step-by-step:
-  enforcers: null,  // Next: Stage 3 Enforcers
+  // Step 5 (2026-12-27): Overgrown Conservatory Enforcers, mirroring GLACIAL_CLOISTER.enforcers pit/timing constants plus
+  // the roster, level spawn rules, attack shapes, telegraphs, cues, banners, drops and minimap markers declaratively.
+  enforcers: Object.freeze({
+    maxPits: 6,
+    pitDrawW: 150,
+    pitDrawH: 142,
+    pitOuterR: 72,
+    pitKillR: 34,
+    pitWallClear: 58,
+    doorwayKeepClear: 170,
+    cantorSuppressSec: 0.85,
+    armorTagSec: 1.4,
+    golemExposedSec: 2.0,
+    ironGolemFirstLevel: 10,
+    ironGolemRepeatEvery: 15,
+    bloodCantorFirstLevel: 15,
+    repeatHpStep: 0.30,
+    spawnDist: Object.freeze([320, 420]),
+    roster: Object.freeze([
+      Object.freeze({
+        id: "rootbreaker_colossus",
+        roleId: "enforcer_rootbreaker_colossus",
+        name: "ROOTBREAKER COLOSSUS",
+        param: "1",
+        aliases: Object.freeze(["colossus", "golem", "iron_golem", "rootbreaker", "frostbite_colossus", "bruiser"]),
+        mirrors: "iron_golem",
+        spawnRule: Object.freeze({ kind: "level", firstLevel: 10, repeatEvery: 5, skipLevels: Object.freeze([15, 20]) }),
+        enforces: Object.freeze(["movement", "anti-melee"]),
+        armor: 0.45,
+        armorByType: Object.freeze({ ranged: 0.90, melee: 0.20 }),
+        banner: "ENFORCER: ROOTBREAKER COLOSSUS",
+        bannerSub: "WATCH THE FLOOR",
+        defeatBanner: "ROOTBREAKER COLOSSUS DEFEATED",
+        defeatSub: "SINKHOLES STAY OPEN",
+        drops: Object.freeze({ count: 3, xp: 6 }),
+        minimap: Object.freeze({ shape: "square", fill: "#b8f08a", border: "#eeffd8" }),
+        attacks: Object.freeze([
+          Object.freeze({ id: "pit-pound", kind: "circle", anchor: "target", windupSec: 1.15, commitSec: 0.25, recoverySec: 0.7, damage: 5, range: 280, radius: 62,
+            enforces: "movement", cue: Object.freeze({ text: "PIT POUND!", color: "#c8f59a" }), telegraph: "#9be86a" }),
+          Object.freeze({ id: "seismic-stomp", kind: "circle", anchor: "self", windupSec: 0.95, commitSec: 0.25, recoverySec: 0.75, damage: 12, range: 170, radius: 135,
+            enforces: "anti-melee", cue: Object.freeze({ text: "STOMP!", color: "#e8c36a" }), telegraph: "#d8b45a" }),
+        ]),
+      }),
+      Object.freeze({
+        id: "verdant_cantor",
+        roleId: "enforcer_verdant_cantor",
+        name: "VERDANT CANTOR",
+        param: "2",
+        aliases: Object.freeze(["cantor", "blood_cantor", "verdant", "boreal_cantor", "healer"]),
+        mirrors: "blood_cantor",
+        spawnRule: Object.freeze({ kind: "level", firstLevel: 15, once: true }),
+        enforces: Object.freeze(["attack-speed", "dps-uptime"]),
+        armor: 0,
+        banner: "ENFORCER: VERDANT CANTOR",
+        bannerSub: "KEEP HITTING HIM",
+        defeatBanner: "VERDANT CANTOR DEFEATED",
+        defeatSub: "HIS HYMNS FALL SILENT",
+        drops: Object.freeze({ count: 2, xp: 8 }),
+        minimap: Object.freeze({ shape: "diamond", fill: "#7dffb0", border: "#d8ffe8" }),
+        attacks: Object.freeze([
+          Object.freeze({ id: "mending-hymn", kind: "circle", anchor: "self", windupSec: 1.0, commitSec: 0.35, recoverySec: 1.1, damage: 1, range: 520, radius: 175,
+            enforces: "dps-uptime", cue: Object.freeze({ text: "MENDING HYMN!", color: "#b8f07a" }), telegraph: "#8ce05a" }),
+          Object.freeze({ id: "chalice-siphon", kind: "circle", anchor: "target", windupSec: 0.95, commitSec: 0.25, recoverySec: 1.0, damage: 6, range: 340, radius: 82,
+            enforces: "attack-speed", cue: Object.freeze({ text: "SIPHON!", color: "#d8a8ff" }), telegraph: "#c098ff" }),
+        ]),
+      }),
+    ]),
+  }),
   boss: null,       // Next: The Rot-Mother + Hybrid Gate
   // Step 4 (2026-12-27): Briar-Spike Grates + Thornbloom dart plants, same declarative schema,
   // chamber-relative placements, phase loops, damage and cooldowns as Stage 2's frost spike grates and icicle-dart emitters.

@@ -2176,6 +2176,38 @@
    ]
   },
   {
+   "file": "assets/enforcer-rootbreaker-colossus.png",
+   "sha256": "cfe906d58cae2b28f542cbab10a77c3477cd4fd22c247800c02f4787ec054080",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "generated",
+   "recipe": "booba-survivors-assets@0321a6b297a6820b",
+   "steps": [
+    "decode.enforcerRootbreakerColossus",
+    "cutProp.enforcerRootbreakerColossus",
+    "trim.enforcerRootbreakerColossus"
+   ],
+   "inputs": [
+    "src.enforcerRootbreakerColossus:520e6c551ae51ed6bd30a86e7d3e44c4b0fb5be720b0e76e5e140ff3828a18d6"
+   ]
+  },
+  {
+   "file": "assets/enforcer-verdant-cantor.png",
+   "sha256": "8ed4002ed3bb901abf1ab8a7f8bf92a10705cd265b19b71c6d8e6f86a4785ff7",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "generated",
+   "recipe": "booba-survivors-assets@0321a6b297a6820b",
+   "steps": [
+    "decode.enforcerVerdantCantor",
+    "cutProp.enforcerVerdantCantor",
+    "trim.enforcerVerdantCantor"
+   ],
+   "inputs": [
+    "src.enforcerVerdantCantor:0b6f74e7e444314c11a4b09475ec181e302b76c0c68b69c9277f61ebbb407f5f"
+   ]
+  },
+  {
    "file": "assets/floor-cloister-hd.png",
    "sha256": "37d15284edba163e044e0ec6e247352994f717ed0fb1973fd298f810b2ed4719",
    "tool": "sprite-maker",
@@ -3032,6 +3064,22 @@
    ],
    "inputs": [
     "src.reliquaryMonolithRubble:5473053ee55a6a3f211c499a30296268349146014bb2a1390d33e6be4be33f94"
+   ]
+  },
+  {
+   "file": "assets/root-sinkhole-pit.png",
+   "sha256": "378ca44ff5d3a0a8176cd05943488e82147004c8babd2c1e79e2ea1d295120b8",
+   "tool": "sprite-maker",
+   "version": "1.2",
+   "kind": "generated",
+   "recipe": "booba-survivors-assets@0321a6b297a6820b",
+   "steps": [
+    "decode.rootSinkholePit",
+    "cutProp.rootSinkholePit",
+    "trim.rootSinkholePit"
+   ],
+   "inputs": [
+    "src.rootSinkholePit:a9920b474df8003eb06ab363d9c77c593a6b49262d38c231bfd8c431a7d82a14"
    ]
   },
   {

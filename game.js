@@ -6449,6 +6449,7 @@ function stepConservatory(dt) {
   stepConservatoryPickups(dt);
   stepConservatoryTraps(dt);
   stepConservatorySimps(dt);
+  if (CV_ENF_CFG) { stepConservatoryEnforcerSchedule(); stepConservatorySinkholes(); }
   for (let i = conservatoryRun.popups.length - 1; i >= 0; i--) {
     conservatoryRun.popups[i].t += dt;
     if (conservatoryRun.popups[i].t >= 0.78) conservatoryRun.popups.splice(i, 1);
@@ -6657,12 +6658,14 @@ function findNearestDryaEnemy(hx, hy, maxR) {
   }
   return best;
 }
-function damageDryaEnemy(e, dmg, fromX, fromY, knockback) {
+function damageDryaEnemy(e, dmg, fromX, fromY, knockback, src) {
   if (!e || e.dead) return;
-  if (cvSimpBuff("fury")) dmg = dmg * SIMP_FURY_MUL;
+  if (src !== "trap" && cvSimpBuff("fury")) dmg = dmg * SIMP_FURY_MUL;
+  if (e.enforcer && CV_ENF_CFG) dmg = dmg * cvEnforcerArmorMul(e, src || "ranged");
   const dir = norm(e.x - fromX, e.y - fromY);
   const amount = Math.max(1, Math.round(dmg));
   e.hp -= amount;
+  if (e.enforcer && CV_ENF_CFG) cvOnEnforcerHit(e);
   e.hurtT = 0.14;
   const resist = (DRYA_ENEMIES && DRYA_ENEMIES.knockbackResist && DRYA_ENEMIES.knockbackResist[e.role]) || 0;
   const kb = (knockback || 0) * (1 - resist);
@@ -6682,6 +6685,7 @@ function damageDryaEnemy(e, dmg, fromX, fromY, knockback) {
     if (E.rng() < 0.065 && hero.hp < hero.maxHp) {
       conservatoryRun.gems.push({ kind: 'heal', x: e.x + 12, y: e.y - 4, heal: 4, sprite: 'healChalice', age: 0 });
     }
+    if (e.enforcer && CV_ENF_CFG) cvOnEnforcerDefeated(e);
   }
 }
 function dryaAimAngle() {
@@ -6783,7 +6787,7 @@ function stepConservatoryWeapons(dt) {
       const halfW = 22 + (e.r || 0);
       if (along >= -10 && along <= reachNow + (e.r || 0) && Math.abs(perp) <= halfW) {
         w.hitIds.add(e.id);
-        damageDryaEnemy(e, w.damage, hero.x, hero.y, w.knockback);
+        damageDryaEnemy(e, w.damage, hero.x, hero.y, w.knockback, "melee");
         spawnDryaBurst(tipX, tipY, 5, 0.7);
       }
     }
@@ -6829,7 +6833,7 @@ function stepConservatoryWeapons(dt) {
       const dx = s.x - e.x, dy = s.y - (e.y - e.info.h * 0.44);
       if (dx * dx + dy * dy <= hr * hr) {
         s.hitIds.add(e.id);
-        damageDryaEnemy(e, s.damage, s.x - s.vx * 0.02, s.y - s.vy * 0.02, s.knockback);
+        damageDryaEnemy(e, s.damage, s.x - s.vx * 0.02, s.y - s.vy * 0.02, s.knockback, "ranged");
         spawnDryaBurst(s.x, s.y, 7, 0.8);
         s.pierceLeft--;
         if (s.pierceLeft <= 0) { expired = true; break; }
@@ -6862,7 +6866,7 @@ function stepConservatoryWeapons(dt) {
         const hr = e.r + 18 * sc;
         if (dx * dx + dy * dy <= hr * hr) {
           e.ringHitCd = Math.max(0.18, ringSt.cooldown || 0.42);
-          damageDryaEnemy(e, ringSt.damage || 3, hero.x, hero.y, ringSt.knockback || 150);
+          damageDryaEnemy(e, ringSt.damage || 3, hero.x, hero.y, ringSt.knockback || 150, "melee");
         }
       }
     }
@@ -7055,8 +7059,10 @@ function renderConservatory(alpha) {
       draws += drawFloorCached(vx, vy);
       drawPostShadows(vx, vy);
       drawConservatorySpikeTraps();
+      if (CV_ENF_CFG) drawConservatorySinkholes(vx, vy);
       drawConservatoryDartSightlines();
       drawConservatoryTelegraphs(vx, vy);
+      if (CV_ENF_CFG) drawConservatoryEnforcerTelegraphs(vx, vy);
       drawConservatoryGems(vx, vy);
       drawConservatoryAfterimages(vx, vy);
       dryaRailSliceCount = 0;
@@ -7127,7 +7133,9 @@ function renderConservatory(alpha) {
     drawConservatoryHud();
     drawConservatoryMinimap(hx, hy);
     drawConservatorySimpDots();
+    if (CV_ENF_CFG) drawConservatoryEnforcerDots();
     if (mode !== "over") drawConservatorySimpHud();
+    if (CV_ENF_CFG && mode !== "over") drawConservatoryEnforcerHudBar();
     if (mode === "levelup") drawDryaLevelUpCards();
     if (mode === "over") drawDryaDeathChoice();
     if (mode === "simp") drawConservatorySimpChoice();
@@ -7199,7 +7207,7 @@ function cvSimpSpotOk(x, y) {
 function cvTrapHurtEnemy(e, dmg, kx, ky, trapSrc) {
   if (!e || e.dead) return false;
   const before = e.hp;
-  damageDryaEnemy(e, dmg, e.x - kx, e.y - ky, Math.hypot(kx, ky));
+  damageDryaEnemy(e, dmg, e.x - kx, e.y - ky, Math.hypot(kx, ky), trapSrc || "melee");
   return e.hp < before || e.dead;
 }
 function cvTrapHurtHero(dmg, x, y) {
@@ -7565,6 +7573,7 @@ function bootConservatory() {
     }
   }
   buildConservatoryTrapsAndSimps();
+  spawnConservatoryEnforcerPreviews();
   cam.jumpTo(hero.x, hero.y - DRYA_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
@@ -7741,7 +7750,10 @@ function stepConservatoryEnemies(dt) {
     const nx = dx / dist, ny = dy / dist;
     if (e.state !== "dash") e.facing = dx < 0 ? -1 : 1;
     let moveX = 0, moveY = 0;
-    if (e.role === "bruiser") {
+    if (e.enforcer && CV_ENF_CFG) {
+      const mv = stepConservatoryEnforcerAI(e, dt, dist, nx, ny);
+      moveX = mv[0]; moveY = mv[1];
+    } else if (e.role === "bruiser") {
       if (e.state === "windup") {
         e.stateT += dt;
         if (e.stateT >= e.st.slamWindup) {
@@ -7954,6 +7966,7 @@ function retryConservatoryRun() {
   luPointer.clicked = null; simpPointer.clicked = null;
   resetConservatoryTraps();
   resetConservatorySimps();
+  resetConservatoryEnforcers();
   mode = "play";
   dryaBanner("THE OVERGROWN CONSERVATORY · FRESH RUN", 1.8);
   return true;
@@ -8013,6 +8026,7 @@ function drawConservatoryEnemy(e, a) {
   const h = e.info.h;
   const w = h * (iw / ih);
   drawSprite(ctx, img, ex, ey - h * 0.5 - hop - recoilLift, { w, h, flipX: e.facing < 0 });
+  if (e.enforcer && CV_ENF_CFG) { drawConservatoryEnforcerOverlay(e, a); return; }
   if (e.hp < e.maxHp) {
     const bw = Math.min(54, Math.max(28, e.r * 1.9));
     drawBar(ctx, ex - bw * 0.5, ey - h - 10, bw, 4, e.hp / e.maxHp, { bg: "rgba(4, 16, 10, 0.85)", fill: "#7dffb0" });
@@ -8282,6 +8296,17 @@ if (typeof window !== "undefined") {
     cloisterSimps() { return IS_CLOISTER ? cloisterSimpsReport() : null; },
     conservatoryTraps() { return IS_CONSERVATORY ? conservatoryTrapsReport() : null; },
     conservatorySimps() { return IS_CONSERVATORY ? conservatorySimpsReport() : null; },
+    conservatoryEnforcers() { return IS_CONSERVATORY ? conservatoryEnforcersReport() : null; },
+    // Debug-only (Step 5 checks): pause the real-time loop and advance the Conservatory simulation by n fixed
+    // 60 Hz ticks through the engine loop's own tick path (loop.run), so the real update logic runs unchanged.
+    conservatoryAdvance(n) {
+      if (!IS_CONSERVATORY) return null;
+      const k = Math.max(0, Math.min(36000, Math.round(Number(n) || 0)));
+      loop.pause();
+      loop.run(k);
+      return { advanced: k, tick: loop.tick, mode };
+    },
+    conservatorySpawnEnforcer(id) { if (!IS_CONSERVATORY || !CV_ENF_CFG) return null; const e = spawnConservatoryEnforcer(String(id), { quiet: false }); return e ? e.id : null; },
     cloisterChooseSimp(i) { return IS_CLOISTER ? chooseCloisterSimp(Number(i)) : false; },
     cloisterEnforcers() { return IS_CLOISTER ? cloisterEnforcersReport() : null; },
     cloisterSpawnEnforcer(id) { if (!IS_CLOISTER || !CL_ENF_CFG) return null; const e = spawnCloisterEnforcer(String(id), { quiet: false }); return e ? e.id : null; },
@@ -8575,3 +8600,368 @@ if (typeof window !== "undefined") {
     },
   };
 }
+// ======================= STAGE 3 STEP 5: OVERGROWN CONSERVATORY ENFORCERS (2026-12-27) =======================
+// Mirrors Stage 2's Frost Enforcers (Frostbite Colossus + Boreal Cantor) inside Stage 3's own Conservatory loop:
+// Rootbreaker Colossus at Lv 10 then every 5 levels after 15 (skipping Lv 15 and 20), Verdant Cantor once at Lv 15,
+// repeat appearances +30% HP, pit-pound root-torn sinkholes, seismic stomp + EXPOSED window, mending hymn, chalice siphon,
+// overhead Enforcer HP bar + status/cue tags, emerald-and-gold HUD Enforcer bar, banner announcements, minimap markers and drops.
+const CV_ENF_CFG = IS_CONSERVATORY ? STAGE.enforcers : null;
+const CV_ENF_ROSTER = (CV_ENF_CFG && CV_ENF_CFG.roster) || [];
+const cvEnf = { state: {}, pits: [], pitCollapsed: 0, events: { pitPound: 0, stomp: 0, hymn: 0, siphon: 0, siphonHits: 0, sinkholeFalls: 0 }, cantorHeals: [], deathCause: null };
+function resetConservatoryEnforcers() {
+  cvEnf.pits.length = 0; cvEnf.pitCollapsed = 0; cvEnf.cantorHeals = []; cvEnf.deathCause = null;
+  for (const k of Object.keys(cvEnf.events)) cvEnf.events[k] = 0;
+  for (const d of CV_ENF_ROSTER) cvEnf.state[d.id] = { spawned: false, defeated: false, spawnCount: 0, defeatedCount: 0, enemyId: null, nextLevel: d.spawnRule.firstLevel };
+}
+resetConservatoryEnforcers();
+function cvEnfAttack(def, id) { return def.attacks.find((a) => a.id === id) || null; }
+function cvEnfByParam(v) {
+  const k = String(v).toLowerCase();
+  return CV_ENF_ROSTER.find((d) => d.id === k || d.param === k || (d.aliases || []).includes(k)) || null;
+}
+function cvEnfLevel() { return conservatoryRun.xp ? conservatoryRun.xp.snapshot().level : 1; }
+
+// Sinkhole placement: open room floor only, clear of walls and doorway mouths (same rules as Stage 1 pits).
+function cvSinkholeSpotOk(x, y) {
+  const C = CV_ENF_CFG;
+  if (!isWalkableAt(x, y) || stageMap.getSDF(x, y) < C.pitWallClear) return false;
+  for (const d of stageMap.getDoorwayArches()) if (Math.hypot(x - d.x, y - d.y) < C.doorwayKeepClear) return false;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    for (const rr of [C.pitOuterR * 0.6, C.pitWallClear + HERO_RADIUS]) {
+      if (!isWalkableAt(x + Math.cos(a) * rr, y + Math.sin(a) * rr)) return false;
+    }
+  }
+  let blocked = 0;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    if (!isWalkableAt(x + Math.cos(a) * (C.pitOuterR + 40), y + Math.sin(a) * (C.pitOuterR + 40))) blocked++;
+  }
+  return blocked <= 2;
+}
+function cvChooseSinkholeSpot(x, y) {
+  if (cvSinkholeSpotOk(x, y)) return { x, y, moved: 0 };
+  for (let ring = 20; ring <= 140; ring += 20) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + ring * 0.05;
+      const px = x + Math.cos(a) * ring, py = y + Math.sin(a) * ring;
+      if (cvSinkholeSpotOk(px, py)) return { x: px, y: py, moved: ring };
+    }
+  }
+  return null;
+}
+function cvPlaceSinkhole(x, y) {
+  const C = CV_ENF_CFG;
+  const spot = cvChooseSinkholeSpot(x, y);
+  if (!spot) return null;
+  for (const p of cvEnf.pits) if (p.open && Math.hypot(p.x - spot.x, p.y - spot.y) < C.pitKillR * 1.6) return p;
+  const open = cvEnf.pits.filter((p) => p.open);
+  if (open.length >= C.maxPits) { open[0].open = false; cvEnf.pitCollapsed++; }
+  const pit = { x: spot.x, y: spot.y, killR: C.pitKillR, open: true, born: combat.time, moved: spot.moved };
+  cvEnf.pits.push(pit);
+  spawnDryaBurst(pit.x, pit.y, 14, 1.2);
+  return pit;
+}
+function cvFallIntoSinkhole() {
+  if (mode !== "play") return;
+  hero.hp = 0;
+  cvEnf.deathCause = "sinkhole";
+  cvEnf.events.sinkholeFalls++;
+  mode = "over";
+  luPointer.clicked = null;
+  deathPointer.clicked = null;
+  spawnDryaBurst(hero.x, hero.y - 10, 16, 0.6);
+}
+function stepConservatorySinkholes() {
+  if (mode !== "play" || GOD || !cvEnf.pits.length) return;
+  for (const p of cvEnf.pits) {
+    if (p.open && Math.hypot(hero.x - p.x, hero.y - p.y) < p.killR) { cvFallIntoSinkhole(); return; }
+  }
+}
+
+function cvFindEnforcerSpawn(def) {
+  const sd = (CV_ENF_CFG && CV_ENF_CFG.spawnDist) || [320, 420];
+  for (let tries = 0; tries < 24; tries++) {
+    const a = E.rng() * Math.PI * 2;
+    const dist = sd[0] + E.rng() * (sd[1] - sd[0]);
+    const x = hero.x + Math.cos(a) * dist, y = hero.y + Math.sin(a) * dist;
+    if (!isWalkableAt(x, y) || stageMap.getSDF(x, y) < 44) continue;
+    const rs = stageMap.resolveCircleCollision(x, y, 36);
+    if (rs.collided || Math.hypot(rs.x - hero.x, rs.y - hero.y) < 300) continue;
+    if (!isWalkableAt(rs.x, rs.y)) continue;
+    if (enemies.some((o) => o.enforcer && !o.dead && Math.hypot(o.x - rs.x, o.y - rs.y) < 150)) continue;
+    return rs;
+  }
+  for (let tries = 0; tries < 12; tries++) {
+    const a = E.rng() * Math.PI * 2;
+    const rs = stageMap.resolveSpawnPoint(hero.x + Math.cos(a) * 380, hero.y + Math.sin(a) * 380, { playerX: hero.x, playerY: hero.y, minClearance: 44, minPlayerDist: 300 });
+    if (rs && rs.ok && isWalkableAt(rs.x, rs.y) && Math.hypot(rs.x - hero.x, rs.y - hero.y) >= 300) return rs;
+  }
+  return null;
+}
+function spawnConservatoryEnforcer(id, opt) {
+  if (!CV_ENF_CFG) return null;
+  const def = CV_ENF_ROSTER.find((d) => d.id === id) || cvEnfByParam(id);
+  if (!def) return null;
+  const rs = cvFindEnforcerSpawn(def);
+  if (!rs) return null;
+  const st = cvEnf.state[def.id];
+  const e = spawnConservatoryEnemy(def.roleId, rs.x, rs.y);
+  if (!e) return null;
+  // Enforcers ignore the wave HP multiplier; repeat appearances scale by repeatHpStep (Stage 1: +30%).
+  const scale = 1 + (CV_ENF_CFG.repeatHpStep || 0.3) * st.spawnCount;
+  e.maxHp = Math.round(e.st.hp * scale); e.hp = e.maxHp;
+  e.enforcer = def;
+  e.state = "chase"; e.stateT = 0; e.atkCd = 1.2;
+  e.atkIdx = 0; e.atk = null; e.tx = e.x; e.ty = e.y;
+  e.exposedT = 0; e.suppressTimer = 0; e.lastHitAt = -99; e.hitCount = 0;
+  e.appearance = st.spawnCount;
+  st.spawned = true; st.spawnCount++; st.enemyId = e.id;
+  if (!(opt && opt.quiet)) dryaBanner(def.banner + "  -  " + def.bannerSub, 3.6);
+  spawnDryaBurst(e.x, e.y - e.info.h * 0.4, 18, 1.4);
+  return e;
+}
+function stepConservatoryEnforcerSchedule() {
+  if (!CV_ENF_CFG || !conservatoryRun.xp) return;
+  const lvl = cvEnfLevel();
+  const due = [];
+  for (const def of CV_ENF_ROSTER) {
+    const st = cvEnf.state[def.id];
+    const rule = def.spawnRule;
+    if (rule.kind !== "level") continue;
+    while (lvl >= st.nextLevel) {
+      if (!(rule.skipLevels && rule.skipLevels.includes(st.nextLevel))) due.push(def);
+      st.nextLevel = rule.once || !(rule.repeatEvery > 0) ? Infinity : st.nextLevel + rule.repeatEvery;
+    }
+  }
+  if (!due.length) return;
+  const spawned = due.filter((def) => spawnConservatoryEnforcer(def.id, { quiet: true }));
+  if (!spawned.length) return;
+  if (spawned.length === 1) dryaBanner(spawned[0].banner + "  -  LEVEL " + lvl, 3.6);
+  else dryaBanner("ENFORCERS: " + spawned.map((d) => d.name).join(" & "), 4.0);
+}
+function spawnConservatoryEnforcerPreviews() {
+  const v = params.get("enforcer");
+  if (!CV_ENF_CFG || !v) return;
+  const k = String(v).toLowerCase();
+  let list = [];
+  if (k === "both" || k === "all") list = CV_ENF_ROSTER.slice();
+  else list = k.split(",").map((x) => cvEnfByParam(x.trim())).filter(Boolean);
+  list = [...new Set(list)];
+  const spawned = list.filter((def) => spawnConservatoryEnforcer(def.id, { quiet: true }));
+  if (spawned.length === 1) dryaBanner(spawned[0].banner + "  -  " + spawned[0].bannerSub, 3.6);
+  else if (spawned.length > 1) dryaBanner("ENFORCERS: " + spawned.map((d) => d.name).join(" & "), 4.0);
+}
+
+// Armor: Rootbreaker Colossus takes 90% less from ranged hits (Seed Pods) and 20% less from melee
+// (Thorn Whip, Spore Ring); armor drops to 0 while EXPOSED for 2 s after its stomp lands.
+function cvEnforcerArmorMul(e, src) {
+  const def = e.enforcer;
+  if (!def) return 1;
+  if (def.id === "rootbreaker_colossus" && e.exposedT > 0) return 1;
+  let armor = def.armor || 0;
+  if (def.armorByType && src && def.armorByType[src] !== undefined) armor = def.armorByType[src];
+  return 1 - armor;
+}
+function cvHealEnemy(e, amount) {
+  if (!e || e.dead || !(amount > 0)) return 0;
+  const before = e.hp;
+  e.hp = Math.min(e.maxHp, e.hp + amount);
+  return e.hp - before;
+}
+function cvOnEnforcerHit(e) {
+  if (e.enforcer && e.enforcer.id === "verdant_cantor") { e.suppressTimer = CV_ENF_CFG.cantorSuppressSec; e.lastHitAt = combat.time; e.hitCount++; }
+}
+function cvOnEnforcerDefeated(e) {
+  const def = e.enforcer;
+  const st = cvEnf.state[def.id];
+  st.defeated = true; st.defeatedCount++;
+  dryaBanner(def.defeatBanner + "  -  " + def.defeatSub, 3.2);
+  const n = (def.drops && def.drops.count) || 2, xp = (def.drops && def.drops.xp) || 6;
+  for (let i = 0; i < n; i++) conservatoryRun.gems.push({ kind: "xp", x: e.x + (E.rng() - 0.5) * 70, y: e.y - 6 + (E.rng() - 0.5) * 40, xp, sprite: "gemGold", age: 0 });
+}
+
+function cvEnforcerCommit(e) {
+  const def = e.enforcer, atk = e.atk;
+  if (!atk) return;
+  const hx = hero.x, hy = hero.y - 20;
+  if (atk.id === "pit-pound") {
+    cvEnf.events.pitPound++;
+    cvPlaceSinkhole(e.tx, e.ty + 24);
+    if (Math.hypot(hx - e.tx, hy - e.ty) <= atk.radius + HERO_RADIUS * 0.5) hurtDryaHero(atk.damage, e.x, e.y);
+  } else if (atk.id === "seismic-stomp") {
+    cvEnf.events.stomp++;
+    e.exposedT = CV_ENF_CFG.golemExposedSec;
+    spawnDryaBurst(e.x, e.y - 6, 20, 1.8);
+    const d = Math.hypot(hx - e.x, hy - e.y);
+    if (d <= atk.radius + HERO_RADIUS * 0.5) {
+      hurtDryaHero(atk.damage, e.x, e.y);
+      const nx = d > 0 ? (hx - e.x) / d : 1, ny = d > 0 ? (hy - e.y) / d : 0;
+      const kb = stageMap.resolveCircleCollision(hero.x + nx * 90, hero.y + ny * 90, HERO_RADIUS);
+      hero.x = kb.x; hero.y = kb.y; hero.vx = nx * 260; hero.vy = ny * 260;
+    }
+  } else if (atk.id === "mending-hymn") {
+    cvEnf.events.hymn++;
+    const suppressed = e.suppressTimer > 0;
+    const selfHeal = cvHealEnemy(e, suppressed ? 4 : 18);
+    let allies = 0, allyHealed = 0;
+    for (const o of enemies) {
+      if (o === e || o.dead || o.enforcer) continue;
+      if (Math.hypot(o.x - e.x, o.y - e.y) > atk.radius) continue;
+      const h = cvHealEnemy(o, suppressed ? 2 : 6);
+      if (h > 0) { allies++; allyHealed += h; dryaPopup(o.x, o.y - o.info.h - 6, "+" + h + " HP", "#b8f07a"); }
+    }
+    if (selfHeal > 0) dryaPopup(e.x, e.y - e.info.h - 22, "+" + selfHeal + " HP", "#b8f07a");
+    spawnDryaBurst(e.x, e.y - e.info.h * 0.5, 18, 1.3);
+    cvEnf.cantorHeals.push({ suppressed, selfHeal, allies, allyHealed });
+    if (cvEnf.cantorHeals.length > 20) cvEnf.cantorHeals.shift();
+  } else if (atk.id === "chalice-siphon") {
+    cvEnf.events.siphon++;
+    spawnDryaBurst(e.tx, e.ty, 10, 1.0);
+    if (Math.hypot(hx - e.tx, hy - e.ty) <= atk.radius + HERO_RADIUS * 0.5) {
+      const before = hero.hp;
+      hurtDryaHero(atk.damage, e.x, e.y);
+      if (hero.hp < before) {
+        const drained = cvHealEnemy(e, e.suppressTimer > 0 ? 3 : 14);
+        cvEnf.events.siphonHits++;
+        spawnDryaBurst(hx, hy, 10, 1.0);
+        if (drained > 0) dryaPopup(e.x, e.y - e.info.h - 22, "+" + drained + " HP", "#b8f07a");
+      }
+    }
+  }
+}
+
+// Per-frame Enforcer AI: returns the desired movement. Cycles attacks (attackChoice: cycle) like Stage 1.
+function stepConservatoryEnforcerAI(e, dt, dist, nx, ny) {
+  const def = e.enforcer;
+  if (e.exposedT > 0) e.exposedT = Math.max(0, e.exposedT - dt);
+  if (e.suppressTimer > 0) e.suppressTimer = Math.max(0, e.suppressTimer - dt);
+  if (e.state === "windup") {
+    e.stateT += dt;
+    if (e.atk && e.atk.anchor === "self") { e.tx = e.x; e.ty = e.y; }
+    if (e.stateT >= e.atk.windupSec) {
+      cvEnforcerCommit(e);
+      e.state = "commit"; e.stateT = 0;
+    }
+    return [0, 0];
+  }
+  if (e.state === "commit") {
+    e.stateT += dt;
+    if (e.stateT >= e.atk.commitSec) { e.state = "recover"; e.stateT = 0; }
+    return [0, 0];
+  }
+  if (e.state === "recover") {
+    e.stateT += dt;
+    if (e.stateT >= e.atk.recoverySec) {
+      e.state = "chase"; e.stateT = 0;
+      e.atkIdx = (e.atkIdx + 1) % def.attacks.length;
+      e.atkCd = 0.35;
+    }
+    return [0, 0];
+  }
+  const next = def.attacks[e.atkIdx % def.attacks.length];
+  if (e.atkCd <= 0 && dist <= next.range) {
+    e.atk = next;
+    e.state = "windup"; e.stateT = 0;
+    e.tx = hero.x; e.ty = hero.y - 24;
+    return [0, 0];
+  }
+  return [nx * e.st.speed, ny * e.st.speed];
+}
+
+function drawConservatorySinkholes(vx, vy) {
+  if (!CV_ENF_CFG || !cvEnf.pits.length) return;
+  const C = CV_ENF_CFG, img = IMG.rootSinkholePit;
+  for (const p of cvEnf.pits) {
+    if (!inView(p.x - C.pitDrawW, p.y - C.pitDrawH, p.x + C.pitDrawW, p.y + C.pitDrawH, vx, vy, 40)) continue;
+    if (!p.open) { drawEllipseStroke(ctx, p.x, p.y, C.pitOuterR * 0.8, C.pitOuterR * 0.5, { color: "#2a2410", width: 2, alpha: 0.6 }); continue; }
+    // Pure raw sinkhole sprite, centred on the pound point, drawn on the floor under every actor.
+    if (img) drawDecal(ctx, img, p.x, p.y, C.pitDrawW, C.pitDrawH, 1);
+    const pulse = 0.28 + 0.14 * Math.sin(tick / 14);
+    drawEllipseStroke(ctx, p.x, p.y, C.pitOuterR - 2, (C.pitOuterR - 2) * 0.92, { color: "#e0b44a", width: 1.5, alpha: pulse });
+  }
+}
+function drawConservatoryEnforcerTelegraphs(vx, vy) {
+  for (const e of enemies) {
+    if (e.dead || !e.enforcer || e.state !== "windup" || !e.atk) continue;
+    const atk = e.atk;
+    const cx = atk.anchor === "self" ? e.x : e.tx, cy = (atk.anchor === "self" ? e.y : e.ty + 24);
+    if (!inView(cx - 220, cy - 220, cx + 220, cy + 220, vx, vy, 60)) continue;
+    const u = clamp(e.stateT / atk.windupSec, 0, 1);
+    const R = atk.radius;
+    drawEllipseStroke(ctx, cx, cy, R, R * 0.62, { color: atk.telegraph, width: atk.id === "seismic-stomp" ? 3.4 : 2.6, alpha: 0.88 });
+    drawEllipseStroke(ctx, cx, cy, R * u, R * 0.62 * u, { color: "#f4ffd8", width: 2.6, alpha: 0.92 });
+    if (atk.id === "chalice-siphon") drawEllipseStroke(ctx, cx, cy, R * 0.55, R * 0.55 * 0.62, { color: "#f0c860", width: 2, alpha: 0.85 });
+    if (atk.id === "pit-pound") drawEllipseStroke(ctx, cx, cy, R * 0.5, R * 0.5 * 0.62, { color: atk.telegraph, width: 1.6, alpha: 0.7 });
+  }
+}
+function cvEnforcerStatusTag(e) {
+  if (e.enforcer.id === "rootbreaker_colossus") return e.exposedT > 0 ? { text: "EXPOSED", color: "#ffd27a" } : { text: "ARMORED", color: "#d8e8b8" };
+  if (e.enforcer.id === "verdant_cantor") return e.suppressTimer > 0 ? { text: "SUPPRESSED", color: "#ffc27a" } : { text: "MENDING", color: "#b8f07a" };
+  return null;
+}
+function drawConservatoryEnforcerOverlay(e, a) {
+  if (!e.enforcer || e.dead) return;
+  const ex = lerp(e.px, e.x, a), ey = lerp(e.py, e.y, a), h = e.info.h;
+  // Overhead Enforcer HP bar (always visible, unlike the small hurt-only bars on Conclave foes).
+  drawBar(ctx, ex - 36, ey - h - 14, 72, 7, e.hp / e.maxHp, { bg: "rgba(4, 10, 22, 0.85)", fill: "#6fcf7a" });
+  const cue = e.state === "windup" && e.atk ? e.atk.cue : null;
+  nameTag(ctx, ex + (ex >= hero.x ? -1 : 1) * (e.info.w * 0.5 + 44), ey - h * 0.72, cue ? cue.text : "ENFORCER", cue ? cue.color : "#e8f4c8", { font: "bold 13px Georgia, serif" });
+  const tag = cvEnforcerStatusTag(e);
+  if (tag) nameTag(ctx, ex, ey - h - 26, tag.text, tag.color, { font: "bold 11px Georgia, serif" });
+}
+// Top-center emerald-and-gold HUD Enforcer bar for the live Enforcer (emerald-and-gold Conservatory theme).
+function drawConservatoryEnforcerHudBar() {
+  const live = enemies.filter((e) => e.enforcer && !e.dead);
+  if (!live.length) return;
+  const p = DRYA_PAL;
+  // Below the announcement banner (banner occupies y 48..76) so the two never overlap.
+  let y = 100;
+  for (const e of live.slice(0, 2)) {
+    const w = 300, x = VIEW_W / 2 - w / 2;
+    drawRect(ctx, x, y, w, 22, p.hudBg || "rgba(5, 11, 24, 0.84)");
+    drawStrokeRect(ctx, x, y, w, 22, { color: p.bossBarBorder || "#9ad8ff", width: 1.3 });
+    drawBar(ctx, x + 4, y + 12, w - 8, 7, e.hp / e.maxHp, { bg: "rgba(6, 18, 34, 0.92)", fill: p.bossBarFill || "#2884b8" });
+    const tag = cvEnforcerStatusTag(e);
+    nameTag(ctx, VIEW_W / 2, y + 7, e.enforcer.name + "   " + Math.ceil(e.hp) + " / " + e.maxHp + (tag ? "   " + tag.text : ""), p.bossBarText || "#e6f6ff", { font: "bold 9px Georgia, serif" });
+    y += 26;
+  }
+}
+function drawConservatoryEnforcerDots() {
+  if (!CV_ENF_CFG) return;
+  for (const p of cvEnf.pits) {
+    if (!p.open) continue;
+    const dx = MM_X + (p.x / MAP_W) * MM_W, dy = MM_Y + (p.y / MAP_H) * MM_H;
+    drawRect(ctx, dx - 2.5, dy - 2.5, 5, 5, "#04101e");
+    drawStrokeRect(ctx, dx - 2.5, dy - 2.5, 5, 5, { color: "#e0b44a", width: 1 });
+  }
+  for (const e of enemies) {
+    if (e.dead || !e.enforcer) continue;
+    const dx = MM_X + (e.x / MAP_W) * MM_W, dy = MM_Y + (e.y / MAP_H) * MM_H;
+    const m = e.enforcer.minimap || {};
+    if (m.shape === "diamond") {
+      withTransform(ctx, dx, dy, Math.PI / 4, 1, 1, () => {
+        drawRect(ctx, -3, -3, 6, 6, m.fill || "#7cf2ff");
+        drawStrokeRect(ctx, -4.5, -4.5, 9, 9, { color: m.border || "#d8fbff", width: 1 });
+      });
+    } else {
+      drawRect(ctx, dx - 3.5, dy - 3.5, 7, 7, m.fill || "#bfe9ff");
+      drawStrokeRect(ctx, dx - 4.5, dy - 4.5, 9, 9, { color: "#6b5420", width: 1 });
+    }
+  }
+}
+function conservatoryEnforcersReport() {
+  return {
+    defs: CV_ENF_ROSTER.map((d) => ({ id: d.id, name: d.name, roleId: d.roleId, spawnRule: d.spawnRule, enforces: d.enforces, attacks: d.attacks.map((a) => ({ id: a.id, windupSec: a.windupSec, damage: a.damage, radius: a.radius, range: a.range })) })),
+    state: JSON.parse(JSON.stringify(cvEnf.state)),
+    level: cvEnfLevel(),
+    live: enemies.filter((e) => e.enforcer && !e.dead).map((e) => ({ id: e.id, role: e.role, enforcer: e.enforcer.id, x: +e.x.toFixed(1), y: +e.y.toFixed(1), hp: e.hp, maxHp: e.maxHp, state: e.state, attack: e.atk ? e.atk.id : null, exposedT: +e.exposedT.toFixed(2), suppressTimer: +e.suppressTimer.toFixed(2), appearance: e.appearance, dist: +Math.hypot(e.x - hero.x, e.y - hero.y).toFixed(1), spriteLoaded: !!IMG[e.info.sprite] })),
+    events: { ...cvEnf.events }, cantorHeals: cvEnf.cantorHeals.slice(), deathCause: cvEnf.deathCause,
+    pits: cvEnf.pits.map((p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), killR: p.killR, open: p.open, moved: p.moved })),
+    openPits: cvEnf.pits.filter((p) => p.open).length, pitCollapsed: cvEnf.pitCollapsed,
+    gems: conservatoryRun.gems.map((g) => ({ kind: g.kind, xp: g.xp || 0, x: +g.x.toFixed(0), y: +g.y.toFixed(0) })),
+    banner: conservatoryRun.bannerT > 0 ? conservatoryRun.bannerText : null,
+  };
+}
+
+
