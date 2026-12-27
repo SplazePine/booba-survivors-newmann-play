@@ -6406,6 +6406,7 @@ function stepConservatory(dt) {
     return;
   }
   if (mode === "simp") { stepConservatorySimpChoice(); return; }
+  if (mode === "victory") { stepConservatoryVictory(); return; }
   if (mode === 'over') {
     if (input.pressed('pick1') || input.pressed('retry')) { retryConservatoryRun(); return; }
     if (luPointer.clicked) {
@@ -6424,8 +6425,9 @@ function stepConservatory(dt) {
   if (conservatoryRun.bannerT > 0) conservatoryRun.bannerT = Math.max(0, conservatoryRun.bannerT - dt);
   hero.px = hero.x; hero.py = hero.y;
   prevCamX = cam.x; prevCamY = cam.y;
-  const mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
-  const my = (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
+  const frozen = CV_BOSS_CFG && cvBoss.petrifyT > 0;
+  const mx = frozen ? 0 : ((input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0));
+  const my = frozen ? 0 : ((input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0));
   const dir = norm(mx, my);
   const moving = dir.len > 0;
   const moveSpd = HERO_SPEED * (1 + dryaPassiveMods().moveSpeed) * (cvSimpBuff("haste") ? SIMP_HASTE_MUL : 1);
@@ -6445,11 +6447,12 @@ function stepConservatory(dt) {
   stepDryaAnim(dt);
   stepConservatorySpawns(dt);
   stepConservatoryEnemies(dt);
-  stepConservatoryWeapons(dt);
+  if (!(CV_BOSS_CFG && cvBoss.petrifyT > 0)) stepConservatoryWeapons(dt);
   stepConservatoryPickups(dt);
   stepConservatoryTraps(dt);
   stepConservatorySimps(dt);
   if (CV_ENF_CFG) { stepConservatoryEnforcerSchedule(); stepConservatorySinkholes(); }
+  if (CV_BOSS_CFG) { stepConservatoryBossGate(); stepConservatoryBossFx(dt); }
   for (let i = conservatoryRun.popups.length - 1; i >= 0; i--) {
     conservatoryRun.popups[i].t += dt;
     if (conservatoryRun.popups[i].t >= 0.78) conservatoryRun.popups.splice(i, 1);
@@ -6662,10 +6665,12 @@ function damageDryaEnemy(e, dmg, fromX, fromY, knockback, src) {
   if (!e || e.dead) return;
   if (src !== "trap" && cvSimpBuff("fury")) dmg = dmg * SIMP_FURY_MUL;
   if (e.enforcer && CV_ENF_CFG) dmg = dmg * cvEnforcerArmorMul(e, src || "ranged");
+  if (e.role === "final" && CV_BOSS_CFG) dmg = dmg * (1 - cvBossArmor(e));
   const dir = norm(e.x - fromX, e.y - fromY);
   const amount = Math.max(1, Math.round(dmg));
   e.hp -= amount;
   if (e.enforcer && CV_ENF_CFG) cvOnEnforcerHit(e);
+  if (e.role === "final" && CV_BOSS_CFG && e.hp > 0) cvOnGorgonHit(e, amount);
   e.hurtT = 0.14;
   const resist = (DRYA_ENEMIES && DRYA_ENEMIES.knockbackResist && DRYA_ENEMIES.knockbackResist[e.role]) || 0;
   const kb = (knockback || 0) * (1 - resist);
@@ -6686,6 +6691,8 @@ function damageDryaEnemy(e, dmg, fromX, fromY, knockback, src) {
       conservatoryRun.gems.push({ kind: 'heal', x: e.x + 12, y: e.y - 4, heal: 4, sprite: 'healChalice', age: 0 });
     }
     if (e.enforcer && CV_ENF_CFG) cvOnEnforcerDefeated(e);
+    if (e.role === "gorgon_viper" && CV_BOSS_CFG) cvBoss.events.viperKills++;
+    if (e.role === "final" && CV_BOSS_CFG) cvOnGorgonDefeated(e);
   }
 }
 function dryaAimAngle() {
@@ -7037,9 +7044,10 @@ function drawConservatoryHud() {
   }
   if (conservatoryRun.bannerT > 0 && conservatoryRun.bannerText && mode !== "levelup") {
     const ba = clamp(conservatoryRun.bannerT / 0.4, 0, 1);
-    drawRect(ctx, VIEW_W / 2 - 200, 48, 400, 26, "rgba(4, 16, 10, 0.9)", ba);
-    drawStrokeRect(ctx, VIEW_W / 2 - 200, 48, 400, 26, { color: "#e8c36a", width: 1.3 });
-    nameTag(ctx, VIEW_W / 2, 61, conservatoryRun.bannerText, "#ecfff2", { font: "bold 12px Georgia, serif" });
+    const by = (CV_BOSS_CFG && cvActiveGorgon()) ? 102 : 48;
+    drawRect(ctx, VIEW_W / 2 - 200, by, 400, 26, "rgba(4, 16, 10, 0.9)", ba);
+    drawStrokeRect(ctx, VIEW_W / 2 - 200, by, 400, 26, { color: "#e8c36a", width: 1.3 });
+    nameTag(ctx, VIEW_W / 2, by + 13, conservatoryRun.bannerText, "#ecfff2", { font: "bold 12px Georgia, serif" });
   }
 }
 function renderConservatory(alpha) {
@@ -7063,6 +7071,7 @@ function renderConservatory(alpha) {
       drawConservatoryDartSightlines();
       drawConservatoryTelegraphs(vx, vy);
       if (CV_ENF_CFG) drawConservatoryEnforcerTelegraphs(vx, vy);
+      if (CV_BOSS_CFG) { drawConservatoryGorgonTelegraphs(); drawConservatoryGorgonFx(); }
       drawConservatoryGems(vx, vy);
       drawConservatoryAfterimages(vx, vy);
       dryaRailSliceCount = 0;
@@ -7100,7 +7109,7 @@ function renderConservatory(alpha) {
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
         if (e.dead) continue;
-        if (!inView(e.x - 80, e.y - 160, e.x + 80, e.y + 40, vx, vy, 40)) continue;
+        if (!inView(e.x - 100, e.y - 240, e.x + 100, e.y + 40, vx, vy, 40)) continue;
         pushItem("enemy", e.y, e);
       }
       for (let i = 0; i < cvDartTraps.length; i++) {
@@ -7120,7 +7129,7 @@ function renderConservatory(alpha) {
         else if (it.kind === "dartEmitter") drawConservatoryDartEmitter(it.tr);
         else if (it.kind === "simpAlly") drawConservatorySimpAlly(it.ax, it.ay);
         else if (it.kind === "enemy") drawConservatoryEnemy(it.e, a);
-        else { drawDryaRing(true); drawDrya(hx, hy); drawDryaRing(false); }
+        else { drawDryaRing(true); drawDrya(hx, hy); drawDryaRing(false); if (CV_BOSS_CFG) drawConservatoryPetrify(hx, hy); }
         draws++;
       }
       drawDryaWhips();
@@ -7134,11 +7143,14 @@ function renderConservatory(alpha) {
     drawConservatoryMinimap(hx, hy);
     drawConservatorySimpDots();
     if (CV_ENF_CFG) drawConservatoryEnforcerDots();
-    if (mode !== "over") drawConservatorySimpHud();
-    if (CV_ENF_CFG && mode !== "over") drawConservatoryEnforcerHudBar();
+    if (CV_BOSS_CFG) drawConservatoryBossDots();
+    if (mode !== "over" && mode !== "victory") drawConservatorySimpHud();
+    if (CV_ENF_CFG && mode !== "over" && mode !== "victory") drawConservatoryEnforcerHudBar();
+    if (CV_BOSS_CFG && mode !== "over" && mode !== "victory") drawConservatoryBossHudBar();
     if (mode === "levelup") drawDryaLevelUpCards();
     if (mode === "over") drawDryaDeathChoice();
     if (mode === "simp") drawConservatorySimpChoice();
+    if (mode === "victory") drawConservatoryVictoryOverlay();
   });
   stats.frames++;
   stats.drawCount = draws;
@@ -7574,6 +7586,7 @@ function bootConservatory() {
   }
   buildConservatoryTrapsAndSimps();
   spawnConservatoryEnforcerPreviews();
+  spawnConservatoryBossPreview();
   cam.jumpTo(hero.x, hero.y - DRYA_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
@@ -7682,7 +7695,8 @@ function stepConservatorySpawns(dt) {
   if (!DRYA_ENEMIES) return;
   const ring = conservatoryRingForTime(combat.time);
   if (!ring) return;
-  const cap = Math.min(DRYA_ENEMIES.activeCap || 76, ring.maxLive || 24);
+  const gorgonAlive = !!(CV_BOSS_CFG && cvActiveGorgon());
+  const cap = gorgonAlive ? CV_BOSS_CFG.crowdCap : Math.min(DRYA_ENEMIES.activeCap || 76, ring.maxLive || 24);
   conservatoryRun.spawnT -= dt;
   const liveCount = enemies.length;
   if (conservatoryRun.spawnT > 0) return;
@@ -7750,7 +7764,19 @@ function stepConservatoryEnemies(dt) {
     const nx = dx / dist, ny = dy / dist;
     if (e.state !== "dash") e.facing = dx < 0 ? -1 : 1;
     let moveX = 0, moveY = 0;
-    if (e.enforcer && CV_ENF_CFG) {
+    if (e.role === "gorgon_viper" && e.tossT > 0) {
+      e.tossT = Math.max(0, e.tossT - dt);
+      const p = 1 - e.tossT / Math.max(0.01, e.tossDur);
+      e.x = lerp(e.tossSX, e.tossEX, p);
+      e.y = lerp(e.tossSY, e.tossEY, p);
+      e.tossZ = Math.sin(p * Math.PI) * 58;
+      if (e.tossT <= 0) e.tossZ = 0;
+      continue;
+    }
+    if (e.role === "final" && CV_BOSS_CFG) {
+      const mv = stepConservatoryGorgonAI(e, dt, dist, nx, ny);
+      moveX = mv[0]; moveY = mv[1];
+    } else if (e.enforcer && CV_ENF_CFG) {
       const mv = stepConservatoryEnforcerAI(e, dt, dist, nx, ny);
       moveX = mv[0]; moveY = mv[1];
     } else if (e.role === "bruiser") {
@@ -7967,6 +7993,7 @@ function retryConservatoryRun() {
   resetConservatoryTraps();
   resetConservatorySimps();
   resetConservatoryEnforcers();
+  resetConservatoryBoss();
   mode = "play";
   dryaBanner("THE OVERGROWN CONSERVATORY · FRESH RUN", 1.8);
   return true;
@@ -8025,8 +8052,24 @@ function drawConservatoryEnemy(e, a) {
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   const h = e.info.h;
   const w = h * (iw / ih);
-  drawSprite(ctx, img, ex, ey - h * 0.5 - hop - recoilLift, { w, h, flipX: e.facing < 0 });
+  const tossLift = e.role === "gorgon_viper" ? (e.tossZ || 0) : 0;
+  if (e.role === "final" && e.mesh) {
+    resetMesh(e.mesh);
+    const breathPhase = combat.time * (e.gorgonPhase >= 2 ? 3.2 : 2.1) + (e.phase || 0);
+    applyJellyBounce(e.mesh, { amplitude: 0.018, phase: breathPhase, anchorY: 1 });
+    applyBendSway(e.mesh, { amplitude: e.gorgonPhase >= 2 ? 0.038 : 0.024, phase: combat.time * 1.9 + (e.phase || 0), anchorY: 1 });
+    withTransform(ctx, ex, ey - hop, 0, e.facing < 0 ? -1 : 1, 1, () => {
+      drawDeformedSprite(ctx, img, e.mesh, { x: -w / 2, y: -h, w, h }, { uvInsetPx: 1, clampUV: true });
+    });
+  } else {
+    drawSprite(ctx, img, ex, ey - h * 0.5 - hop - recoilLift - tossLift, { w, h, flipX: e.facing < 0 });
+  }
   if (e.enforcer && CV_ENF_CFG) { drawConservatoryEnforcerOverlay(e, a); return; }
+  if (e.role === "final") {
+    drawBar(ctx, ex - 42, ey - h - 16, 84, 7, e.hp / e.maxHp, { bg: "rgba(4, 16, 10, 0.85)", fill: "#46d87d" });
+    nameTag(ctx, ex, ey - h - 28, cvBossStaggered(e) ? "EXPOSED" : "ARMORED", cvBossStaggered(e) ? "#ffb13c" : "#d8ffe0", { font: "bold 11px Georgia, serif" });
+    return;
+  }
   if (e.hp < e.maxHp) {
     const bw = Math.min(54, Math.max(28, e.r * 1.9));
     drawBar(ctx, ex - bw * 0.5, ey - h - 10, bw, 4, e.hp / e.maxHp, { bg: "rgba(4, 16, 10, 0.85)", fill: "#7dffb0" });
@@ -8307,6 +8350,35 @@ if (typeof window !== "undefined") {
       return { advanced: k, tick: loop.tick, mode };
     },
     conservatorySpawnEnforcer(id) { if (!IS_CONSERVATORY || !CV_ENF_CFG) return null; const e = spawnConservatoryEnforcer(String(id), { quiet: false }); return e ? e.id : null; },
+    conservatoryBoss() { return IS_CONSERVATORY ? conservatoryBossReport() : null; },
+    conservatorySpawnBoss() { if (!IS_CONSERVATORY || !CV_BOSS_CFG) return null; const b = spawnOvergrownGorgon({ preview: true, reason: "debug" }); return b ? b.id : null; },
+    conservatoryTriggerGorgonMove(moveId) {
+      if (!IS_CONSERVATORY) return null;
+      const b = cvActiveGorgon();
+      if (!b) return null;
+      b.aimA = Math.atan2((hero.y - 20) - b.y, hero.x - b.x);
+      const atk = cvBossAttacks().find((a) => a.id === moveId);
+      if (moveId === "gorgon-coil-slam") { triggerConservatoryCoilSlam(b); return { move: moveId }; }
+      if (!atk) return null;
+      b.atk = atk;
+      cvGorgonCommit(b);
+      return { move: moveId, vipers: enemies.filter((e) => !e.dead && e.role === "gorgon_viper").length, petrifyT: cvBoss.petrifyT };
+    },
+    conservatoryStaggerBoss() {
+      if (!IS_CONSERVATORY || !CV_BOSS_CFG) return null;
+      const b = cvActiveGorgon();
+      if (!b) return null;
+      b.poise = 0; b.staggerT = CV_BOSS_CFG.staggerSec; b.state = "stagger";
+      cvBoss.events.staggers++;
+      return { staggered: true, armor: cvBossArmor(b), hp: b.hp, state: b.state };
+    },
+    conservatoryDamageBoss(n) {
+      if (!IS_CONSERVATORY) return null;
+      const b = cvActiveGorgon();
+      if (!b) return null;
+      damageDryaEnemy(b, Number(n) || 1, hero.x, hero.y, 0, "melee");
+      return conservatoryBossReport();
+    },
     cloisterChooseSimp(i) { return IS_CLOISTER ? chooseCloisterSimp(Number(i)) : false; },
     cloisterEnforcers() { return IS_CLOISTER ? cloisterEnforcersReport() : null; },
     cloisterSpawnEnforcer(id) { if (!IS_CLOISTER || !CL_ENF_CFG) return null; const e = spawnCloisterEnforcer(String(id), { quiet: false }); return e ? e.id : null; },
@@ -8965,3 +9037,452 @@ function conservatoryEnforcersReport() {
 }
 
 
+
+
+// ======================= Stage 3 Step 6: The Overgrown Gorgon (?v=conservatorygorgon1, 2026-12-27) =======================
+// Mirrors Stage 2's Glacial Gorgon (4,800 HP, 55% armor / 0% on stagger, +18 HP/s regen paused on stagger, Hybrid Gate at
+// Lv 20 or 8:00): Venom Glare petrify cone, Briar Viper toss (35 HP killable adds), Briar Trident sweep, Tail Slither lane.
+// Phase II at <= 50% HP adds Coil Slam. Defeat despawns vipers and opens the Stage 3 Victory overlay.
+const CV_BOSS_CFG = IS_CONSERVATORY ? STAGE.boss : null;
+const cvBoss = {
+  spawned: false, reason: null, victory: false, victoryTime: 0,
+  petrifyT: 0, petrifyImmuneT: 0, petrifyCount: 0,
+  fx: [], telegraphs: [],
+  events: { glare: 0, snakes: 0, spear: 0, slither: 0, coilSlam: 0, petrify: 0, staggers: 0, viperKills: 0 },
+};
+function resetConservatoryBoss() {
+  cvBoss.spawned = false; cvBoss.reason = null; cvBoss.victory = false; cvBoss.victoryTime = 0;
+  cvBoss.petrifyT = 0; cvBoss.petrifyImmuneT = 0; cvBoss.petrifyCount = 0;
+  cvBoss.fx.length = 0; cvBoss.telegraphs.length = 0;
+  for (const k of Object.keys(cvBoss.events)) cvBoss.events[k] = 0;
+}
+function cvActiveGorgon() {
+  for (const e of enemies) if (!e.dead && e.role === "final") return e;
+  return null;
+}
+function cvBossAttacks() { return (CV_BOSS_CFG && CV_BOSS_CFG.attacks) || []; }
+function cvFindBossSpot(minDist, maxDist) {
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const a = attempt === 0 ? -0.15 : (attempt / 24) * Math.PI * 2;
+    const dist = minDist + (maxDist - minDist) * ((attempt % 3) / 2);
+    const tx = hero.x + Math.cos(a) * dist, ty = hero.y + Math.sin(a) * dist;
+    if (isWalkableAt(tx, ty) && stageMap.getSDF(tx, ty) >= 52) return { x: tx, y: ty };
+  }
+  return { x: hero.x + 180, y: hero.y };
+}
+function spawnOvergrownGorgon(opts) {
+  if (!CV_BOSS_CFG) return null;
+  const existing = cvActiveGorgon();
+  if (existing) return existing;
+  const preview = !!(opts && opts.preview);
+  const spot = cvFindBossSpot(preview ? 250 : 320, preview ? 320 : 420);
+  const boss = spawnConservatoryEnemy("final", spot.x, spot.y);
+  if (!boss) return null;
+  boss.maxHp = CV_BOSS_CFG.hp; boss.hp = boss.maxHp;
+  boss.isBoss = true;
+  boss.gorgonPhase = 1; boss.regenAccum = 0; boss.regenFxT = 0; boss.coilSlamCd = 0;
+  boss.poise = CV_BOSS_CFG.poise; boss.poiseIdle = 0; boss.staggerT = 0;
+  boss.atkIdx = 0; boss.atk = null; boss.aimA = 0; boss.laneHit = false; boss.laneDmg = 0;
+  boss.dashDx = 1; boss.dashDy = 0;
+  boss.state = "chase"; boss.stateT = 0; boss.atkCd = 0.8;
+  boss.mesh = createMeshGrid(MESH_PRESETS.boss.cols, MESH_PRESETS.boss.rows);
+  boss.phase = E.rng() * 6.28;
+  cvBoss.spawned = true;
+  cvBoss.reason = (opts && opts.reason) || (preview ? "param" : "gate");
+  dryaBanner(CV_BOSS_CFG.spawnBanner + "  -  " + CV_BOSS_CFG.spawnSub, 4.0);
+  spawnDryaBurst(boss.x, boss.y - 90, 22, 1.6);
+  return boss;
+}
+function spawnConservatoryBossPreview() {
+  if (!CV_BOSS_CFG || !BOSS_PARAM) return;
+  const k = String(BOSS_PARAM).toLowerCase();
+  if (k === "gorgon" || k === "final" || k === "overgrown" || k === "1") spawnOvergrownGorgon({ preview: true, reason: "param" });
+}
+function stepConservatoryBossGate() {
+  if (!CV_BOSS_CFG || cvBoss.spawned || NO_SPAWN) return;
+  const lvl = conservatoryRun.xp ? conservatoryRun.xp.snapshot().level : 1;
+  const gate = CV_BOSS_CFG.hybridGate;
+  if (lvl >= gate.level || combat.time >= gate.timeSec) {
+    spawnOvergrownGorgon({ reason: lvl >= gate.level ? "level" : "time" });
+  }
+}
+function cvBossStaggered(e) { return !!(e && e.staggerT > 0); }
+function cvBossArmor(e) {
+  if (!e || e.role !== "final" || !CV_BOSS_CFG) return 0;
+  return cvBossStaggered(e) ? 0 : CV_BOSS_CFG.armor;
+}
+function despawnConservatoryVipers() {
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.role !== "gorgon_viper") continue;
+    spawnDryaBurst(e.x, e.y - 16, 6, 0.8);
+    enemies.splice(i, 1);
+  }
+}
+function spawnConservatoryVipers(boss, aimAngle) {
+  const count = boss.gorgonPhase >= 2 ? 5 : 3;
+  let liveVipers = 0;
+  for (const q of enemies) if (!q.dead && q.role === "gorgon_viper") liveVipers++;
+  const canSpawn = Math.max(0, Math.min(count, CV_BOSS_CFG.maxVipers - liveVipers));
+  const spread = boss.gorgonPhase >= 2 ? 1.35 : 0.95;
+  for (let i = 0; i < canSpawn; i++) {
+    const a = aimAngle + (canSpawn === 1 ? 0 : (i / (canSpawn - 1) - 0.5) * spread);
+    const sx = boss.x + Math.cos(a) * 46, sy = boss.y - 54 + Math.sin(a) * 24;
+    const landD = 120 + E.rng() * 140;
+    const lx = clamp(boss.x + Math.cos(a) * landD, 48, MAP_W - 48);
+    const ly = clamp(boss.y + Math.sin(a) * landD, 48, MAP_H - 48);
+    const sl = stageMap.resolveCircleCollision(lx, ly, 16);
+    const v = spawnConservatoryEnemy("gorgon_viper", sx, sy);
+    if (!v) continue;
+    v.maxHp = 35; v.hp = 35;
+    v.tossSX = sx; v.tossSY = sy;
+    v.tossEX = isWalkableAt(sl.x, sl.y) ? sl.x : boss.x;
+    v.tossEY = isWalkableAt(sl.x, sl.y) ? sl.y : boss.y;
+    v.tossDur = 0.42; v.tossT = 0.42; v.tossZ = 18;
+  }
+  spawnDryaBurst(boss.x, boss.y - 80, 12, 1.2);
+}
+function triggerConservatoryCoilSlam(boss) {
+  cvBoss.fx.push({ kind: "coil-slam", x: boss.x, y: boss.y, r: 30, maxR: 265, dmg: 8, t: 0, dur: 0.58, hitHero: false });
+  spawnDryaBurst(boss.x, boss.y - 30, 22, 1.7);
+  dryaPopup(boss.x, boss.y - boss.info.h - 10, "COIL SLAM!", "#9be86a");
+  cvBoss.events.coilSlam++;
+}
+function petrifyConservatoryHero(sec) {
+  if (mode !== "play") return false;
+  if (cvBoss.petrifyImmuneT > 0 || conservatoryRun.heroIframe > 0) return false;
+  cvBoss.petrifyT = Math.max(cvBoss.petrifyT, sec || CV_BOSS_CFG.petrifySec);
+  cvBoss.petrifyCount++;
+  cvBoss.events.petrify++;
+  hero.vx = 0; hero.vy = 0; hero.moving = false;
+  spawnDryaBurst(hero.x, hero.y - DRYA_H * 0.45, 14, 1.1);
+  dryaPopup(hero.x, hero.y - DRYA_H - 34, "PETRIFIED!", "#d8ffe0");
+  return true;
+}
+function cvOnGorgonDefeated(e) {
+  despawnConservatoryVipers();
+  cvBoss.victory = true;
+  cvBoss.victoryTime = combat.time;
+  cvBoss.petrifyT = 0;
+  combat.victory = true;
+  combat.victoryTime = combat.time;
+  mode = "victory";
+  dryaBanner(CV_BOSS_CFG.slainBanner, 5);
+  spawnDryaBurst(e.x, e.y - 80, 28, 1.8);
+}
+function cvOnGorgonHit(e, dealt) {
+  if (e.role !== "final" || !CV_BOSS_CFG) return;
+  if (e.staggerT > 0) return;
+  e.poise -= dealt;
+  e.poiseIdle = 0;
+  if (e.poise <= 0) {
+    e.poise = 0;
+    e.staggerT = CV_BOSS_CFG.staggerSec;
+    e.state = "stagger"; e.stateT = 0;
+    cvBoss.events.staggers++;
+    dryaPopup(e.x, e.y - e.info.h - 18, "STAGGERED", "#ffb13c");
+  }
+}
+function cvInArc(hx, hy, ox, oy, angle, radius, arcSpan, pad) {
+  const d = Math.hypot(hx - ox, hy - oy);
+  return d <= radius + HERO_RADIUS * 0.5 && Math.abs(angDiff(Math.atan2(hy - oy, hx - ox), angle)) <= arcSpan / 2 + pad;
+}
+function cvGorgonCommit(e) {
+  const atk = e.atk;
+  if (!atk) return;
+  const hx = hero.x, hy = hero.y - 20;
+  if (atk.id === "gorgon-glare") {
+    cvBoss.events.glare++;
+    cvBoss.fx.push({ kind: "glare", x: e.x, y: e.y - 28, angle: e.aimA, radius: atk.radius, arcSpan: atk.arcSpan, t: 0, dur: 0.30 });
+    if (cvInArc(hx, hy, e.x, e.y - 28, e.aimA, atk.radius, atk.arcSpan, 0.14)) {
+      petrifyConservatoryHero(CV_BOSS_CFG.petrifySec);
+      hurtDryaHero(atk.damage, e.x, e.y);
+    }
+    return;
+  }
+  if (atk.id === "gorgon-snakes") {
+    cvBoss.events.snakes++;
+    spawnConservatoryVipers(e, e.aimA);
+    return;
+  }
+  if (atk.id === "gorgon-spear") {
+    cvBoss.events.spear++;
+    const lx = e.x + Math.cos(e.aimA) * 56, ly = e.y + Math.sin(e.aimA) * 56;
+    const sl = stageMap.resolveCircleCollision(lx, ly, e.r);
+    e.x = sl.x; e.y = sl.y;
+    cvBoss.fx.push({ kind: "spear", x: e.x, y: e.y - 45, angle: e.aimA, radius: atk.radius, arcSpan: atk.arcSpan, t: 0, dur: 0.28 });
+    spawnDryaBurst(e.x + Math.cos(e.aimA) * 90, e.y - 45 + Math.sin(e.aimA) * 90, 12, 1.3);
+    if (cvInArc(hx, hy, e.x, e.y, e.aimA, atk.radius, atk.arcSpan, 0.2)) hurtDryaHero(atk.damage, e.x, e.y);
+    return;
+  }
+  if (atk.id === "gorgon-slither") {
+    cvBoss.events.slither++;
+    e.laneHit = false; e.laneDmg = atk.damage;
+    e.dashDx = Math.cos(e.aimA); e.dashDy = Math.sin(e.aimA);
+    spawnDryaBurst(e.x, e.y - 24, 10, 1.1);
+  }
+}
+function stepConservatoryGorgonAI(e, dt, dist, nx, ny) {
+  const B = CV_BOSS_CFG;
+  if (e.gorgonPhase === 1 && e.hp <= e.maxHp * B.phase2Ratio) {
+    e.gorgonPhase = 2;
+    e.coilSlamCd = 9.0;
+    dryaBanner(B.phase2Banner + "  -  " + B.phase2Sub, 4.0);
+    triggerConservatoryCoilSlam(e);
+  }
+  if (e.staggerT > 0) {
+    e.staggerT = Math.max(0, e.staggerT - dt);
+    if (e.staggerT <= 0) {
+      e.poise = B.poise; e.poiseIdle = 0;
+      e.state = "chase"; e.stateT = 0;
+    }
+    return [0, 0];
+  }
+  if (e.poise < B.poise) {
+    e.poiseIdle += dt;
+    if (e.poiseIdle >= B.poiseRecoverSec) { e.poise = B.poise; e.poiseIdle = 0; }
+  }
+  if (e.hp < e.maxHp) {
+    e.regenAccum += B.regenPerSec * dt;
+    if (e.regenAccum >= 1) {
+      const whole = Math.floor(e.regenAccum);
+      e.regenAccum -= whole;
+      e.hp = Math.min(e.maxHp, e.hp + whole);
+    }
+    e.regenFxT += dt;
+    if (e.regenFxT >= 0.85) {
+      e.regenFxT = 0;
+      spawnDryaBurst(e.x + (E.rng() - 0.5) * 50, e.y - e.info.h * 0.55, 2, 0.5);
+    }
+  }
+  if (e.gorgonPhase >= 2 && e.state === "chase") {
+    e.coilSlamCd -= dt;
+    if (e.coilSlamCd <= 0) {
+      triggerConservatoryCoilSlam(e);
+      e.coilSlamCd = 9.5;
+    }
+  }
+  const attacks = cvBossAttacks();
+  if (e.state === "windup") {
+    e.stateT += dt;
+    if (e.stateT >= e.atk.windupSec) {
+      cvGorgonCommit(e);
+      e.state = e.atk.id === "gorgon-slither" ? "dash" : "commit";
+      e.stateT = 0;
+    }
+    return [0, 0];
+  }
+  if (e.state === "dash") {
+    e.stateT += dt;
+    const mv = [e.dashDx * e.atk.dashSpeed, e.dashDy * e.atk.dashSpeed];
+    if (!e.laneHit) {
+      const d = Math.hypot(hero.x - e.x, hero.y - e.y);
+      if (d <= e.atk.width * 0.5 + HERO_RADIUS) {
+        e.laneHit = true;
+        hurtDryaHero(e.laneDmg || e.atk.damage, e.x, e.y);
+      }
+    }
+    if (e.stateT >= e.atk.commitSec) { e.state = "recover"; e.stateT = 0; }
+    return mv;
+  }
+  if (e.state === "commit") {
+    e.stateT += dt;
+    if (e.stateT >= e.atk.commitSec) { e.state = "recover"; e.stateT = 0; }
+    return [0, 0];
+  }
+  if (e.state === "recover") {
+    e.stateT += dt;
+    if (e.stateT >= e.atk.recoverySec) {
+      e.state = "chase"; e.stateT = 0;
+      e.atkIdx = (e.atkIdx + 1) % Math.max(1, attacks.length);
+      e.atkCd = 0.25;
+    }
+    return [0, 0];
+  }
+  const next = attacks[e.atkIdx % Math.max(1, attacks.length)];
+  if (next && e.atkCd <= 0 && dist <= next.range) {
+    e.atk = next;
+    e.state = "windup"; e.stateT = 0;
+    e.aimA = Math.atan2((hero.y - 20) - e.y, hero.x - e.x);
+    e.facing = Math.cos(e.aimA) < 0 ? -1 : 1;
+    return [0, 0];
+  }
+  return [nx * e.st.speed, ny * e.st.speed];
+}
+function stepConservatoryBossFx(dt) {
+  if (!CV_BOSS_CFG) return;
+  if (cvBoss.petrifyImmuneT > 0) cvBoss.petrifyImmuneT = Math.max(0, cvBoss.petrifyImmuneT - dt);
+  if (cvBoss.petrifyT > 0) {
+    cvBoss.petrifyT = Math.max(0, cvBoss.petrifyT - dt);
+    if (cvBoss.petrifyT <= 0) {
+      cvBoss.petrifyImmuneT = CV_BOSS_CFG.petrifyGraceSec;
+      spawnDryaBurst(hero.x, hero.y - DRYA_H * 0.45, 16, 1.2);
+      dryaPopup(hero.x, hero.y - DRYA_H - 10, "SHATTERED!", "#d8ffe0");
+    }
+  }
+  for (let i = cvBoss.fx.length - 1; i >= 0; i--) {
+    const fx = cvBoss.fx[i];
+    fx.t += dt;
+    if (fx.kind === "coil-slam") {
+      fx.r = lerp(30, fx.maxR, clamp(fx.t / fx.dur, 0, 1));
+      if (!fx.hitHero) {
+        const d = Math.hypot(hero.x - fx.x, hero.y - fx.y);
+        if (Math.abs(d - fx.r) <= 28) { fx.hitHero = true; hurtDryaHero(fx.dmg, fx.x, fx.y); }
+      }
+    }
+    if (fx.t >= fx.dur) cvBoss.fx.splice(i, 1);
+  }
+}
+function stepConservatoryVictory() {
+  if (mode !== "victory") return;
+  if (victoryPointer.clicked) {
+    const c = victoryPointer.clicked; victoryPointer.clicked = null;
+    const b = victoryButtonRect();
+    if (c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h) { retryConservatoryRun(); return; }
+  }
+  if (input.pressed("pick1") || input.pressed("retry")) retryConservatoryRun();
+}
+function drawConservatoryGorgonTelegraphs() {
+  const boss = cvActiveGorgon();
+  if (!boss || boss.state !== "windup" || !boss.atk) return;
+  const t = boss.atk;
+  const p = clamp(boss.stateT / Math.max(0.01, t.windupSec), 0, 1);
+  if (t.kind === "lane") {
+    const len = t.length || 340, wid = t.width || 68;
+    const cx = boss.x + Math.cos(boss.aimA) * len * 0.5;
+    const cy = boss.y + Math.sin(boss.aimA) * len * 0.5;
+    withTransform(ctx, cx, cy, boss.aimA, 1, 1, () => {
+      drawRect(ctx, -len * 0.5, -wid * 0.5, len, wid, "rgba(70, 216, 125, 0.22)", 0.35 + 0.45 * p);
+      drawStrokeRect(ctx, -len * 0.5, -wid * 0.5, len, wid, { color: "#9be86a", width: 3 });
+    });
+    nameTag(ctx, boss.x, boss.y - boss.info.h - 28, "TAIL SLITHER!", "#9be86a", { font: "bold 13px Georgia, serif" });
+    return;
+  }
+  const col = t.id === "gorgon-glare" ? "#b8ffbe" : t.id === "gorgon-spear" ? "#e8c36a" : "#7dffb0";
+  drawArcStroke(ctx, boss.x, boss.y, t.radius, boss.aimA - t.arcSpan / 2, boss.aimA + t.arcSpan / 2, { color: col, width: 4, alpha: 0.55 + 0.4 * p });
+  if (t.id === "gorgon-glare") {
+    drawArcStroke(ctx, boss.x, boss.y, t.radius * 0.72, boss.aimA - t.arcSpan / 2, boss.aimA + t.arcSpan / 2, { color: "#58e88a", width: 3, alpha: 0.8 });
+    nameTag(ctx, boss.x, boss.y - 120, "VENOM GLARE!", "#b8ffbe", { font: "bold 13px Georgia, serif" });
+  } else if (t.id === "gorgon-spear") {
+    drawArcStroke(ctx, boss.x, boss.y, t.radius * 0.88, boss.aimA - t.arcSpan / 2, boss.aimA + t.arcSpan / 2, { color: "#f5e3a3", width: 2.5, alpha: 0.85 });
+    nameTag(ctx, boss.x, boss.y - boss.info.h - 28, "BRIAR TRIDENT!", "#e8c36a", { font: "bold 13px Georgia, serif" });
+  } else if (t.id === "gorgon-snakes") {
+    nameTag(ctx, boss.x, boss.y - boss.info.h - 28, "BRIAR VIPERS!", "#7dffb0", { font: "bold 13px Georgia, serif" });
+  }
+}
+function drawConservatoryGorgonFx() {
+  for (let i = 0; i < cvBoss.fx.length; i++) {
+    const fx = cvBoss.fx[i];
+    const p = clamp(fx.t / fx.dur, 0, 1);
+    const fade = 1 - p;
+    if (fx.kind === "glare") {
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * (0.45 + 0.55 * p), fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#d8ffe0", width: 14 * fade + 3, alpha: 0.88 * fade });
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * (0.3 + 0.55 * p), fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#46d87d", width: 7 * fade + 2, alpha: 0.78 * fade });
+    } else if (fx.kind === "spear") {
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * 0.92, fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#e8c36a", width: 12 * fade + 3, alpha: 0.9 * fade });
+      drawArcStroke(ctx, fx.x, fx.y, fx.radius * 0.82, fx.angle - fx.arcSpan / 2, fx.angle + fx.arcSpan / 2, { color: "#b8ffbe", width: 5 * fade + 2, alpha: 0.9 * fade });
+    } else if (fx.kind === "coil-slam") {
+      drawEllipseStroke(ctx, fx.x, fx.y, fx.r, fx.r * 0.78, { color: "#46d87d", width: 9 * fade + 3, alpha: 0.9 * fade });
+      drawEllipseStroke(ctx, fx.x, fx.y, fx.r * 0.9, fx.r * 0.7, { color: "#e8c36a", width: 4 * fade + 1.5, alpha: 0.8 * fade });
+    }
+  }
+}
+function drawConservatoryPetrify(hx, hy) {
+  if (cvBoss.petrifyT <= 0 || !CV_BOSS_CFG) return;
+  const frac = clamp(cvBoss.petrifyT / CV_BOSS_CFG.petrifySec, 0, 1);
+  drawEllipseStroke(ctx, hx, hy - 2, 34, 15, { color: "#b8ffbe", width: 3.5, alpha: 0.92 });
+  drawEllipseStroke(ctx, hx, hy - DRYA_H * 0.48, 30, 44, { color: "#46d87d", width: 3, alpha: 0.85 });
+  drawArcStroke(ctx, hx, hy - DRYA_H * 0.48, 42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, { color: "#e8c36a", width: 4, alpha: 0.95 });
+  nameTag(ctx, hx, hy - DRYA_H - 18, "PETRIFIED " + cvBoss.petrifyT.toFixed(1) + "s", "#d8ffe0", { font: "bold 12px Georgia, serif" });
+}
+function drawConservatoryBossHudBar() {
+  const boss = cvActiveGorgon();
+  if (!boss || !CV_BOSS_CFG) return;
+  const pal = STAGE.palette;
+  const bx = VIEW_W / 2 - 224, by = 44, bw = 448, bh = 52;
+  drawRect(ctx, bx, by, bw, bh, "rgba(4, 16, 10, 0.92)");
+  drawStrokeRect(ctx, bx, by, bw, bh, { color: pal.hudBorder || "#e8c36a", width: 1.8 });
+  drawStrokeRect(ctx, bx + 3, by + 3, bw - 6, bh - 6, { color: "#2d6b47", width: 1 });
+  nameTag(ctx, bx + 12, by + 14, CV_BOSS_CFG.name, "#ecfff2", { font: "bold 12px Georgia, serif", align: "left" });
+  nameTag(ctx, bx + bw - 12, by + 14, boss.gorgonPhase >= 2 ? "PHASE II · SERPENT-CANOPY FURY" : "PHASE I", boss.gorgonPhase >= 2 ? "#9be86a" : "#e8c36a", { font: "bold 10px Georgia, serif", align: "right" });
+  drawBar(ctx, bx + 12, by + 22, bw - 24, 13, boss.hp / boss.maxHp, { bg: "rgba(4, 18, 10, 0.95)", fill: boss.gorgonPhase >= 2 ? "#7dffb0" : "#34a862" });
+  nameTag(ctx, VIEW_W / 2, by + 29, Math.ceil(boss.hp) + " / " + boss.maxHp, "#ecfff2", { font: "bold 10px Georgia, serif" });
+  const stg = cvBossStaggered(boss);
+  const armPct = Math.round(cvBossArmor(boss) * 100);
+  nameTag(ctx, bx + 12, by + 44, stg ? "STAGGERED · ARMOR BROKEN" : "ARMOR " + armPct + "%", stg ? "#ffb13c" : "#d8f0dd", { font: "bold 10px Georgia, serif", align: "left" });
+  nameTag(ctx, bx + bw - 12, by + 44, stg ? "REGEN PAUSED" : "REGEN +" + CV_BOSS_CFG.regenPerSec + "/s", stg ? "#ffb13c" : "#9be86a", { font: "bold 10px Georgia, serif", align: "right" });
+}
+function drawConservatoryBossDots() {
+  for (const e of enemies) {
+    if (e.dead || (e.role !== "final" && e.role !== "gorgon_viper")) continue;
+    const dx = MM_X + (e.x / MAP_W) * MM_W, dy = MM_Y + (e.y / MAP_H) * MM_H;
+    if (e.role === "final") {
+      drawRect(ctx, dx - 4, dy - 4, 8, 8, "#58e88a");
+      drawStrokeRect(ctx, dx - 5.5, dy - 5.5, 11, 11, { color: "#e8c36a", width: 1.2 });
+    } else {
+      drawRect(ctx, dx - 2, dy - 2, 4, 4, "#9be86a");
+    }
+  }
+}
+function drawConservatoryVictoryOverlay() {
+  const B = CV_BOSS_CFG || {};
+  const pal = STAGE.palette;
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(3, 12, 7, 0.78)");
+  const px = VIEW_W / 2 - 260, py = VIEW_H / 2 - 145, pw = 520, ph = 290;
+  drawRect(ctx, px, py, pw, ph, "rgba(4, 18, 10, 0.96)");
+  drawStrokeRect(ctx, px, py, pw, ph, { color: pal.hudBorder || "#e8c36a", width: 2.5 });
+  drawStrokeRect(ctx, px + 6, py + 6, pw - 12, ph - 12, { color: "#2d6b47", width: 1.5 });
+  nameTag(ctx, VIEW_W / 2, py + 44, B.victoryTitle || "STAGE CLEAR", "#e8c36a", { font: "bold 30px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 76, B.victoryBossLine || "THE OVERGROWN GORGON SLAIN", "#9be86a", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 102, B.victoryStageLine || "STAGE III · OVERGROWN CONSERVATORY CONQUERED", "#cce8d4", { font: "12px Georgia, serif" });
+  const t = cvBoss.victoryTime || combat.time;
+  const mm = Math.floor(t / 60), ss = Math.floor(t % 60);
+  const xs = conservatoryRun.xp ? conservatoryRun.xp.snapshot() : { level: 1 };
+  const sy = py + 148;
+  drawRect(ctx, px + 36, sy - 22, pw - 72, 48, "rgba(6, 26, 14, 0.85)");
+  drawStrokeRect(ctx, px + 36, sy - 22, pw - 72, 48, { color: "#4d9e6a", width: 1.2 });
+  nameTag(ctx, VIEW_W / 2 - 140, sy - 6, "TIME", "#e8c36a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 140, sy + 12, mm + ":" + String(ss).padStart(2, "0"), "#ecfff2", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy - 6, "LEVEL", "#e8c36a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy + 12, "LV " + xs.level, "#ecfff2", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 140, sy - 6, "KILLS", "#e8c36a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 140, sy + 12, String(conservatoryRun.kills), "#ecfff2", { font: "bold 16px Georgia, serif" });
+  const b = victoryButtonRect();
+  const ptr = levelUpPointer();
+  const hover = ptr.active && ptr.x >= b.x && ptr.x <= b.x + b.w && ptr.y >= b.y && ptr.y <= b.y + b.h;
+  drawRect(ctx, b.x, b.y, b.w, b.h, hover ? "#124228" : "#0b2e1b");
+  drawStrokeRect(ctx, b.x, b.y, b.w, b.h, { color: hover ? "#ecfff2" : "#e8c36a", width: 2 });
+  nameTag(ctx, b.x + b.w / 2, b.y + b.h / 2 + 1, "PLAY AGAIN", "#ecfff2", { font: "bold 15px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, b.y + b.h + 18, "CLICK OR PRESS R / 1 TO RESTART", "#b8d8c2", { font: "11px Georgia, serif" });
+}
+function conservatoryBossReport() {
+  const b = cvActiveGorgon();
+  const vipers = enemies.filter((e) => !e.dead && e.role === "gorgon_viper");
+  const regular = enemies.filter((e) => !e.dead && e.role !== "final" && e.role !== "gorgon_viper" && !e.enforcer);
+  return {
+    alive: !!b,
+    boss: b ? {
+      id: b.id, name: b.info.name, hp: b.hp, maxHp: b.maxHp, phase: b.gorgonPhase || 1,
+      armor: cvBossArmor(b), baseArmor: CV_BOSS_CFG ? CV_BOSS_CFG.armor : 0, staggered: cvBossStaggered(b),
+      poise: b.poise, regenPerSec: CV_BOSS_CFG ? CV_BOSS_CFG.regenPerSec : 0, state: b.state,
+      x: +b.x.toFixed(1), y: +b.y.toFixed(1), dist: +Math.hypot(b.x - hero.x, b.y - hero.y).toFixed(1),
+      w: b.info.w, h: b.info.h, spriteLoaded: !!IMG.overgrownGorgon,
+      spriteNat: IMG.overgrownGorgon ? [IMG.overgrownGorgon.naturalWidth || IMG.overgrownGorgon.width, IMG.overgrownGorgon.naturalHeight || IMG.overgrownGorgon.height] : null,
+    } : null,
+    vipers: vipers.map((v) => ({ id: v.id, hp: v.hp, maxHp: v.maxHp, x: +v.x.toFixed(1), y: +v.y.toFixed(1), spriteLoaded: !!IMG.briarViper })),
+    activeVipers: vipers.length,
+    regularMobs: regular.length,
+    petrifyT: +cvBoss.petrifyT.toFixed(2),
+    petrifyImmuneT: +cvBoss.petrifyImmuneT.toFixed(2),
+    petrifyCount: cvBoss.petrifyCount,
+    victory: cvBoss.victory || mode === "victory",
+    victoryTime: +cvBoss.victoryTime.toFixed(2),
+    mode,
+    level: conservatoryRun.xp ? conservatoryRun.xp.snapshot().level : 1,
+    time: +combat.time.toFixed(2),
+    hybridGate: CV_BOSS_CFG ? { level: CV_BOSS_CFG.hybridGate.level, time: CV_BOSS_CFG.hybridGate.timeSec, finalSpawned: cvBoss.spawned, reason: cvBoss.reason } : null,
+    events: { ...cvBoss.events },
+    banner: conservatoryRun.bannerT > 0 ? conservatoryRun.bannerText : null,
+    music: STAGE.music,
+  };
+}

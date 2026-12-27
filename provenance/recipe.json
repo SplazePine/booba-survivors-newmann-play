@@ -161,25 +161,25 @@
     {
       "id": "src.covenantThrall",
       "path": "sources/covenant-thrall.png",
-      "description": "Blood Thrall (fodder) \u2014 compact hunched Scarlet Covenant cultist acolyte",
+      "description": "Blood Thrall (fodder) — compact hunched Scarlet Covenant cultist acolyte",
       "sha256": "f86f3678f214d4eec8b4bdc6313f94c358f83561b95ca9fa57d51e68e9e604ee"
     },
     {
       "id": "src.covenantWarden",
       "path": "sources/covenant-warden.png",
-      "description": "Sanctum Warden (bruiser) \u2014 hulking broad-shouldered Scarlet Covenant cathedral knight",
+      "description": "Sanctum Warden (bruiser) — hulking broad-shouldered Scarlet Covenant cathedral knight",
       "sha256": "5db2e6260b37438d47a587e2ae0d0377bc4f30841c8f7af88a449ace12bb05c4"
     },
     {
       "id": "src.covenantHexer",
       "path": "sources/covenant-hexer.png",
-      "description": "Choir Hexer (ranged) \u2014 veiled levitating Scarlet Covenant blood-priestess",
+      "description": "Choir Hexer (ranged) — veiled levitating Scarlet Covenant blood-priestess",
       "sha256": "3f20324216b754bf839cf1a3127dba38efe3aec19367f29e1fbf02d25db769f3"
     },
     {
       "id": "src.covenantVowhunter",
       "path": "sources/covenant-vowhunter.png",
-      "description": "Vow-Hunter (dasher) \u2014 sleek hooded Scarlet Covenant inquisitor assassin",
+      "description": "Vow-Hunter (dasher) — sleek hooded Scarlet Covenant inquisitor assassin",
       "sha256": "690387991ee75310269f16c5c0a6b7c503b3115317b9e1bcc996c9d8de7a0cb9"
     },
     {
@@ -1617,6 +1617,18 @@
       "path": "sources/root-sinkhole-pit-raw.jpg",
       "sha256": "a9920b474df8003eb06ab363d9c77c593a6b49262d38c231bfd8c431a7d82a14",
       "description": "Grok Imagine (built-in GenerateImage) Overgrown Conservatory root-torn sinkhole pit opened by the Rootbreaker Colossus; cut via Sprite Maker v1.2 cutProp (black background, cleanHoles false) + trim"
+    },
+    {
+      "id": "src.bossOvergrownGorgon",
+      "path": "sources/boss-overgrown-gorgon-raw.jpg",
+      "sha256": "0911eaf2eeff4ef2e398f2bbe67f4bc5dc060c0f27ef2c8ab7ccdcc2b9b92059",
+      "description": "Grok Imagine (built-in GenerateImage) The Overgrown Gorgon Stage 3 final boss, colossal botanical-serpent queen with solid obsidian-and-emerald coiled tail, emerald vine-viper hair, glowing emerald eyes, antique-gold gothic crown and filigree armor, gilded briar trident-spear, isolated on flat solid magenta chroma-key background; cut via Sprite Maker v1.2 cutProp (tolerance 90, feather 50, despill true, cleanHoles true) + trim"
+    },
+    {
+      "id": "src.enemyBriarViper",
+      "path": "sources/enemy-briar-viper-raw.jpg",
+      "sha256": "9cc24a543b8b65c67cc00482645800fd7755231978a6f3e92865324681d87cca",
+      "description": "Grok Imagine (built-in GenerateImage) Briar Viper add summoned by The Overgrown Gorgon, coiled obsidian-and-emerald thorny viper with glowing emerald eyes and amber fangs, isolated on flat solid magenta chroma-key background with open coil interior; cut via Sprite Maker v1.2 cutProp (tolerance 90, feather 50, despill true, cleanHoles true) + trim"
     }
   ],
   "steps": [
@@ -6945,6 +6957,76 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "decode.bossOvergrownGorgon",
+      "op": "decode",
+      "in": [
+        "src.bossOvergrownGorgon"
+      ],
+      "out": "bossOvergrownGorgon.dec"
+    },
+    {
+      "id": "cutProp.bossOvergrownGorgon",
+      "op": "cutProp",
+      "in": [
+        "bossOvergrownGorgon.dec"
+      ],
+      "out": "bossOvergrownGorgon.cut",
+      "params": {
+        "tolerance": 90,
+        "feather": 50,
+        "despill": true,
+        "cleanHoles": true,
+        "padding": 2
+      }
+    },
+    {
+      "id": "trim.bossOvergrownGorgon",
+      "op": "trim",
+      "in": [
+        "bossOvergrownGorgon.cut"
+      ],
+      "out": "bossOvergrownGorgon",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.enemyBriarViper",
+      "op": "decode",
+      "in": [
+        "src.enemyBriarViper"
+      ],
+      "out": "enemyBriarViper.dec"
+    },
+    {
+      "id": "cutProp.enemyBriarViper",
+      "op": "cutProp",
+      "in": [
+        "enemyBriarViper.dec"
+      ],
+      "out": "enemyBriarViper.cut",
+      "params": {
+        "tolerance": 90,
+        "feather": 50,
+        "despill": true,
+        "cleanHoles": true,
+        "padding": 2
+      }
+    },
+    {
+      "id": "trim.enemyBriarViper",
+      "op": "trim",
+      "in": [
+        "enemyBriarViper.cut"
+      ],
+      "out": "enemyBriarViper",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
     }
   ],
   "outputs": [
@@ -8371,6 +8453,16 @@
     {
       "file": "assets/root-sinkhole-pit.png",
       "from": "rootSinkholePit",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/boss-overgrown-gorgon.png",
+      "from": "bossOvergrownGorgon",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/enemy-briar-viper.png",
+      "from": "enemyBriarViper",
       "kind": "generated"
     }
   ],

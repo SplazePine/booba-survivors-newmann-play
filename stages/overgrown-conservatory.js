@@ -36,7 +36,7 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
     idlePingSec: 0,
     sconceSpacingCells: 5,
     floorTileSize: 320,
-    bossDenLabel: "RELIQUARY OF THE ROT-MOTHER",
+    bossDenLabel: "SANCTUM OF THE OVERGROWN GORGON",
     poiLabels: Object.freeze({}),
     roomNames: Object.freeze({
       start: "GLASSHOUSE ATRIUM (START)",
@@ -47,7 +47,7 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
       c_mid_s: "SOUTH GLASSHOUSE GALLERY",
       c_ne: "NORTHEAST SPORE ORANGERY",
       c_se: "SOUTHEAST SPORE ORANGERY",
-      boss_den: "RELIQUARY OF THE ROT-MOTHER",
+      boss_den: "SANCTUM OF THE OVERGROWN GORGON",
       pocket_hatchery: "BLIGHTED ORDER NURSERY",
       pocket_vault: "SAP RELIQUARY",
     }),
@@ -138,6 +138,9 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
     enforcerRootbreakerColossus: "./assets/enforcer-rootbreaker-colossus.png?v=conservatoryenforcers1",
     enforcerVerdantCantor: "./assets/enforcer-verdant-cantor.png?v=conservatoryenforcers1",
     rootSinkholePit: "./assets/root-sinkhole-pit.png?v=conservatoryenforcers1",
+    // Step 6: The Overgrown Gorgon raid boss + Briar Viper adds
+    overgrownGorgon: "./assets/boss-overgrown-gorgon.png?v=conservatorygorgon1",
+    briarViper: "./assets/enemy-briar-viper.png?v=conservatorygorgon1",
   }),
 
   bakeHeights: Object.freeze({
@@ -355,6 +358,9 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
       // Step 5: Conservatory Enforcers (mirror Stage 2 Frostbite Colossus / Boreal Cantor draw sizes)
       enforcer_rootbreaker_colossus: { name: "ROOTBREAKER COLOSSUS", sprite: "enforcerRootbreakerColossus", w: 120, h: 130, r: 36, hop: { rate: 4,   height: 2.5 }, xp: 12 },
       enforcer_verdant_cantor:       { name: "VERDANT CANTOR",       sprite: "enforcerVerdantCantor",       w: 112, h: 142, r: 34, hop: { rate: 3.5, height: 3 },   xp: 16 },
+      // Step 6: The Overgrown Gorgon + Briar Viper (mirrors Stage 2 Glacial Gorgon / Glacial Viper draw sizes)
+      final:        { name: "THE OVERGROWN GORGON", sprite: "overgrownGorgon", w: 140, h: 215, r: 44, hop: { rate: 3.2, height: 2 },   xp: 0 },
+      gorgon_viper: { name: "BRIAR VIPER",          sprite: "briarViper",      w: 54,  h: 46,  r: 15, hop: { rate: 11,  height: 3.5 }, xp: 1 },
     }),
     stats: Object.freeze({
       fodder:  { hp: 8,  speed: 108, dmg: 1, contactCd: 0.70 },
@@ -364,8 +370,10 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
       // Stage 2 Frostbite Colossus: hp 170, speed 82, contact 3; Boreal Cantor: hp 210, speed 62, contact 3.
       enforcer_rootbreaker_colossus: { hp: 170, speed: 82, dmg: 3, contactCd: 1.0 },
       enforcer_verdant_cantor:       { hp: 210, speed: 62, dmg: 3, contactCd: 1.0 },
+      final:        { hp: 4800, speed: 72,  dmg: 5, contactCd: 1.0 },
+      gorgon_viper: { hp: 35,   speed: 155, dmg: 3, contactCd: 0.6 },
     }),
-    knockbackResist: Object.freeze({ fodder: 0, bruiser: 0.55, ranged: 0.12, dasher: 0.25, enforcer_rootbreaker_colossus: 0.92, enforcer_verdant_cantor: 0.9 }),
+    knockbackResist: Object.freeze({ fodder: 0, bruiser: 0.55, ranged: 0.12, dasher: 0.25, enforcer_rootbreaker_colossus: 0.92, enforcer_verdant_cantor: 0.9, final: 0.98, gorgon_viper: 0.15 }),
     projectileSprite: "fxSporeBlossom",
     waveHpStep: 0.22,
     activeCap: 76,
@@ -447,7 +455,40 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
       }),
     ]),
   }),
-  boss: null,       // Next: The Rot-Mother + Hybrid Gate
+  // Step 6 (2026-12-27): The Overgrown Gorgon, mirroring GLACIAL_CLOISTER.boss / SCARLET_NAVE.boss.
+  boss: Object.freeze({
+    id: "final",
+    name: "THE OVERGROWN GORGON",
+    roleId: "final",
+    hp: 4800,
+    armor: 0.55,
+    regenPerSec: 18,
+    knockbackResist: 0.98,
+    poise: 75,
+    poiseRecoverSec: 4.5,
+    staggerSec: 1.4,
+    crowdCap: 8,
+    maxVipers: 12,
+    petrifySec: 1.8,
+    petrifyGraceSec: 0.8,
+    phase2Ratio: 0.5,
+    hybridGate: Object.freeze({ level: 20, timeSec: 480 }),
+    spawnBanner: "THE OVERGROWN GORGON AWAKENS",
+    spawnSub: "STAGE III BOSS · VENOM GLARE & BRIAR TRIDENT",
+    phase2Banner: "THE OVERGROWN GORGON · SERPENT-CANOPY FURY",
+    phase2Sub: "PHASE II · COIL SLAM & TAIL SLITHER UNLEASHED",
+    slainBanner: "THE OVERGROWN GORGON SLAIN",
+    slainSub: "STAGE III · OVERGROWN CONSERVATORY CLEARED",
+    victoryTitle: "STAGE CLEAR",
+    victoryBossLine: "THE OVERGROWN GORGON SLAIN",
+    victoryStageLine: "STAGE III · OVERGROWN CONSERVATORY CONQUERED",
+    attacks: Object.freeze([
+      Object.freeze({ id: "gorgon-glare",   kind: "arc",  windupSec: 0.85, commitSec: 0.30, recoverySec: 1.15, damage: 3, range: 225, radius: 210, arcSpan: 1.745 }),
+      Object.freeze({ id: "gorgon-snakes",  kind: "arc",  windupSec: 0.78, commitSec: 0.25, recoverySec: 1.05, damage: 2, range: 460, radius: 170, arcSpan: 1.4 }),
+      Object.freeze({ id: "gorgon-spear",   kind: "arc",  windupSec: 0.82, commitSec: 0.28, recoverySec: 1.0,  damage: 7, range: 210, radius: 195, arcSpan: 2.35 }),
+      Object.freeze({ id: "gorgon-slither", kind: "lane", windupSec: 0.72, commitSec: 0.52, recoverySec: 0.85, damage: 6, range: 440, length: 340, width: 68, dashSpeed: 540 }),
+    ]),
+  }),
   // Step 4 (2026-12-27): Briar-Spike Grates + Thornbloom dart plants, same declarative schema,
   // chamber-relative placements, phase loops, damage and cooldowns as Stage 2's frost spike grates and icicle-dart emitters.
   traps: Object.freeze({
