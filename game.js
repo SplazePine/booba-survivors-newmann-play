@@ -32,8 +32,9 @@ const SEED = Number(params.get("seed") || 42);
 const STAGE_PARAM = (params.get("stage") || "nave").toLowerCase();
 const STAGE = resolveStageConfig(STAGE_PARAM);
 const IS_CLOISTER = STAGE.id === "cloister";
+const IS_CONSERVATORY = STAGE.id === "conservatory";
 // Full-stage runtime config fallback for Stage 1 module-scope constants when running Stage 2's declarative pipeline.
-const CFG = IS_CLOISTER ? SCARLET_NAVE : STAGE;
+const CFG = (IS_CLOISTER || IS_CONSERVATORY) ? SCARLET_NAVE : STAGE;
 const MAP_CFG = STAGE.map || SCARLET_NAVE.map;
 const ABYSS_CFG = STAGE.abyss || SCARLET_NAVE.abyss;
 const PERIM_CFG = STAGE.perimeter || SCARLET_NAVE.perimeter;
@@ -6378,10 +6379,154 @@ function cloisterBossReport() {
   };
 }
 
+// ======================= Stage 3: The Overgrown Conservatory, Step 1 (?stage=conservatory / ?stage=3, 2026-12-26) =======================
+// Perimeter & Abyss: moss-obsidian conservatory stone floor (assets/floor-conservatory.png, repeated every FLOOR_TILE world px),
+// Drya (assets/hero-drya.png) walking with WASD / arrows, the Wrought-Iron Briar Balustrade along every floor edge, and the deep
+// parallax Sunken Anunnaki Ziggurat Canopy abyss, plus the emerald-and-gold Stage 3 HUD header and minimap. Same solid-bounds
+// collision, parallax abyss, balustrade and camera patterns as Stage 2 Step 1. No enemies, traps, boss, simps or music yet.
+const DRYA_H = IS_CONSERVATORY ? STAGE.hero.h : 132;
+const DRYA_PAL = STAGE.palette;
+const conservatory = { floorTiles: 0 };
+function stepConservatory(dt) {
+  tick++;
+  combat.time += dt;
+  hero.px = hero.x; hero.py = hero.y;
+  prevCamX = cam.x; prevCamY = cam.y;
+  const mx = (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
+  const my = (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
+  const dir = norm(mx, my);
+  const moving = dir.len > 0;
+  const k = 1 - Math.exp(-(moving ? 18 : 24) * dt);
+  hero.vx = lerp(hero.vx, dir.x * HERO_SPEED, k);
+  hero.vy = lerp(hero.vy, dir.y * HERO_SPEED, k);
+  if (!moving && Math.abs(hero.vx) < 1 && Math.abs(hero.vy) < 1) { hero.vx = 0; hero.vy = 0; }
+  const nx = clamp(hero.x + hero.vx * dt, HERO_RADIUS, MAP_W - HERO_RADIUS);
+  const ny = clamp(hero.y + hero.vy * dt, HERO_RADIUS, MAP_H - HERO_RADIUS);
+  const res = stageMap.resolveCircleCollision(nx, ny, HERO_RADIUS);
+  hero.x = res.x; hero.y = res.y;
+  if (mx < 0) hero.facing = -1; else if (mx > 0) hero.facing = 1;
+  hero.moving = moving;
+  if (moving) hero.walkT += dt;
+  cam.follow(hero.x, hero.y - DRYA_H * 0.35);
+  cam.pan(dt, 0, 0);
+}
+function drawDrya(hx, hy) {
+  const img = IMG.drya;
+  if (!img) return;
+  if (IMG.shadow) drawDecal(ctx, IMG.shadow, Math.round(hx), Math.round(hy) + 3, 46, 20, 0.55);
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const bob = hero.moving ? bobOffset(hero.walkT, 11, 2.2) : bobOffset(tick / 60, 2.2, 0.8);
+  const w = DRYA_H * iw / ih;
+  // Pure raw sprite: no tint, no flash, no rim, no outline.
+  drawSprite(ctx, img, hx, hy - Math.abs(bob), { w, h: DRYA_H, anchorY: 1, flipX: hero.facing < 0 });
+}
+function drawConservatoryMinimap(hx, hy) {
+  const p = DRYA_PAL;
+  if (minimapCache) drawSprite(ctx, minimapCache, MM_X - MM_PAD, MM_Y - MM_PAD, { anchorX: 0, anchorY: 0, w: MM_W + MM_PAD * 2, h: MM_H + MM_PAD * 2 });
+  else stageMap.drawMinimap(ctx, { x: MM_X, y: MM_Y, w: MM_W, h: MM_H, revealAll: true });
+  const dx = MM_X + (hx / MAP_W) * MM_W, dy = MM_Y + (hy / MAP_H) * MM_H;
+  drawRect(ctx, dx - 4.5, dy - 4.5, 9, 9, "#03100a", 0.9);
+  drawRect(ctx, dx - 3.5, dy - 3.5, 7, 7, p.minimapDot || "#7dffb0");
+  drawStrokeRect(ctx, MM_X - 4, MM_Y - 4, MM_W + 8, MM_H + 8, { color: p.minimapBorder || "#b8923e", width: 1.5 });
+  const room = roomAt(hx, hy);
+  drawRect(ctx, MM_X - 4, MM_Y + MM_H + 4, MM_W + 8, 30, p.hudBg || "rgba(4, 16, 10, 0.84)");
+  drawStrokeRect(ctx, MM_X - 4, MM_Y + MM_H + 4, MM_W + 8, 30, { color: p.minimapBorder || "#b8923e", width: 1.2 });
+  nameTag(ctx, MM_X + MM_W / 2, MM_Y + MM_H + 15, STAGE.title, p.minimapTitle || "#e8c36a", { font: "bold 9px Georgia, serif" });
+  nameTag(ctx, MM_X + MM_W / 2, MM_Y + MM_H + 27, room ? room.name : "", p.minimapRoom || "#9fe0b0", { font: "9px Georgia, serif" });
+}
+function drawConservatoryHud() {
+  const p = DRYA_PAL;
+  drawRect(ctx, 12, 12, 268, 56, p.hudBg || "rgba(4, 16, 10, 0.84)");
+  drawStrokeRect(ctx, 12, 12, 268, 56, { color: p.hudBorder || "#b8923e", width: 1.4 });
+  drawStrokeRect(ctx, 14, 14, 264, 52, { color: p.hudInnerBorder || "#2c6b40", width: 0.8 });
+  const maxHp = STAGE.hero.maxHp || 20;
+  drawBar(ctx, 20, 19, 252, 14, 1, { bg: p.hpBg || "rgba(6, 26, 14, 0.94)", fill: p.hpFill || "#3fbf68" });
+  nameTag(ctx, 146, 26, maxHp + " / " + maxHp, p.hpText || "#ecfff2", { font: "bold 10px Georgia, serif" });
+  drawBar(ctx, 20, 38, 252, 8, 0, { bg: p.xpBg || "rgba(5, 20, 12, 0.92)", fill: p.xpFill || "#9be86a" });
+  nameTag(ctx, 20, 56, "LV 1 · DRYA", p.hudAccent || "#e8c36a", { font: "bold 10px Georgia, serif", align: "left" });
+  nameTag(ctx, 272, 56, "STAGE III · CONSERVATORY", p.hudSub || "#9fdcb0", { font: "bold 9px Georgia, serif", align: "right" });
+  const mm = Math.floor(combat.time / 60), ss = Math.floor(combat.time % 60);
+  drawRect(ctx, VIEW_W / 2 - 130, 12, 260, 26, p.hudBg || "rgba(4, 16, 10, 0.84)");
+  drawStrokeRect(ctx, VIEW_W / 2 - 130, 12, 260, 26, { color: p.hudBorder || "#b8923e", width: 1.2 });
+  nameTag(ctx, VIEW_W / 2, 25, "DRYA   " + mm + ":" + String(ss).padStart(2, "0") + "   THE BRIAR QUEEN", p.hudAccent || "#e8c36a", { font: "bold 11px Georgia, serif" });
+}
+function renderConservatory(alpha) {
+  const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
+  const hx = lerp(hero.px, hero.x, a), hy = lerp(hero.py, hero.y, a);
+  const cx = lerp(prevCamX, cam.x, a), cy = lerp(prevCamY, cam.y, a);
+  const vx = cx - VIEW_W / 2, vy = cy - VIEW_H / 2;
+  if (!hdSized) applyHdScale(true);
+  if (hdDirty) rebakeHdCaches();
+  clearFrame(ctx, VIEW_W, VIEW_H, VOID);
+  let draws = 0;
+  withTransform(ctx, 0, 0, 0, HD, HD, () => {
+    drawRect(ctx, 0, 0, VIEW_W, VIEW_H, VOID);
+    withTransform(ctx, -Math.round(vx), -Math.round(vy), 0, 1, 1, () => {
+      draws += drawGoldAbyss(vx, vy);
+      draws += drawFloorCached(vx, vy);
+      drawPostShadows(vx, vy);
+      _renderCount = 0;
+      const pushItem = (kind, sy, ref) => {
+        let it = _renderPool[_renderCount];
+        if (!it) { it = { kind: "", sy: 0, r: null, p: null, tr: null, a: null, e: null, ex: 0, ey: 0, ax: 0, ay: 0 }; _renderPool[_renderCount] = it; }
+        it.kind = kind; it.sy = sy; it.r = null; it.p = null; it.tr = null; it.a = null; it.e = null;
+        if (kind === "rope") it.r = ref;
+        else if (kind === "post") it.p = ref;
+        _renderItems[_renderCount++] = it;
+      };
+      for (let i = 0; i < ropes.length; i++) {
+        const r = ropes[i];
+        const x0 = Math.min(r.ax, r.bx), x1 = Math.max(r.ax, r.bx);
+        const y0 = Math.min(r.ay, r.by), y1 = Math.max(r.ay, r.by);
+        if (!inView(x0 - 40, y0 - POST_H - 20, x1 + 40, y1 + 20, vx, vy, 60)) continue;
+        pushItem("rope", r.axis === "h" ? r.ay - 0.5 : y1 - 0.5, r);
+      }
+      for (let i = 0; i < posts.length; i++) {
+        const p = posts[i];
+        if (!inView(p.x - 60, p.y - POST_H - 20, p.x + 60, p.y + 20, vx, vy, 60)) continue;
+        pushItem("post", p.y, p);
+      }
+      pushItem("hero", hy, null);
+      _renderItems.length = _renderCount;
+      for (const it of sortByY(_renderItems, (d) => d.sy)) {
+        if (it.kind === "rope") drawRope(it.r);
+        else if (it.kind === "post") drawPost(it.p);
+        else drawDrya(hx, hy);
+        draws++;
+      }
+    });
+    drawConservatoryHud();
+    drawConservatoryMinimap(hx, hy);
+  });
+  stats.frames++;
+  stats.drawCount = draws;
+  conservatory.floorTiles = stats.floorCells;
+}
+function bootConservatory() {
+  keepHdSources();
+  applyHdScale(true);
+  hdDirty = false;
+  bakeMinimap();
+  bakeFloorTile();
+  bakeCombatSprites();
+  bakeAbyssArt();
+  hero.x = hero.px = stageMap.start.x;
+  hero.y = hero.py = stageMap.start.y;
+  hero.vx = 0; hero.vy = 0; hero.facing = 1; hero.moving = false;
+  cam.jumpTo(hero.x, hero.y - DRYA_H * 0.35);
+  prevCamX = cam.x; prevCamY = cam.y;
+  mode = "play";
+  loop.on("input", () => { input.step(); });
+  loop.on("logic", (e) => { stepConservatory(e.dt); });
+  loop.on("render", (e) => { renderConservatory(e ? e.alpha : 1); });
+  loop.start();
+}
+
 // ======================= Boot =======================
 loadAssets(ART).then((imgs) => {
   IMG = imgs;
   if (IS_CLOISTER) { bootCloister(); return; }
+  if (IS_CONSERVATORY) { bootConservatory(); return; }
   keepHdSources();
   applyHdScale(true);
   hdDirty = false;

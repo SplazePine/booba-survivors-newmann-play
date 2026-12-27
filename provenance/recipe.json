@@ -1395,6 +1395,60 @@
       "path": "sources/vespera-run-strip.png",
       "sha256": "16e723c518033821c48f1a557d4d3cba9edb9c84008f0b6ba225d3b11c5b7153",
       "description": "Vespera run/walk strip: 12 frames from a built-in Grok Imagine Video in-place walk loop, cut out, despilled, aligned on a shared foot anchor, packed at full res 9360x970 then downscaled to 7920x821 (12 cells of 660x821) so Sprite Maker can decode it"
+    },
+    {
+      "id": "src.conservatory.bg",
+      "path": "sources/abyss-conservatory-bg-raw.jpg",
+      "sha256": "73086bcd7534d0c7d7d92dcd99fba671b91ed273eaba23772578a47c6216c075",
+      "description": "Stage 3 Overgrown Conservatory abyss: top-down deep jungle canopy far below with emerald mist and glowing emerald ley-lines, small sunken Anunnaki ruin fragments, built-in Grok Imagine from approved Abyss #1 Sunken Anunnaki Ziggurat Canopy; made seamless via Sprite Maker v1.2 seamless offset-crossfade"
+    },
+    {
+      "id": "src.conservatory.ledge",
+      "path": "sources/abyss-conservatory-ledge-raw.jpg",
+      "sha256": "fa1285efa0fa55d6f7492c60ea8b15be54e0b4baac4c85e2e978e3d88788c2ed",
+      "description": "Stage 3 conservatory abyss ledge rim: mossy dark obsidian-emerald flagstone lip with vines and hanging roots on flat magenta, built-in Grok Imagine; cropped to the stone band and made seamless via Sprite Maker v1.2"
+    },
+    {
+      "id": "src.conservatory.ziggurat",
+      "path": "sources/abyss-conservatory-ziggurat-raw.jpg",
+      "sha256": "88835d37fa1c8253564ef793153ec7cb9802265caa43a4eda310cd4bea1674cd",
+      "description": "Stage 3 abyss prop: sunken ancient Anunnaki stepped ziggurat seen from above, moss and vines, built-in Grok Imagine from approved Abyss #1; cut via Sprite Maker v1.2 cutProp"
+    },
+    {
+      "id": "src.conservatory.monolith",
+      "path": "sources/abyss-conservatory-monolith-raw.jpg",
+      "sha256": "d4bfff4359d46ff4670b14f9a944991f2bd6e1de56dddd166442fe82352fd09b",
+      "description": "Stage 3 abyss prop: ancient Anunnaki carved monolith with faint emerald glyphs, built-in Grok Imagine from approved Abyss #1; cut via Sprite Maker v1.2 cutProp"
+    },
+    {
+      "id": "src.conservatory.terrace",
+      "path": "sources/abyss-conservatory-terrace-raw.jpg",
+      "sha256": "ee6aace87c1f6e3023f993b9cddbc9fa92a60d86bc72195073f13b590d22ad9b",
+      "description": "Stage 3 abyss prop: collapsed overgrown Anunnaki terrace ruin, built-in Grok Imagine from approved Abyss #1; cut via Sprite Maker v1.2 cutProp"
+    },
+    {
+      "id": "src.conservatory.gate",
+      "path": "sources/abyss-conservatory-gate-raw.jpg",
+      "sha256": "655169788b638aa4238904c6ea47e149acf569fbbf416b9270051aa1947e07cb",
+      "description": "Stage 3 abyss prop: ruined Anunnaki stone gateway overgrown with vines and glowing glyphs, built-in Grok Imagine from approved Abyss #1; cut via Sprite Maker v1.2 cutProp"
+    },
+    {
+      "id": "src.conservatory.post",
+      "path": "sources/balustrade-conservatory-post-raw.jpg",
+      "sha256": "be593b6ca4f222f6d9a20c97acc0a2491e0b67cd68d8fcd5dd555ab3760a3501",
+      "description": "Stage 3 Wrought-Iron Briar Balustrade pillar: spired dark iron-and-stone post wrapped in briars with emerald and crimson roses and a warm amber lantern, built-in Grok Imagine from approved Border #1; cut via Sprite Maker v1.2 cutProp"
+    },
+    {
+      "id": "src.conservatory.railH",
+      "path": "sources/balustrade-conservatory-rail-h-raw.jpg",
+      "sha256": "0529b323cc46bb1cd0555c36b0a99e1c32ed51fc0817439b19e49da830563065",
+      "description": "Stage 3 Wrought-Iron Briar Balustrade horizontal rail: twisted iron balusters between solid rails with briar vines and emerald and crimson roses, built-in Grok Imagine from approved Border #1; cut via Sprite Maker v1.2 cutProp"
+    },
+    {
+      "id": "src.conservatory.railV",
+      "path": "sources/balustrade-conservatory-rail-v-raw.jpg",
+      "sha256": "148ab520f9fde2d1a3a263871079f18b51f5ac29bf9e2a90c0102e2877bb90a7",
+      "description": "Stage 3 Wrought-Iron Briar Balustrade vertical rail: solid dark iron side rail with briar vines and emerald and crimson roses, built-in Grok Imagine from approved Border #1; cut via Sprite Maker v1.2 cutProp"
     }
   ],
   "steps": [
@@ -5888,6 +5942,300 @@
         "expectWidth": 7920,
         "expectHeight": 821
       }
+    },
+    {
+      "id": "decode.abyssConservatoryBg",
+      "op": "decode",
+      "in": [
+        "src.conservatory.bg"
+      ],
+      "out": "abyssConservatoryBg.dec"
+    },
+    {
+      "id": "seamless.abyssConservatoryBg",
+      "op": "seamless",
+      "in": [
+        "abyssConservatoryBg.dec"
+      ],
+      "out": "abyssConservatoryBg",
+      "params": {
+        "method": "mirror-blend",
+        "width": 64
+      },
+      "seed": 42
+    },
+    {
+      "id": "decode.abyssConservatoryLedge",
+      "op": "decode",
+      "in": [
+        "src.conservatory.ledge"
+      ],
+      "out": "abyssConservatoryLedge.dec"
+    },
+    {
+      "id": "crop.abyssConservatoryLedge",
+      "op": "crop",
+      "in": [
+        "abyssConservatoryLedge.dec"
+      ],
+      "out": "abyssConservatoryLedge.crop",
+      "params": {
+        "x": 0,
+        "y": 234,
+        "w": 1280,
+        "h": 192
+      }
+    },
+    {
+      "id": "seamless.abyssConservatoryLedge",
+      "op": "seamless",
+      "in": [
+        "abyssConservatoryLedge.crop"
+      ],
+      "out": "abyssConservatoryLedge",
+      "params": {
+        "method": "mirror-blend",
+        "width": 32
+      },
+      "seed": 42
+    },
+    {
+      "id": "decode.abyssConservatoryZiggurat",
+      "op": "decode",
+      "in": [
+        "src.conservatory.ziggurat"
+      ],
+      "out": "abyssConservatoryZiggurat.dec"
+    },
+    {
+      "id": "cutProp.abyssConservatoryZiggurat",
+      "op": "cutProp",
+      "in": [
+        "abyssConservatoryZiggurat.dec"
+      ],
+      "out": "abyssConservatoryZiggurat.cut",
+      "params": {
+        "tolerance": 40,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.abyssConservatoryZiggurat",
+      "op": "trim",
+      "in": [
+        "abyssConservatoryZiggurat.cut"
+      ],
+      "out": "abyssConservatoryZiggurat",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.abyssConservatoryMonolith",
+      "op": "decode",
+      "in": [
+        "src.conservatory.monolith"
+      ],
+      "out": "abyssConservatoryMonolith.dec"
+    },
+    {
+      "id": "cutProp.abyssConservatoryMonolith",
+      "op": "cutProp",
+      "in": [
+        "abyssConservatoryMonolith.dec"
+      ],
+      "out": "abyssConservatoryMonolith.cut",
+      "params": {
+        "tolerance": 40,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.abyssConservatoryMonolith",
+      "op": "trim",
+      "in": [
+        "abyssConservatoryMonolith.cut"
+      ],
+      "out": "abyssConservatoryMonolith",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.abyssConservatoryTerrace",
+      "op": "decode",
+      "in": [
+        "src.conservatory.terrace"
+      ],
+      "out": "abyssConservatoryTerrace.dec"
+    },
+    {
+      "id": "cutProp.abyssConservatoryTerrace",
+      "op": "cutProp",
+      "in": [
+        "abyssConservatoryTerrace.dec"
+      ],
+      "out": "abyssConservatoryTerrace.cut",
+      "params": {
+        "tolerance": 40,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.abyssConservatoryTerrace",
+      "op": "trim",
+      "in": [
+        "abyssConservatoryTerrace.cut"
+      ],
+      "out": "abyssConservatoryTerrace",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.abyssConservatoryGate",
+      "op": "decode",
+      "in": [
+        "src.conservatory.gate"
+      ],
+      "out": "abyssConservatoryGate.dec"
+    },
+    {
+      "id": "cutProp.abyssConservatoryGate",
+      "op": "cutProp",
+      "in": [
+        "abyssConservatoryGate.dec"
+      ],
+      "out": "abyssConservatoryGate.cut",
+      "params": {
+        "tolerance": 65,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.abyssConservatoryGate",
+      "op": "trim",
+      "in": [
+        "abyssConservatoryGate.cut"
+      ],
+      "out": "abyssConservatoryGate",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.balustradeConservatoryPost",
+      "op": "decode",
+      "in": [
+        "src.conservatory.post"
+      ],
+      "out": "balustradeConservatoryPost.dec"
+    },
+    {
+      "id": "cutProp.balustradeConservatoryPost",
+      "op": "cutProp",
+      "in": [
+        "balustradeConservatoryPost.dec"
+      ],
+      "out": "balustradeConservatoryPost.cut",
+      "params": {
+        "tolerance": 65,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.balustradeConservatoryPost",
+      "op": "trim",
+      "in": [
+        "balustradeConservatoryPost.cut"
+      ],
+      "out": "balustradeConservatoryPost",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.balustradeConservatoryRailH",
+      "op": "decode",
+      "in": [
+        "src.conservatory.railH"
+      ],
+      "out": "balustradeConservatoryRailH.dec"
+    },
+    {
+      "id": "cutProp.balustradeConservatoryRailH",
+      "op": "cutProp",
+      "in": [
+        "balustradeConservatoryRailH.dec"
+      ],
+      "out": "balustradeConservatoryRailH.cut",
+      "params": {
+        "tolerance": 75,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.balustradeConservatoryRailH",
+      "op": "trim",
+      "in": [
+        "balustradeConservatoryRailH.cut"
+      ],
+      "out": "balustradeConservatoryRailH",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.balustradeConservatoryRailV",
+      "op": "decode",
+      "in": [
+        "src.conservatory.railV"
+      ],
+      "out": "balustradeConservatoryRailV.dec"
+    },
+    {
+      "id": "cutProp.balustradeConservatoryRailV",
+      "op": "cutProp",
+      "in": [
+        "balustradeConservatoryRailV.dec"
+      ],
+      "out": "balustradeConservatoryRailV.cut",
+      "params": {
+        "tolerance": 65,
+        "feather": 24,
+        "cleanHoles": true,
+        "despill": true
+      }
+    },
+    {
+      "id": "trim.balustradeConservatoryRailV",
+      "op": "trim",
+      "in": [
+        "balustradeConservatoryRailV.cut"
+      ],
+      "out": "balustradeConservatoryRailV",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
     }
   ],
   "outputs": [
@@ -7130,6 +7478,51 @@
       "file": "assets/vespera-run-strip.png",
       "from": "vesperaRunStrip",
       "kind": "declared-source"
+    },
+    {
+      "file": "assets/abyss-conservatory-bg.png",
+      "from": "abyssConservatoryBg",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-conservatory-ledge.png",
+      "from": "abyssConservatoryLedge",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-conservatory-ziggurat.png",
+      "from": "abyssConservatoryZiggurat",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-conservatory-monolith.png",
+      "from": "abyssConservatoryMonolith",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-conservatory-terrace.png",
+      "from": "abyssConservatoryTerrace",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/abyss-conservatory-gate.png",
+      "from": "abyssConservatoryGate",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/balustrade-conservatory-post.png",
+      "from": "balustradeConservatoryPost",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/balustrade-conservatory-rail-h.png",
+      "from": "balustradeConservatoryRailH",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/balustrade-conservatory-rail-v.png",
+      "from": "balustradeConservatoryRailV",
+      "kind": "generated"
     }
   ],
   "listing": {
