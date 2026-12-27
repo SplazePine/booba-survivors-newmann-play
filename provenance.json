@@ -1007,7 +1007,7 @@
   },
   {
    "file": "assets/card-conservatory-simp-ally-strip.png",
-   "sha256": "2aa78b9bf1e3332e4d2cf703f45de0d30ede631e14f97a751ff4bb2336434b37",
+   "sha256": "6672a77a0ea26122f70cec03379771b443c74ac3f64cce8b578e3e0e201e5b17",
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
@@ -1016,12 +1016,12 @@
     "adopt.cardConservatorySimpAlly:4ef3226f5759ef05:s0"
    ],
    "inputs": [
-    "src.cardConservatorySimpAlly:2aa78b9bf1e3332e4d2cf703f45de0d30ede631e14f97a751ff4bb2336434b37"
+    "src.cardConservatorySimpAlly:6672a77a0ea26122f70cec03379771b443c74ac3f64cce8b578e3e0e201e5b17"
    ]
   },
   {
    "file": "assets/card-conservatory-simp-consume-strip.png",
-   "sha256": "10731907c94683cd989938ff893a4041d96407c47682c604a0c212e78b704664",
+   "sha256": "f878140b108b52828b294524a6c83dbf35189feae8d267876fd2a7bf1d75d851",
    "tool": "sprite-maker",
    "version": "1.2",
    "kind": "declared-source",
@@ -1030,7 +1030,7 @@
     "adopt.cardConservatorySimpConsume:4e29cfc90c587a8e:s0"
    ],
    "inputs": [
-    "src.cardConservatorySimpConsume:10731907c94683cd989938ff893a4041d96407c47682c604a0c212e78b704664"
+    "src.cardConservatorySimpConsume:f878140b108b52828b294524a6c83dbf35189feae8d267876fd2a7bf1d75d851"
    ]
   },
   {

@@ -132,8 +132,8 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
     briarDartBolt: "./assets/briar-dart-bolt.png?v=conservatorytraps1",
     conservatorySimpCaptive: "./assets/conservatory-simp-captive.png?v=conservatorytraps1",
     conservatorySimpAlly: "./assets/conservatory-simp-ally.png?v=conservatorytraps1",
-    cardConservatorySimpConsume: "./assets/card-conservatory-simp-consume-strip.png?v=conservatorytraps1",
-    cardConservatorySimpAlly: "./assets/card-conservatory-simp-ally-strip.png?v=conservatorytraps1",
+    cardConservatorySimpConsume: "./assets/card-conservatory-simp-consume-strip.png?v=simpcards2",
+    cardConservatorySimpAlly: "./assets/card-conservatory-simp-ally-strip.png?v=simpcards2",
   }),
 
   bakeHeights: Object.freeze({
