@@ -363,7 +363,6 @@ const E = createEngine({
     "action tier6 Digit6",
     "action retry KeyR",
     "action revive KeyE",
-    "action menu KeyM",
     "action confirm Space Enter",
   ].join("\n"),
   // No camera bounds: near an edge the camera keeps following Crimson, so the full stanchions, ropes and the void past them stay in view.
@@ -1579,7 +1578,7 @@ function stepCombatInput() {
       if (hit === 0) { retryRun(); return; }
       if (hit === 1 && bloodPactAvailable()) { bloodPactRevive(); return; }
     }
-    if (input.pressed("menu")) { navigateToStageSelect(); return; }
+    if (input.pressed("pick3")) { navigateToStageSelect(); return; }
     if (input.pressed("pick1") || input.pressed("retry")) { retryRun(); return; }
     if ((input.pressed("pick2") || input.pressed("revive")) && bloodPactAvailable()) { bloodPactRevive(); return; }
     return;
@@ -1595,7 +1594,7 @@ function stepCombatInput() {
     }
     if (vl.nextBtn && input.pressed("confirm")) { navigateToStage(vl.nextBtn.stageId); return; }
     if (input.pressed("pick1") || input.pressed("retry")) { retryRun(); return; }
-    if (input.pressed("pick2") || input.pressed("menu")) { navigateToStageSelect(); return; }
+    if (input.pressed("pick2")) { navigateToStageSelect(); return; }
     return;
   }
   victoryPointer.clicked = null;
@@ -1790,7 +1789,7 @@ function drawVictoryOverlay() {
   drawRect(ctx, mb.x, mb.y, mb.w, mb.h, mhov ? "#4a0e1e" : "#2b0712");
   drawStrokeRect(ctx, mb.x, mb.y, mb.w, mb.h, { color: mhov ? "#ffe27a" : "#c9a24a", width: 1.8 });
   nameTag(ctx, mb.x + mb.w / 2, mb.y + mb.h / 2 + 1, mb.label, "#f2d49b", { font: "bold 13px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, py + 302, "ENTER: NEXT STAGE   ·   R / 1: PLAY AGAIN   ·   2 / M: STAGE SELECT", "#c9b092", { font: "11px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 302, "ENTER: NEXT STAGE   ·   R / 1: PLAY AGAIN   ·   2: STAGE SELECT", "#c9b092", { font: "11px Georgia, serif" });
 }
 function drawDeathChoice() {
   drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(6, 2, 5, 0.72)");
@@ -1811,7 +1810,7 @@ function drawDeathChoice() {
   const mhov = ptr.active && ptInRect(ptr.x, ptr.y, mb);
   drawRect(ctx, mb.x, mb.y, mb.w, mb.h, mhov ? "#4a0e1e" : "#260711");
   drawStrokeRect(ctx, mb.x, mb.y, mb.w, mb.h, { color: mhov ? "#ffe27a" : "#c9a24a", width: 1.6 });
-  nameTag(ctx, mb.x + mb.w / 2, mb.y + mb.h / 2 + 1, "STAGE SELECT  [M]", "#f2d49b", { font: "bold 12px Georgia, serif" });
+  nameTag(ctx, mb.x + mb.w / 2, mb.y + mb.h / 2 + 1, "STAGE SELECT  [3]", "#f2d49b", { font: "bold 12px Georgia, serif" });
 }
 
 
@@ -4653,7 +4652,7 @@ function stepCloister(dt) {
   if (mode === "victory") { stepCloisterVictory(); return; }
   if (mode === "over") {
     const mBtn = gameOverMenuButtonRect("cloister");
-    if (input.pressed("menu")) { navigateToStageSelect(); return; }
+    if (input.pressed("pick3")) { navigateToStageSelect(); return; }
     if (input.pressed("pick1") || input.pressed("retry")) { retryCloisterRun(); return; }
     if ((input.pressed("pick2") || input.pressed("revive")) && cloisterFrostPactAvailable()) { reviveCloisterRun(); return; }
     if (deathPointer.clicked) {
@@ -5114,7 +5113,7 @@ function drawCloisterDeathChoice() {
   const mhov = ptr.active && ptInRect(ptr.x, ptr.y, mb);
   drawRect(ctx, mb.x, mb.y, mb.w, mb.h, mhov ? "#123a5c" : "#0a2238");
   drawStrokeRect(ctx, mb.x, mb.y, mb.w, mb.h, { color: mhov ? "#e6f6ff" : "#9ad8ff", width: 1.6 });
-  nameTag(ctx, mb.x + mb.w / 2, mb.y + mb.h / 2 + 1, "STAGE SELECT  [M]", "#d8f2ff", { font: "bold 12px Georgia, serif" });
+  nameTag(ctx, mb.x + mb.w / 2, mb.y + mb.h / 2 + 1, "STAGE SELECT  [3]", "#d8f2ff", { font: "bold 12px Georgia, serif" });
 }
 
 function drawCloisterMinimap(hx, hy) {
@@ -6414,7 +6413,7 @@ function stepCloisterVictory() {
   }
   if (vl.nextBtn && input.pressed("confirm")) { navigateToStage(vl.nextBtn.stageId); return; }
   if (input.pressed("pick1") || input.pressed("retry")) { retryCloisterRun(); return; }
-  if (input.pressed("pick2") || input.pressed("menu")) navigateToStageSelect();
+  if (input.pressed("pick2")) navigateToStageSelect();
 }
 function drawCloisterGorgonTelegraphs() {
   const boss = clActiveGorgon();
@@ -6538,7 +6537,7 @@ function drawCloisterVictoryOverlay() {
   drawRect(ctx, mb.x, mb.y, mb.w, mb.h, mhov ? "#123a5c" : "#0b2740");
   drawStrokeRect(ctx, mb.x, mb.y, mb.w, mb.h, { color: mhov ? "#e6f6ff" : "#9ad8ff", width: 1.8 });
   nameTag(ctx, mb.x + mb.w / 2, mb.y + mb.h / 2 + 1, mb.label, "#d8f2ff", { font: "bold 13px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, py + 302, "ENTER: NEXT STAGE   ·   R / 1: PLAY AGAIN   ·   2 / M: STAGE SELECT", "#b8d4e8", { font: "11px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 302, "ENTER: NEXT STAGE   ·   R / 1: PLAY AGAIN   ·   2: STAGE SELECT", "#b8d4e8", { font: "11px Georgia, serif" });
 }
 function cloisterBossReport() {
   const b = clActiveGorgon();
@@ -6603,7 +6602,7 @@ function stepConservatory(dt) {
   if (mode === "victory") { stepConservatoryVictory(); return; }
   if (mode === 'over') {
     const mBtn = gameOverMenuButtonRect("conservatory");
-    if (input.pressed('menu')) { navigateToStageSelect(); return; }
+    if (input.pressed('pick3')) { navigateToStageSelect(); return; }
     if (input.pressed('pick1') || input.pressed('retry')) { retryConservatoryRun(); return; }
     const click = deathPointer.clicked || luPointer.clicked;
     if (click) {
@@ -8376,7 +8375,7 @@ function drawDryaLevelUpCards() {
 function drawDryaDeathChoice() {
   drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(2, 8, 4, 0.72)");
   nameTag(ctx, VIEW_W / 2, 200, "THE BRIAR QUEEN FALLS", "#e8c36a", { font: "bold 28px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, 242, "PRESS 1 / R TO RETRY   ·   M FOR STAGE SELECT", "#b8e8c4", { font: "13px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 242, "PRESS 1 / R TO RETRY   ·   3 FOR STAGE SELECT", "#b8e8c4", { font: "13px Georgia, serif" });
   const ptr = levelUpPointer();
   const rb = { x: VIEW_W / 2 - 120, y: 280, w: 240, h: 46 };
   const rhov = ptr.active && ptInRect(ptr.x, ptr.y, rb);
@@ -8387,7 +8386,7 @@ function drawDryaDeathChoice() {
   const mhov = ptr.active && ptInRect(ptr.x, ptr.y, mb);
   drawRect(ctx, mb.x, mb.y, mb.w, mb.h, mhov ? "#124228" : "rgba(4, 16, 10, 0.94)");
   drawStrokeRect(ctx, mb.x, mb.y, mb.w, mb.h, { color: mhov ? "#ecfff2" : "#9be86a", width: 1.8 });
-  nameTag(ctx, mb.x + mb.w / 2, mb.y + mb.h / 2 + 1, "STAGE SELECT  [M]", "#c8f0d4", { font: "bold 13px Georgia, serif" });
+  nameTag(ctx, mb.x + mb.w / 2, mb.y + mb.h / 2 + 1, "STAGE SELECT  [3]", "#c8f0d4", { font: "bold 13px Georgia, serif" });
 }
 
 // ======================= Stage Select Menu (bare URL, no ?stage=) =======================
@@ -9669,7 +9668,7 @@ function stepConservatoryVictory() {
     if (ptInRect(c.x, c.y, vl.menuBtn)) { navigateToStageSelect(); return; }
   }
   if (input.pressed("pick1") || input.pressed("retry")) { retryConservatoryRun(); return; }
-  if (input.pressed("pick2") || input.pressed("menu")) navigateToStageSelect();
+  if (input.pressed("pick2")) navigateToStageSelect();
 }
 function drawConservatoryGorgonTelegraphs() {
   const boss = cvActiveGorgon();
@@ -9810,7 +9809,7 @@ function drawConservatoryVictoryOverlay() {
   drawRect(ctx, mb.x, mb.y, mb.w, mb.h, mhov ? "#124228" : "#0b2e1b");
   drawStrokeRect(ctx, mb.x, mb.y, mb.w, mb.h, { color: mhov ? "#fff0b8" : "#ffd166", width: 2 });
   nameTag(ctx, mb.x + mb.w / 2, mb.y + mb.h / 2 + 1, mb.label, "#fff0b8", { font: "bold 14px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, py + 296, "R / 1: PLAY AGAIN   ·   2 / M: STAGE SELECT", "#b8d8c2", { font: "11px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 296, "R / 1: PLAY AGAIN   ·   2: STAGE SELECT", "#b8d8c2", { font: "11px Georgia, serif" });
 }
 function conservatoryBossReport() {
   const b = cvActiveGorgon();
