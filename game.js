@@ -74,7 +74,7 @@ const META = Object.freeze({
   xpMul: 1 + 0.08 * META_RANKS.wisdom,
 });
 const meta = {
-  runGold: 0, bankedThisRun: 0, drops: [], ended: false, summary: null, xpCarry: 0, appliedStage: false,
+  runGold: 0, bankedThisRun: 0, drops: [], ended: false, summary: null, xpCarry: 0, dmgCarry: 0, appliedStage: false,
   shopSel: 0, shopMsg: "", shopMsgT: 0, bob: 0,
   smallKills: 0, goldPopups: 0,
 };
@@ -162,6 +162,17 @@ function metaXp(v) {
   meta.xpCarry -= give;
   return give;
 }
+// Might permanent upgrade: the hit is computed without Might (armor and rounding as before); the fractional Might bonus
+// (dealt * 6% per rank) is carried forward and only its whole part is added to this hit, so over many hits the average
+// bonus is 6% per rank instead of being inflated by rounding. Might 0 leaves the damage exactly unchanged.
+function metaMightCarry(dealt) {
+  if (META.damageMul === 1) return dealt;
+  if (dealt >= 100000) return dealt;   // debug overkill (hurtEnemyById with a huge amount) does not disturb the carry
+  meta.dmgCarry += dealt * (META.damageMul - 1);
+  const extra = Math.floor(meta.dmgCarry + 1e-9);
+  meta.dmgCarry -= extra;
+  return dealt + extra;
+}
 function metaStageKills() {
   if (IS_CLOISTER) return cloister.kills || 0;
   if (IS_CONSERVATORY) return conservatoryRun.kills || 0;
@@ -192,7 +203,7 @@ function metaEndRun() {
   meta.ended = true;
 }
 function metaResetRun() {
-  meta.runGold = 0; meta.bankedThisRun = 0; meta.drops.length = 0; meta.ended = false; meta.summary = null; meta.xpCarry = 0;
+  meta.runGold = 0; meta.bankedThisRun = 0; meta.drops.length = 0; meta.ended = false; meta.summary = null; meta.xpCarry = 0; meta.dmgCarry = 0;
   meta.smallKills = 0; meta.goldPopups = 0;
 }
 // Called once per logic tick on every stage: banks gold exactly once per ending, applies vitality on a fresh run.
@@ -1341,11 +1352,10 @@ function armorOf(e, src) {
 }
 function hurtEnemy(e, dmg, kx, ky, src, poise) {
   if (e.dead) return false;
-  dmg = dmg * META.damageMul;
   if (simpBuffActive("fury") && SIMP_WEAPON_SRC.has(src)) dmg = dmg * SIMP_FURY_MUL;   // Simp companion FURY: +35% weapon damage
   const raw = Math.max(1, Math.round(dmg));
   const armor = armorOf(e, src);
-  const dealt = armor > 0 ? Math.max(1, Math.round(raw * (1 - armor))) : raw;
+  const dealt = metaMightCarry(armor > 0 ? Math.max(1, Math.round(raw * (1 - armor))) : raw);
   const res = roles.takeDamage(e.id, dealt, poise === undefined ? { knockbackX: kx, knockbackY: ky } : { knockbackX: kx, knockbackY: ky, stagger: poise });
   e.hp = res.hp;
   e.hurtT = 0.14;
@@ -4372,14 +4382,13 @@ function stepCloisterSpawns(dt) {
 
 function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
   if (!e || e.dead) return;
-  dmg = dmg * META.damageMul;
   if (src !== "trap" && clSimpBuff("fury")) dmg = dmg * SIMP_FURY_MUL;   // Frostbound Simp companion FURY: +35% weapon damage
   if (e.enforcer && CL_ENF_CFG) dmg = dmg * clEnforcerArmorMul(e, src || "ranged");
   if (e.role === "final" && CL_BOSS_CFG) {
     const arm = clBossArmor(e);
     if (arm > 0) dmg = dmg * (1 - arm);
   }
-  const amount = Math.max(1, Math.round(dmg));
+  const amount = metaMightCarry(Math.max(1, Math.round(dmg)));
   e.hp -= amount;
   if (e.enforcer && CL_ENF_CFG) clOnEnforcerHit(e);
   if (e.role === "final" && CL_BOSS_CFG && e.hp > 0) clOnGorgonHit(e, amount);
@@ -7222,12 +7231,11 @@ function findNearestDryaEnemy(hx, hy, maxR) {
 }
 function damageDryaEnemy(e, dmg, fromX, fromY, knockback, src) {
   if (!e || e.dead) return;
-  dmg = dmg * META.damageMul;
   if (src !== "trap" && cvSimpBuff("fury")) dmg = dmg * SIMP_FURY_MUL;
   if (e.enforcer && CV_ENF_CFG) dmg = dmg * cvEnforcerArmorMul(e, src || "ranged");
   if (e.role === "final" && CV_BOSS_CFG) dmg = dmg * (1 - cvBossArmor(e));
   const dir = norm(e.x - fromX, e.y - fromY);
-  const amount = Math.max(1, Math.round(dmg));
+  const amount = metaMightCarry(Math.max(1, Math.round(dmg)));
   e.hp -= amount;
   if (e.enforcer && CV_ENF_CFG) cvOnEnforcerHit(e);
   if (e.role === "final" && CV_BOSS_CFG && e.hp > 0) cvOnGorgonHit(e, amount);
