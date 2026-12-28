@@ -125,6 +125,7 @@ export const GLACIAL_CLOISTER = Object.freeze({
     fxFrostOrb: "./assets/fx-frost-orb.png?v=cloistermobs1",
     // Pickups & Vespera Gothic Level-Up Card Strips
     gemGreen: "./assets/xp-gem-green.png",
+    goldCoin: "./assets/gold-coin.png",
     gemPurple: "./assets/xp-gem-purple.png",
     gemGold: "./assets/xp-gem-gold.png",
     healChalice: "./assets/heal-chalice.png",

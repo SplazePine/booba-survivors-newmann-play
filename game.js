@@ -37,6 +37,334 @@ const STAGE = resolveStageConfig(STAGE_PARAM);
 // ======================= Stage Select & Progression (Engine Save System v1) =======================
 const progressSave = createSave({ name: "booba-survivors-progress" });
 const STAGE_ORDER = Object.freeze(["nave", "cloister", "conservatory"]);
+
+
+// ======================= Permanent Upgrades: gold, meta save, shop, run summary (2026-12-28) =======================
+// Gold dropped by enemies on every stage is collected during a run and banked into the meta save when the run ends
+// (death or victory). Banked gold buys permanent upgrades in the shop off Stage Select (button or U).
+const metaSave = createSave({ name: "booba-survivors-meta" });
+const META_UPGRADES = Object.freeze([
+  Object.freeze({ id: "vitality", name: "VITALITY", icon: "upgradeVitality", costs: Object.freeze([40, 60, 90, 130, 180]), per: 2, desc: (r) => "+" + (2 * r) + " MAX HP" , step: "+2 MAX HP PER RANK" }),
+  Object.freeze({ id: "might", name: "MIGHT", icon: "upgradeMight", costs: Object.freeze([45, 70, 100, 140, 190]), per: 0.06, desc: (r) => "+" + Math.round(6 * r) + "% DAMAGE", step: "+6% DAMAGE PER RANK" }),
+  Object.freeze({ id: "swift", name: "SWIFT", icon: "upgradeSwift", costs: Object.freeze([40, 60, 90, 130, 180]), per: 0.04, desc: (r) => "+" + Math.round(4 * r) + "% MOVE SPEED", step: "+4% MOVE SPEED PER RANK" }),
+  Object.freeze({ id: "magnet", name: "MAGNET", icon: "upgradeMagnet", costs: Object.freeze([35, 55, 85, 120, 165]), per: 0.10, desc: (r) => "+" + Math.round(10 * r) + "% PICKUP RANGE", step: "+10% PICKUP RANGE PER RANK" }),
+  Object.freeze({ id: "wisdom", name: "WISDOM", icon: "upgradeWisdom", costs: Object.freeze([38, 58, 88, 125, 170]), per: 0.08, desc: (r) => "+" + Math.round(8 * r) + "% XP GAIN", step: "+8% XP GAIN PER RANK" }),
+]);
+const META_IDS = META_UPGRADES.map((u) => u.id);
+function metaInt(v) { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0; }
+function metaReadGold() { return metaInt(metaSave.read("gold")); }
+function metaReadUpgrades() {
+  const raw = metaSave.read("upgrades");
+  const out = { vitality: 0, might: 0, swift: 0, magnet: 0, wisdom: 0 };
+  if (raw && typeof raw === "object") for (const u of META_UPGRADES) out[u.id] = Math.min(u.costs.length, metaInt(raw[u.id]));
+  return out;
+}
+function metaReadBest() {
+  const raw = metaSave.read("bestTimes");
+  const out = { nave: 0, cloister: 0, conservatory: 0 };
+  if (raw && typeof raw === "object") for (const id of STAGE_ORDER) { const n = Number(raw[id]); out[id] = Number.isFinite(n) && n > 0 ? n : 0; }
+  return out;
+}
+const META_RANKS = metaReadUpgrades();
+const META = Object.freeze({
+  bonusHp: META_RANKS.vitality * 2,
+  damageMul: 1 + 0.06 * META_RANKS.might,
+  speedMul: 1 + 0.04 * META_RANKS.swift,
+  pickupMul: 1 + 0.10 * META_RANKS.magnet,
+  xpMul: 1 + 0.08 * META_RANKS.wisdom,
+});
+const meta = {
+  runGold: 0, bankedThisRun: 0, drops: [], ended: false, summary: null, xpCarry: 0, appliedStage: false,
+  shopSel: 0, shopMsg: "", shopMsgT: 0, bob: 0,
+  smallKills: 0, goldPopups: 0,
+};
+// Economy (polish 2026-12-28): the first regular kill of a run always drops gold, then every META_SMALL_DROP_EVERY-th
+// regular kill. Enforcers and bosses always drop. Loose coins merge when closer than META_MERGE_DIST, and once
+// META_DROP_CAP coins are loose a new coin merges into the nearest one, so crowds never pile up hundreds of coins.
+const META_SMALL_DROP_EVERY = 10;
+const META_DROP_CAP = 40;
+const META_MERGE_DIST = 44;
+const META_HUD_RECT = Object.freeze({ x: 622, y: 12, w: 140, h: 26 });
+const META_SELECT_BTN = Object.freeze({ x: 724, y: 28, w: 206, h: 40 });
+const SHOP_PANEL = Object.freeze({ x: 110, y: 26, w: 740, h: 468 });   // bottom 494: clear of the FULLSCREEN (F) button (top y 503 at 960x540)
+function shopRowRect(i) { return { x: 136, y: 142 + i * 62, w: 688, h: 56 }; }
+function shopBuyRect(i) { const r = shopRowRect(i); return { x: r.x + r.w - 176, y: r.y + 9, w: 162, h: 38 }; }
+const SHOP_BACK_BTN = Object.freeze({ x: 136, y: 454, w: 190, h: 34 });
+const SHOP_RESET_BTN = Object.freeze({ x: 634, y: 454, w: 190, h: 34 });
+
+function metaGoldValue(e) {
+  if (!e) return 1;
+  if (e.role === "final" || e.isBoss) return 12;
+  if (e.enforcer) return 5;
+  if (e.role === "bruiser" || e.role === "elite") return 3;
+  return 1;
+}
+function metaIsBigDrop(e) { return !!(e && (e.enforcer || e.role === "final" || e.isBoss)); }
+function metaDropGold(e) {
+  if (STAGE_SELECT_MODE || !e) return;
+  const big = metaIsBigDrop(e);
+  if (!big) {
+    meta.smallKills++;
+    if (meta.smallKills !== 1 && meta.smallKills % META_SMALL_DROP_EVERY !== 0) return;
+  }
+  const value = metaGoldValue(e);
+  const x = e.x + 14, y = e.y + 4;
+  const live = meta.drops.filter((g) => !g.collected);
+  let target = null, best = Infinity;
+  for (const g of live) { const d = Math.hypot(g.x - x, g.y - y); if (d < best) { best = d; target = g; } }
+  if (target && (best <= META_MERGE_DIST || live.length >= META_DROP_CAP)) {
+    target.value += value;
+    if (big) target.big = true;
+    return;
+  }
+  meta.drops.push({ x, y, vx: 0, vy: 0, value, big, collected: false, pulled: false, bob: ((meta.drops.length * 1.7) % 6.28) });
+}
+function metaStepGold(dt) {
+  meta.bob += dt;
+  if (mode !== "play" || !meta.drops.length) return;
+  const pull = 120 * META.pickupMul;
+  magneticPickup({ x: hero.x, y: hero.y - 18 }, meta.drops, { pullRadius: pull, collectRadius: 30, dt, accel: 900, maxSpeed: 520, removeCollected: false,
+    onCollect: (g) => { meta.runGold += g.value; if (g.big) popupGold(g.value); } });
+  for (let i = meta.drops.length - 1; i >= 0; i--) if (meta.drops[i].collected) meta.drops.splice(i, 1);
+}
+function popupGold(v) {
+  meta.goldPopups++;
+  try {
+    if (IS_CLOISTER) cloisterPopup(hero.x, hero.y - 70, "+" + v + " GOLD", "#ffd166");
+    else if (IS_CONSERVATORY) dryaPopup(hero.x, hero.y - 70, "+" + v + " GOLD", "#ffd166");
+    else popup(hero.x, hero.y - HERO_H - 16, "+" + v + " GOLD", "#ffd166");
+  } catch (err) { /* popup is cosmetic */ }
+}
+function drawMetaGoldDrops(vx, vy) {
+  const img = IMG.goldCoin;
+  if (!img || !meta.drops.length) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  for (let i = 0; i < meta.drops.length; i++) {
+    const g = meta.drops[i];
+    if (!inView(g.x - 24, g.y - 36, g.x + 24, g.y + 16, vx, vy, 30)) continue;
+    const bob = bobOffset(meta.bob * 3 + g.bob, 1, 2.5);
+    drawSprite(ctx, img, g.x, g.y - 6 + bob, { h: 22, w: 22 * (iw / ih) });
+  }
+}
+function drawMetaGoldHud() {
+  const r = META_HUD_RECT;
+  drawRect(ctx, r.x, r.y, r.w, r.h, "rgba(9, 4, 9, 0.80)");
+  drawStrokeRect(ctx, r.x, r.y, r.w, r.h, { color: "#c9a24a", width: 1.2 });
+  const img = IMG.goldCoin;
+  if (img) { const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height; drawSprite(ctx, img, r.x + 15, r.y + r.h / 2, { h: 19, w: 19 * (iw / ih) }); }
+  nameTag(ctx, r.x + 30, r.y + r.h / 2 + 1, "GOLD " + meta.runGold, "#ffd166", { font: "bold 12px Georgia, serif", align: "left" });
+}
+function metaXp(v) {
+  const base = Math.max(0, Number(v) || 0);
+  if (META.xpMul === 1) return base;
+  meta.xpCarry += base * META.xpMul;
+  const give = Math.floor(meta.xpCarry + 1e-9);
+  meta.xpCarry -= give;
+  return give;
+}
+function metaStageKills() {
+  if (IS_CLOISTER) return cloister.kills || 0;
+  if (IS_CONSERVATORY) return conservatoryRun.kills || 0;
+  return combat.kills || 0;
+}
+function metaStageTime() {
+  if (mode === "victory") {
+    if (IS_CLOISTER && typeof clBoss !== "undefined" && clBoss.victoryTime) return clBoss.victoryTime;
+    if (IS_CONSERVATORY && typeof cvBoss !== "undefined" && cvBoss.victoryTime) return cvBoss.victoryTime;
+    if (combat.victoryTime) return combat.victoryTime;
+  }
+  return combat.time || 0;
+}
+function metaBankRun() {
+  const delta = meta.runGold - meta.bankedThisRun;
+  if (delta > 0) {
+    metaSave.write("gold", metaReadGold() + delta);
+    meta.bankedThisRun = meta.runGold;
+  }
+}
+function metaEndRun() {
+  metaBankRun();
+  const t = Math.max(0, metaStageTime());
+  const best = metaReadBest();
+  const id = STAGE.id;
+  if (t > (best[id] || 0)) { best[id] = t; metaSave.write("bestTimes", best); }
+  meta.summary = { stage: id, kills: metaStageKills(), goldEarned: meta.runGold, time: t, bestTime: Math.max(best[id] || 0, t), outcome: mode };
+  meta.ended = true;
+}
+function metaResetRun() {
+  meta.runGold = 0; meta.bankedThisRun = 0; meta.drops.length = 0; meta.ended = false; meta.summary = null; meta.xpCarry = 0;
+  meta.smallKills = 0; meta.goldPopups = 0;
+}
+// Called once per logic tick on every stage: banks gold exactly once per ending, applies vitality on a fresh run.
+function metaTick() {
+  if (STAGE_SELECT_MODE) return;
+  if (mode === "over" || mode === "victory") {
+    if (!meta.ended) metaEndRun();
+    else metaBankRun();
+  } else if (mode === "play" && meta.ended) {
+    // Revived by a pact: the same run continues, so later gold is banked as a delta at the next ending.
+    meta.ended = false;
+    meta.summary = null;
+  }
+}
+function metaApplyVitality() {
+  if (META.bonusHp <= 0) return;
+  if (!IS_CLOISTER && !IS_CONSERVATORY) {
+    health.addMaxHp(META.bonusHp);
+    health.heal(META.bonusHp);
+    const hs = health.snapshot();
+    hero.maxHp = hs.maxHp; hero.hp = hs.hp;
+  } else {
+    hero.maxHp += META.bonusHp;
+    hero.hp = hero.maxHp;
+  }
+}
+function metaShopCost(u, rank) { return rank < u.costs.length ? u.costs[rank] : null; }
+function metaBuy(id) {
+  const u = META_UPGRADES.find((q) => q.id === id);
+  if (!u) return false;
+  const ranks = metaReadUpgrades();
+  const rank = ranks[u.id];
+  const cost = metaShopCost(u, rank);
+  if (cost === null) { meta.shopMsg = u.name + " IS AT MAX RANK"; meta.shopMsgT = 2; return false; }
+  const gold = metaReadGold();
+  if (gold < cost) { meta.shopMsg = "NOT ENOUGH GOLD FOR " + u.name; meta.shopMsgT = 2; return false; }
+  ranks[u.id] = rank + 1;
+  metaSave.write("gold", gold - cost);
+  metaSave.write("upgrades", ranks);
+  meta.shopMsg = u.name + " RAISED TO RANK " + (rank + 1); meta.shopMsgT = 2;
+  return true;
+}
+function metaRefundAll() {
+  const ranks = metaReadUpgrades();
+  let refund = 0;
+  for (const u of META_UPGRADES) { for (let i = 0; i < ranks[u.id]; i++) refund += u.costs[i]; ranks[u.id] = 0; }
+  if (refund <= 0) { meta.shopMsg = "NO UPGRADES TO REFUND"; meta.shopMsgT = 2; return false; }
+  metaSave.write("gold", metaReadGold() + refund);
+  metaSave.write("upgrades", ranks);
+  meta.shopMsg = "REFUNDED " + refund + " GOLD"; meta.shopMsgT = 2;
+  return true;
+}
+function metaOpenShop() { mode = "shop"; selectPointer.clicked = null; meta.shopMsg = ""; }
+function metaCloseShop() { mode = "select"; selectPointer.clicked = null; }
+function stepMetaShop() {
+  if (meta.shopMsgT > 0) meta.shopMsgT -= 1 / 60;
+  if (input.pressed("pause")) { metaCloseShop(); return; }
+  if (input.pressed("up")) meta.shopSel = (meta.shopSel + META_UPGRADES.length - 1) % META_UPGRADES.length;
+  if (input.pressed("down")) meta.shopSel = (meta.shopSel + 1) % META_UPGRADES.length;
+  if (input.pressed("confirm")) metaBuy(META_UPGRADES[meta.shopSel].id);
+  if (selectPointer.clicked) {
+    const c = selectPointer.clicked; selectPointer.clicked = null;
+    if (ptInRect(c.x, c.y, SHOP_BACK_BTN)) { metaCloseShop(); return; }
+    if (ptInRect(c.x, c.y, SHOP_RESET_BTN)) { metaRefundAll(); return; }
+    for (let i = 0; i < META_UPGRADES.length; i++) {
+      if (ptInRect(c.x, c.y, shopBuyRect(i))) { meta.shopSel = i; metaBuy(META_UPGRADES[i].id); return; }
+      if (ptInRect(c.x, c.y, shopRowRect(i))) { meta.shopSel = i; return; }
+    }
+  }
+}
+function drawGoldAmount(x, y, amount, size, align) {
+  // x is the left edge of the coin; the amount starts just right of the coin.
+  const img = IMG.goldCoin;
+  const label = String(amount);
+  const cw = img ? size * ((img.naturalWidth || img.width) / (img.naturalHeight || img.height)) : size;
+  if (img) drawSprite(ctx, img, x + cw / 2, y, { h: size, w: cw });
+  nameTag(ctx, x + cw + 8, y + 1, label, "#ffd166", { font: "bold " + Math.round(size * 0.8) + "px Georgia, serif", align: "left" });
+}
+function drawMetaShop() {
+  if (!hdSized) applyHdScale(true);
+  clearFrame(ctx, "#090306");
+  withTransform(ctx, 0, 0, 0, HD, HD, () => {
+    drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "#090306");
+    // Outer frame ends at y 498, above the FULLSCREEN (F) button (top y 503 at a 960x540 window).
+    drawStrokeRect(ctx, 10, 8, VIEW_W - 20, 490, { color: "#8a6a2e", width: 2 });
+    drawStrokeRect(ctx, 15, 13, VIEW_W - 30, 480, { color: "rgba(201, 162, 74, 0.35)", width: 1 });
+    const P = SHOP_PANEL;
+    drawRect(ctx, P.x, P.y, P.w, P.h, "rgba(16, 6, 11, 0.96)");
+    drawStrokeRect(ctx, P.x, P.y, P.w, P.h, { color: "#c9a24a", width: 2 });
+    drawStrokeRect(ctx, P.x + 5, P.y + 5, P.w - 10, P.h - 10, { color: "rgba(201, 162, 74, 0.4)", width: 1 });
+    nameTag(ctx, VIEW_W / 2, 54, "PERMANENT UPGRADES", "#f2d49b", { font: "bold 28px Georgia, serif" });
+    nameTag(ctx, VIEW_W / 2, 82, "GOLD CARRIED BETWEEN RUNS  ·  BOOSTS APPLY TO ALL THREE HEROINES", "#c9a24a", { font: "bold 11px Georgia, serif" });
+    const gold = metaReadGold();
+    nameTag(ctx, 150, 114, "YOUR GOLD", "#d8bfa0", { font: "bold 12px Georgia, serif", align: "left" });
+    drawGoldAmount(232, 114, gold, 22);
+    if (meta.shopMsg && meta.shopMsgT > 0) nameTag(ctx, 810, 114, meta.shopMsg, "#f2d49b", { font: "bold 12px Georgia, serif", align: "right" });
+    const ranks = metaReadUpgrades();
+    const ptr = levelUpPointer();
+    for (let i = 0; i < META_UPGRADES.length; i++) {
+      const u = META_UPGRADES[i];
+      const r = shopRowRect(i);
+      const sel = i === meta.shopSel;
+      const hov = ptr.active && ptInRect(ptr.x, ptr.y, r);
+      drawRect(ctx, r.x, r.y, r.w, r.h, sel || hov ? "rgba(42, 16, 12, 0.96)" : "rgba(22, 8, 12, 0.94)");
+      drawStrokeRect(ctx, r.x, r.y, r.w, r.h, { color: sel ? "#ffd166" : "#8a6a2e", width: sel ? 2.2 : 1.2 });
+      const icon = IMG[u.icon];
+      drawRect(ctx, r.x + 6, r.y + 5, 46, 46, "#080408");
+      if (icon) {
+        const iw = icon.naturalWidth || icon.width, ih = icon.naturalHeight || icon.height;
+        const sc = Math.min(42 / iw, 42 / ih);
+        drawSprite(ctx, icon, r.x + 29, r.y + 28, { w: iw * sc, h: ih * sc });
+      }
+      drawStrokeRect(ctx, r.x + 6, r.y + 5, 46, 46, { color: "#8a6a2e", width: 1 });
+      const rank = ranks[u.id];
+      nameTag(ctx, r.x + 62, r.y + 19, u.name, "#ffe27a", { font: "bold 16px Georgia, serif", align: "left" });
+      nameTag(ctx, r.x + 160, r.y + 19, "RANK " + rank + " / " + u.costs.length, "#d8bfa0", { font: "bold 11px Georgia, serif", align: "left" });
+      // Description on its own line area (x r.x+62 .. r.x+372); rank pips get a separate column at r.x+392 .. r.x+482.
+      nameTag(ctx, r.x + 62, r.y + 40, u.step, "#f2d49b", { font: "12px Georgia, serif", align: "left" });
+      if (rank > 0) nameTag(ctx, r.x + 246, r.y + 19, "NOW " + u.desc(rank), "#ffe27a", { font: "bold 12px Georgia, serif", align: "left" });
+      for (let k = 0; k < u.costs.length; k++) {
+        const px = r.x + 392 + k * 18;
+        drawRect(ctx, px, r.y + 22, 12, 12, k < rank ? "#e8c36a" : "rgba(60, 40, 20, 0.9)");
+        drawStrokeRect(ctx, px, r.y + 22, 12, 12, { color: "#c9a24a", width: 1 });
+      }
+      const b = shopBuyRect(i);
+      const cost = metaShopCost(u, rank);
+      const afford = cost !== null && gold >= cost;
+      const bhov = ptr.active && ptInRect(ptr.x, ptr.y, b);
+      drawRect(ctx, b.x, b.y, b.w, b.h, cost === null ? "rgba(30, 24, 20, 0.9)" : (afford ? (bhov ? "#6e1129" : "#4b0b1d") : "rgba(34, 14, 18, 0.9)"));
+      drawStrokeRect(ctx, b.x, b.y, b.w, b.h, { color: cost === null ? "#6a5a40" : (afford ? "#ffd166" : "#6a5a40"), width: 1.6 });
+      const blabel = cost === null ? "MAX RANK" : ("BUY  " + cost + " G");
+      nameTag(ctx, b.x + b.w / 2, b.y + b.h / 2 + 1, blabel, cost === null ? "#a89070" : (afford ? "#fff0b8" : "#9a8060"), { font: "bold 13px Georgia, serif" });
+    }
+    const backHov = ptr.active && ptInRect(ptr.x, ptr.y, SHOP_BACK_BTN);
+    drawRect(ctx, SHOP_BACK_BTN.x, SHOP_BACK_BTN.y, SHOP_BACK_BTN.w, SHOP_BACK_BTN.h, backHov ? "#4a0e1e" : "#2b0712");
+    drawStrokeRect(ctx, SHOP_BACK_BTN.x, SHOP_BACK_BTN.y, SHOP_BACK_BTN.w, SHOP_BACK_BTN.h, { color: "#c9a24a", width: 1.6 });
+    nameTag(ctx, SHOP_BACK_BTN.x + SHOP_BACK_BTN.w / 2, SHOP_BACK_BTN.y + 18, "BACK  [ESC]", "#f2d49b", { font: "bold 13px Georgia, serif" });
+    nameTag(ctx, VIEW_W / 2, 471, "UP / DOWN: CHOOSE   ·   ENTER: BUY", "#d8bfa0", { font: "12px Georgia, serif" });
+    const refHov = ptr.active && ptInRect(ptr.x, ptr.y, SHOP_RESET_BTN);
+    drawRect(ctx, SHOP_RESET_BTN.x, SHOP_RESET_BTN.y, SHOP_RESET_BTN.w, SHOP_RESET_BTN.h, refHov ? "#4a0e1e" : "#2b0712");
+    drawStrokeRect(ctx, SHOP_RESET_BTN.x, SHOP_RESET_BTN.y, SHOP_RESET_BTN.w, SHOP_RESET_BTN.h, { color: "#c9a24a", width: 1.6 });
+    nameTag(ctx, SHOP_RESET_BTN.x + SHOP_RESET_BTN.w / 2, SHOP_RESET_BTN.y + 18, "REFUND ALL", "#f2d49b", { font: "bold 13px Georgia, serif" });
+  });
+  stats.frames++;
+}
+// Polish (2026-12-28): the run summary is drawn inside each end screen's own stats (GOLD and BEST beside TIME / LEVEL / KILLS),
+// so there is no separate summary bar. Values come from meta.summary, which is set when the run ends.
+function metaSummaryGold() { return meta.summary ? meta.summary.goldEarned : meta.runGold; }
+function metaSummaryBest() { return meta.summary ? meta.summary.bestTime : (metaReadBest()[STAGE.id] || 0); }
+function metaStateSnapshot() {
+  const ranks = metaReadUpgrades();
+  const inStage = !STAGE_SELECT_MODE;
+  const ended = mode === "over" || mode === "victory";
+  return {
+    mode,
+    bankGold: metaReadGold(),
+    runGold: meta.runGold,
+    goldPopups: meta.goldPopups,
+    hudGoldRect: inStage ? { x: META_HUD_RECT.x, y: META_HUD_RECT.y, w: META_HUD_RECT.w, h: META_HUD_RECT.h } : null,
+    goldDrops: meta.drops.filter((g) => !g.collected).map((g) => ({ x: g.x, y: g.y, value: g.value })),
+    select: STAGE_SELECT_MODE ? { upgradesBtn: { x: META_SELECT_BTN.x, y: META_SELECT_BTN.y, w: META_SELECT_BTN.w, h: META_SELECT_BTN.h } } : null,
+    shop: {
+      upgrades: META_UPGRADES.map((u, i) => ({ id: u.id, rank: ranks[u.id], maxRank: u.costs.length, costs: u.costs.slice(), rowRect: shopRowRect(i), buyRect: shopBuyRect(i) })),
+      backBtn: { x: SHOP_BACK_BTN.x, y: SHOP_BACK_BTN.y, w: SHOP_BACK_BTN.w, h: SHOP_BACK_BTN.h },
+      resetBtn: { x: SHOP_RESET_BTN.x, y: SHOP_RESET_BTN.y, w: SHOP_RESET_BTN.w, h: SHOP_RESET_BTN.h },
+      selected: META_UPGRADES[meta.shopSel].id,
+    },
+    applied: inStage ? { maxHp: hero.maxHp, damageMul: META.damageMul, speedMul: META.speedMul, pickupMul: META.pickupMul, xpMul: META.xpMul } : null,
+    summary: ended ? meta.summary : null,
+  };
+}
+
 function getClearedStages() {
   const raw = progressSave.read("clearedStages");
   const out = { nave: false, cloister: false, conservatory: false };
@@ -130,6 +458,12 @@ const STAGE_SELECT_ART = Object.freeze({
   waifuCrimson: STAGE_SELECT_CARDS[0].portraitUrl,
   waifuVespera: STAGE_SELECT_CARDS[1].portraitUrl,
   waifuDrya: STAGE_SELECT_CARDS[2].portraitUrl,
+  goldCoin: "./assets/gold-coin.png",
+  upgradeVitality: "./assets/upgrade-vitality.png",
+  upgradeMight: "./assets/upgrade-might.png",
+  upgradeSwift: "./assets/upgrade-swift.png",
+  upgradeMagnet: "./assets/upgrade-magnet.png",
+  upgradeWisdom: "./assets/upgrade-wisdom.png",
 });
 const SELECT_CARD = Object.freeze({ x0: 46, y: 112, w: 276, h: 372, gap: 20 });
 function stageSelectCardRect(i) {
@@ -364,6 +698,7 @@ const E = createEngine({
     "action retry KeyR",
     "action revive KeyE",
     "action confirm Space Enter",
+    "action shop KeyU",
   ].join("\n"),
   // No camera bounds: near an edge the camera keeps following Crimson, so the full stanchions, ropes and the void past them stay in view.
   camera: { mode: "free", x: stageMap.start.x, y: stageMap.start.y, free: { followEase: 0.0008 } },
@@ -1006,6 +1341,7 @@ function armorOf(e, src) {
 }
 function hurtEnemy(e, dmg, kx, ky, src, poise) {
   if (e.dead) return false;
+  dmg = dmg * META.damageMul;
   if (simpBuffActive("fury") && SIMP_WEAPON_SRC.has(src)) dmg = dmg * SIMP_FURY_MUL;   // Simp companion FURY: +35% weapon damage
   const raw = Math.max(1, Math.round(dmg));
   const armor = armorOf(e, src);
@@ -1027,6 +1363,7 @@ function killEnemy(e) {
   if (e.dead) return;
   e.dead = true; e.dying = 0.22;
   combat.kills++;
+  metaDropGold(e);
   sparkBurst(e.x, e.y - e.info.h * 0.4, e.isBoss ? 22 : 8, ["#ff4d6d", "#a30f2c", "#6e0b1e"], { speed: 120, life: 0.55, grav: -40, up: 30 });
   if (e.xp > 0) dropGem(e.x, e.y, e.xp);
   if (e.isBoss) { for (let i = 0; i < 4; i++) dropGem(e.x + (E.rng() - 0.5) * 60, e.y + (E.rng() - 0.5) * 40, 5); dropHeal(e.x, e.y); }
@@ -1402,9 +1739,10 @@ function stepEnemies(dt) {
 
 // ---------- Pickups + leveling ----------
 function stepPickups(dt) {
-  const pull = 110 * (1 + wp.getPassiveLevel("magnet") * 0.15) * (simpBuffActive("magnet") ? SIMP_MAGNET_MUL : 1);   // Simp companion MAGNET: 2.2x pull
+  metaStepGold(dt);
+  const pull = 110 * META.pickupMul * (1 + wp.getPassiveLevel("magnet") * 0.15) * (simpBuffActive("magnet") ? SIMP_MAGNET_MUL : 1);   // Simp companion MAGNET: 2.2x pull
   magneticPickup({ x: hero.x, y: hero.y - 20 }, gems, { pullRadius: pull, collectRadius: 22, dt, accel: 900, maxSpeed: 520, removeCollected: false,
-    onCollect: (g) => { const r = xpSys.collectGem(g.xp); for (let i = 0; i < r.levelUps.length; i++) combat.levelQueue++; } });
+    onCollect: (g) => { const r = xpSys.collectGem(metaXp(g.xp)); for (let i = 0; i < r.levelUps.length; i++) combat.levelQueue++; } });
   for (let i = gems.length - 1; i >= 0; i--) if (gems[i].collected) gems.splice(i, 1);
   magneticPickup({ x: hero.x, y: hero.y - 20 }, heals, { pullRadius: pull * 0.8, collectRadius: 24, dt, accel: 800, maxSpeed: 480, removeCollected: false,
     onCollect: (h) => { health.heal(h.heal); hero.hp = health.snapshot().hp; popup(hero.x, hero.y - HERO_H - 4, "+" + h.heal, "#ff8aa0"); } });
@@ -1529,6 +1867,7 @@ function trackLevelUpPointer() {
     if (luPointer.downMode === "simp" && mode === "simp") simpPointer.clicked = { x: p.x, y: p.y };
     if (luPointer.downMode === "victory" && mode === "victory") victoryPointer.clicked = { x: p.x, y: p.y };
     if (luPointer.downMode === "select" && mode === "select") selectPointer.clicked = { x: p.x, y: p.y };
+    if (luPointer.downMode === "shop" && mode === "shop") selectPointer.clicked = { x: p.x, y: p.y };
     luPointer.downMode = null;
   }
 }
@@ -1658,6 +1997,8 @@ function retryRun() {
   luPointer.clicked = null; deathPointer.clicked = null; simpPointer.clicked = null; victoryPointer.clicked = null;
   mode = "play";
   if (BOSS_PARAM === "final") spawnCrimsonGorgon({ preview: true, reason: "param" });
+  metaResetRun();
+  metaApplyVitality();
 }
 // A revive spot is safe when it is walkable floor, clear of every open pit (lip included) and off every spike grate.
 function reviveSpotSafe(x, y) {
@@ -1767,12 +2108,16 @@ function drawVictoryOverlay() {
   const sy = py + 140;
   drawRect(ctx, px + 36, sy - 22, pw - 72, 46, "rgba(32, 8, 16, 0.85)");
   drawStrokeRect(ctx, px + 36, sy - 22, pw - 72, 46, { color: "#8a6a2e", width: 1.2 });
-  nameTag(ctx, VIEW_W / 2 - 140, sy - 6, "TIME", "#c9a24a", { font: "bold 10px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2 - 140, sy + 11, mm + ":" + String(ss).padStart(2, "0"), "#fff0f3", { font: "bold 16px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, sy - 6, "LEVEL", "#c9a24a", { font: "bold 10px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, sy + 11, "LV " + xs.level, "#fff0f3", { font: "bold 16px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2 + 140, sy - 6, "KILLS", "#c9a24a", { font: "bold 10px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2 + 140, sy + 11, String(combat.kills), "#fff0f3", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 184, sy - 6, "TIME", "#c9a24a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 184, sy + 11, mm + ":" + String(ss).padStart(2, "0"), "#fff0f3", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 92, sy - 6, "LEVEL", "#c9a24a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 92, sy + 11, "LV " + xs.level, "#fff0f3", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy - 6, "KILLS", "#c9a24a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy + 11, String(combat.kills), "#fff0f3", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 92, sy - 6, "GOLD", "#c9a24a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 92, sy + 11, String(metaSummaryGold()), "#fff0f3", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 184, sy - 6, "BEST", "#c9a24a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 184, sy + 11, fmtRunTime(metaSummaryBest()), "#fff0f3", { font: "bold 16px Georgia, serif" });
   const ptr = levelUpPointer();
   const nb = vl.nextBtn;
   const nhov = ptr.active && ptInRect(ptr.x, ptr.y, nb);
@@ -1800,7 +2145,7 @@ function drawDeathChoice() {
   const abyss = combat.deathCause === "abyss";
   nameTag(ctx, VIEW_W / 2, py + 40, abyss ? "FELL INTO THE ABYSS" : "CRIMSON HAS FALLEN", "#ff5a6e", { font: "bold 32px Georgia, serif" });
   const xs = xpSys.snapshot();
-  nameTag(ctx, VIEW_W / 2, py + 82, "TIME " + fmtRunTime(combat.time) + "     LEVEL " + xs.level + "     KILLS " + combat.kills, "#f2d49b", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 82, "TIME " + fmtRunTime(combat.time) + "    LEVEL " + xs.level + "    KILLS " + combat.kills + "    GOLD " + metaSummaryGold() + "    BEST " + fmtRunTime(metaSummaryBest()), "#f2d49b", { font: "bold 16px Georgia, serif" });
   nameTag(ctx, VIEW_W / 2, py + 110, "CAUSE OF DEATH: " + (abyss ? "THE ABYSS" : "FALLEN IN BATTLE"), "#d8bfa0", { font: "13px Georgia, serif" });
   nameTag(ctx, VIEW_W / 2, py + 136, "CHOOSE YOUR FATE", "#e8c36a", { font: "bold 13px Georgia, serif" });
   const ptr = levelUpPointer();
@@ -2511,6 +2856,7 @@ function drawPits(vx, vy) {
 // ======================= Simulation (fixed step) =======================
 function step(dt) {
   tick++;
+  metaTick();
   music.update(mode, dt);
   stepCombatInput();
   if (mode === "pause" || mode === "levelup" || mode === "over" || mode === "simp" || mode === "victory") return;
@@ -2521,7 +2867,7 @@ function step(dt) {
   const mx = stoned ? 0 : ((input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0));
   const my = stoned ? 0 : ((input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0));
   const dir = norm(mx, my);
-  const simpSpeed = HERO_SPEED * (simpBuffActive("haste") ? SIMP_HASTE_MUL : 1);   // Simp companion HASTE: +25% move speed
+  const simpSpeed = HERO_SPEED * META.speedMul * (simpBuffActive("haste") ? SIMP_HASTE_MUL : 1);   // Simp companion HASTE: +25% move speed
   const tvx = dir.x * simpSpeed, tvy = dir.y * simpSpeed;
   const moving = dir.len > 0;
   const k = 1 - Math.exp(-(moving ? 18 : 24) * dt);
@@ -3195,6 +3541,7 @@ function render(alpha) {
     draws += drawGoldAbyss(vx, vy);
     draws += drawFloorCached(vx, vy);
     drawGroundFx(vx, vy);
+    drawMetaGoldDrops(vx, vy);
     drawSpikeTraps();
     drawDartSightlines();
     drawTelegraphLayer();
@@ -3265,12 +3612,13 @@ function render(alpha) {
   drawEnemyDots();
   drawSimpDots();
   drawCombatHud();
+  drawMetaGoldHud();
   if (mode !== "over") drawSimpHud();
   drawMusicButton();
   if (mode === "levelup") drawLevelUpCards();
   else if (mode === "pause") drawOverlayPanel("PAUSED", ["PRESS P OR ESC TO RESUME"], "#ffd166");
-  else if (mode === "over") drawDeathChoice();
-  else if (mode === "victory") drawVictoryOverlay();
+  else if (mode === "over") { drawDeathChoice(); }
+  else if (mode === "victory") { drawVictoryOverlay(); }
   else if (mode === "simp") drawSimpChoice();
   }); // end HD transform
   stats.frames++;
@@ -4024,6 +4372,7 @@ function stepCloisterSpawns(dt) {
 
 function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
   if (!e || e.dead) return;
+  dmg = dmg * META.damageMul;
   if (src !== "trap" && clSimpBuff("fury")) dmg = dmg * SIMP_FURY_MUL;   // Frostbound Simp companion FURY: +35% weapon damage
   if (e.enforcer && CL_ENF_CFG) dmg = dmg * clEnforcerArmorMul(e, src || "ranged");
   if (e.role === "final" && CL_BOSS_CFG) {
@@ -4048,6 +4397,7 @@ function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
   if (e.hp <= 0) {
     e.dead = true;
     cloister.kills++;
+    metaDropGold(e);
     spawnCloisterFrostBurst(e.x, e.y - e.info.h * 0.45, 15, 1.3);
     // Drop XP gem (and occasional Frost Elixir heal chalice)
     const xpVal = e.info.xp || 1;
@@ -4270,8 +4620,9 @@ function stepCloisterEnemies(dt) {
 }
 
 function stepCloisterPickups(dt) {
+  metaStepGold(dt);
   const mods = cloisterPassiveMods();
-  const pullR = 115 * (1 + mods.pickupRange) * (clSimpBuff("magnet") ? SIMP_MAGNET_MUL : 1);   // Frostbound Simp companion MAGNET: 2.2x pull
+  const pullR = 115 * META.pickupMul * (1 + mods.pickupRange) * (clSimpBuff("magnet") ? SIMP_MAGNET_MUL : 1);   // Frostbound Simp companion MAGNET: 2.2x pull
   const pullR2 = pullR * pullR;
   for (let i = cloister.gems.length - 1; i >= 0; i--) {
     const g = cloister.gems[i];
@@ -4284,7 +4635,7 @@ function stepCloisterPickups(dt) {
         hero.hp = Math.min(hero.maxHp, hero.hp + (g.heal || 4));
         cloisterPopup(hero.x, hero.y - VESPERA_H - 4, "+" + Math.round(hero.hp - before) + " HP", "#8ef7c8");
       } else if (cloister.xp) {
-        const r = cloister.xp.collectGem(g.xp || 1);
+        const r = cloister.xp.collectGem(metaXp(g.xp || 1));
         for (let k = 0; k < r.levelUps.length; k++) cloister.levelQueue++;
       }
       cloister.gems.splice(i, 1);
@@ -4602,6 +4953,8 @@ function retryCloisterRun() {
   mode = "play";
   cloisterBanner("THE GLACIAL CLOISTER · FRESH RUN", 1.8);
   spawnCloisterBossPreview();
+  metaResetRun();
+  metaApplyVitality();
   return true;
 }
 function reviveCloisterRun() {
@@ -4630,6 +4983,7 @@ function reviveCloisterRun() {
 
 function stepCloister(dt) {
   tick++;
+  metaTick();
   // Stage 2 never ran the pointer tracker, so card / death-screen clicks were never recorded.
   trackMusicPointer();
   trackLevelUpPointer();
@@ -4676,7 +5030,7 @@ function stepCloister(dt) {
   hero.px = hero.x; hero.py = hero.y;
   prevCamX = cam.x; prevCamY = cam.y;
   const mods = cloisterPassiveMods();
-  const moveSpd = HERO_SPEED * (1 + mods.moveSpeed) * (clSimpBuff("haste") ? SIMP_HASTE_MUL : 1);   // Frostbound Simp companion HASTE: +25% speed
+  const moveSpd = HERO_SPEED * META.speedMul * (1 + mods.moveSpeed) * (clSimpBuff("haste") ? SIMP_HASTE_MUL : 1);   // Frostbound Simp companion HASTE: +25% speed
   const frozen = CL_BOSS_CFG && clBoss.petrifyT > 0;
   const mx = frozen ? 0 : (input.down("right") ? 1 : 0) - (input.down("left") ? 1 : 0);
   const my = frozen ? 0 : (input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0);
@@ -5077,7 +5431,7 @@ function drawCloisterDeathChoice() {
   drawStrokeRect(ctx, px + 5, py + 5, pw - 10, ph - 10, { color: "rgba(154, 216, 255, 0.4)", width: 1 });
   nameTag(ctx, VIEW_W / 2, py + 40, "VESPERA HAS FALLEN", "#8ad8ff", { font: "bold 32px Georgia, serif" });
   const xs = cloister.xp ? cloister.xp.snapshot() : { level: 1 };
-  nameTag(ctx, VIEW_W / 2, py + 86, "TIME " + fmtRunTime(combat.time) + "     LEVEL " + xs.level + "     KILLS " + cloister.kills, "#d8f2ff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, py + 86, "TIME " + fmtRunTime(combat.time) + "    LEVEL " + xs.level + "    KILLS " + cloister.kills + "    GOLD " + metaSummaryGold() + "    BEST " + fmtRunTime(metaSummaryBest()), "#d8f2ff", { font: "bold 16px Georgia, serif" });
   nameTag(ctx, VIEW_W / 2, py + 114, "THE GLACIAL CLOISTER · FROSTSPIRE CONCLAVE", "#8ec4e8", { font: "13px Georgia, serif" });
   nameTag(ctx, VIEW_W / 2, py + 140, "CHOOSE YOUR FATE", "#b8e6ff", { font: "bold 13px Georgia, serif" });
   const ptr = levelUpPointer();
@@ -5218,6 +5572,7 @@ function renderCloister(alpha) {
       if (CL_BOSS_CFG) { drawCloisterGorgonTelegraphs(); drawCloisterGorgonFx(); }
       drawCloisterNovas(vx, vy);
       drawCloisterGems(vx, vy);
+      drawMetaGoldDrops(vx, vy);
       drawCloisterAfterimages(vx, vy);
       _renderCount = 0;
       const pushItem = (kind, sy, ref, px, py) => {
@@ -5280,13 +5635,14 @@ function renderCloister(alpha) {
     drawCloisterEnforcerDots();
     if (CL_BOSS_CFG) drawCloisterBossDots();
     drawCloisterHud();
+    drawMetaGoldHud();
     drawCloisterEnforcerHudBar();
     if (CL_BOSS_CFG) drawCloisterBossHudBar();
     if (mode !== "over") drawCloisterSimpHud();
     if (mode === "levelup") drawCloisterLevelUpCards();
-    else if (mode === "over") drawCloisterDeathChoice();
+    else if (mode === "over") { drawCloisterDeathChoice(); }
     else if (mode === "simp") drawCloisterSimpChoice();
-    else if (mode === "victory") drawCloisterVictoryOverlay();
+    else if (mode === "victory") { drawCloisterVictoryOverlay(); }
   });
   stats.frames++;
   stats.drawCount = draws;
@@ -5727,6 +6083,7 @@ function bootCloister() {
   cam.jumpTo(hero.x, hero.y - VESPERA_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
+  metaApplyVitality();
   if (typeof window !== "undefined") {
     window.addEventListener("keydown", (e) => {
       if (e.code === "KeyM" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) cloister.musicOn = !cloister.musicOn;
@@ -6515,12 +6872,16 @@ function drawCloisterVictoryOverlay() {
   const sy = py + 140;
   drawRect(ctx, px + 36, sy - 22, pw - 72, 46, "rgba(8, 24, 48, 0.85)");
   drawStrokeRect(ctx, px + 36, sy - 22, pw - 72, 46, { color: "#5c9bc8", width: 1.2 });
-  nameTag(ctx, VIEW_W / 2 - 140, sy - 6, "TIME", "#9ad8ff", { font: "bold 10px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2 - 140, sy + 11, mm + ":" + String(ss).padStart(2, "0"), "#eaf7ff", { font: "bold 16px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, sy - 6, "LEVEL", "#9ad8ff", { font: "bold 10px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, sy + 11, "LV " + xs.level, "#eaf7ff", { font: "bold 16px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2 + 140, sy - 6, "KILLS", "#9ad8ff", { font: "bold 10px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2 + 140, sy + 11, String(cloister.kills), "#eaf7ff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 184, sy - 6, "TIME", "#9ad8ff", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 184, sy + 11, mm + ":" + String(ss).padStart(2, "0"), "#eaf7ff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 92, sy - 6, "LEVEL", "#9ad8ff", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 92, sy + 11, "LV " + xs.level, "#eaf7ff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy - 6, "KILLS", "#9ad8ff", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy + 11, String(cloister.kills), "#eaf7ff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 92, sy - 6, "GOLD", "#9ad8ff", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 92, sy + 11, String(metaSummaryGold()), "#eaf7ff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 184, sy - 6, "BEST", "#9ad8ff", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 184, sy + 11, fmtRunTime(metaSummaryBest()), "#eaf7ff", { font: "bold 16px Georgia, serif" });
   const ptr = levelUpPointer();
   const nb = vl.nextBtn;
   const nhov = ptr.active && ptInRect(ptr.x, ptr.y, nb);
@@ -6582,6 +6943,7 @@ const DRYA_PAL = STAGE.palette;
 const conservatory = { floorTiles: 0 };
 function stepConservatory(dt) {
   tick++;
+  metaTick();
   trackMusicPointer();
   trackLevelUpPointer();
   if (mode === 'levelup') {
@@ -6627,7 +6989,7 @@ function stepConservatory(dt) {
   const my = frozen ? 0 : ((input.down("down") ? 1 : 0) - (input.down("up") ? 1 : 0));
   const dir = norm(mx, my);
   const moving = dir.len > 0;
-  const moveSpd = HERO_SPEED * (1 + dryaPassiveMods().moveSpeed) * (cvSimpBuff("haste") ? SIMP_HASTE_MUL : 1);
+  const moveSpd = HERO_SPEED * META.speedMul * (1 + dryaPassiveMods().moveSpeed) * (cvSimpBuff("haste") ? SIMP_HASTE_MUL : 1);
   const k = 1 - Math.exp(-(moving ? 18 : 24) * dt);
   hero.vx = lerp(hero.vx, dir.x * moveSpd, k);
   hero.vy = lerp(hero.vy, dir.y * moveSpd, k);
@@ -6860,6 +7222,7 @@ function findNearestDryaEnemy(hx, hy, maxR) {
 }
 function damageDryaEnemy(e, dmg, fromX, fromY, knockback, src) {
   if (!e || e.dead) return;
+  dmg = dmg * META.damageMul;
   if (src !== "trap" && cvSimpBuff("fury")) dmg = dmg * SIMP_FURY_MUL;
   if (e.enforcer && CV_ENF_CFG) dmg = dmg * cvEnforcerArmorMul(e, src || "ranged");
   if (e.role === "final" && CV_BOSS_CFG) dmg = dmg * (1 - cvBossArmor(e));
@@ -6880,6 +7243,7 @@ function damageDryaEnemy(e, dmg, fromX, fromY, knockback, src) {
   if (e.hp <= 0) {
     e.dead = true;
     conservatoryRun.kills++;
+    metaDropGold(e);
     spawnDryaBurst(e.x, e.y - hh * 0.45, 15, 1.3);
     const xpVal = (e.info && e.info.xp) || 1;
     const gemKey = xpVal >= 5 ? 'gemGold' : xpVal >= 2 ? 'gemPurple' : 'gemGreen';
@@ -7270,6 +7634,7 @@ function renderConservatory(alpha) {
       if (CV_ENF_CFG) drawConservatoryEnforcerTelegraphs(vx, vy);
       if (CV_BOSS_CFG) { drawConservatoryGorgonTelegraphs(); drawConservatoryGorgonFx(); }
       drawConservatoryGems(vx, vy);
+      drawMetaGoldDrops(vx, vy);
       drawConservatoryAfterimages(vx, vy);
       dryaRailSliceCount = 0;
       _renderCount = 0;
@@ -7337,6 +7702,7 @@ function renderConservatory(alpha) {
       if (conservatoryRun.popups.length) drawPopups(ctx, conservatoryRun.popups);
     });
     drawConservatoryHud();
+    drawMetaGoldHud();
     drawConservatoryMinimap(hx, hy);
     drawConservatorySimpDots();
     if (CV_ENF_CFG) drawConservatoryEnforcerDots();
@@ -7345,9 +7711,9 @@ function renderConservatory(alpha) {
     if (CV_ENF_CFG && mode !== "over" && mode !== "victory") drawConservatoryEnforcerHudBar();
     if (CV_BOSS_CFG && mode !== "over" && mode !== "victory") drawConservatoryBossHudBar();
     if (mode === "levelup") drawDryaLevelUpCards();
-    if (mode === "over") drawDryaDeathChoice();
+    if (mode === "over") { drawDryaDeathChoice(); }
     if (mode === "simp") drawConservatorySimpChoice();
-    if (mode === "victory") drawConservatoryVictoryOverlay();
+    if (mode === "victory") { drawConservatoryVictoryOverlay(); }
   });
   stats.frames++;
   stats.drawCount = draws;
@@ -7787,6 +8153,7 @@ function bootConservatory() {
   cam.jumpTo(hero.x, hero.y - DRYA_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
+  metaApplyVitality();
   loop.on("input", () => { input.step(); });
   loop.on("logic", (e) => { stepConservatory(e.dt); });
   loop.on("render", (e) => { renderConservatory(e ? e.alpha : 1); });
@@ -8089,8 +8456,9 @@ function stepConservatoryEnemies(dt) {
   }
 }
 function stepConservatoryPickups(dt) {
+  metaStepGold(dt);
   const mods = dryaPassiveMods();
-  const pullR = 115 * (1 + mods.pickupRange) * (cvSimpBuff("magnet") ? SIMP_MAGNET_MUL : 1);
+  const pullR = 115 * META.pickupMul * (1 + mods.pickupRange) * (cvSimpBuff("magnet") ? SIMP_MAGNET_MUL : 1);
   const pullR2 = pullR * pullR;
   for (let i = conservatoryRun.gems.length - 1; i >= 0; i--) {
     const g = conservatoryRun.gems[i];
@@ -8103,7 +8471,7 @@ function stepConservatoryPickups(dt) {
         hero.hp = Math.min(hero.maxHp, hero.hp + (g.heal || 4));
         dryaPopup(hero.x, hero.y - DRYA_H - 4, "+" + Math.round(hero.hp - before) + " HP", "#b8ffd0");
       } else if (conservatoryRun.xp) {
-        const r = conservatoryRun.xp.collectGem(g.xp || 1);
+        const r = conservatoryRun.xp.collectGem(metaXp(g.xp || 1));
         for (let k = 0; k < r.levelUps.length; k++) conservatoryRun.levelQueue++;
       }
       conservatoryRun.gems.splice(i, 1);
@@ -8193,6 +8561,8 @@ function retryConservatoryRun() {
   resetConservatoryBoss();
   mode = "play";
   dryaBanner("THE OVERGROWN CONSERVATORY · FRESH RUN", 1.8);
+  metaResetRun();
+  metaApplyVitality();
   return true;
 }
 function dryaCardText(c) {
@@ -8374,8 +8744,9 @@ function drawDryaLevelUpCards() {
 }
 function drawDryaDeathChoice() {
   drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(2, 8, 4, 0.72)");
-  nameTag(ctx, VIEW_W / 2, 200, "THE BRIAR QUEEN FALLS", "#e8c36a", { font: "bold 28px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, 242, "PRESS 1 / R TO RETRY   ·   3 FOR STAGE SELECT", "#b8e8c4", { font: "13px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 186, "THE BRIAR QUEEN FALLS", "#e8c36a", { font: "bold 28px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 226, "TIME " + fmtRunTime(combat.time) + "    KILLS " + conservatoryRun.kills + "    GOLD " + metaSummaryGold() + "    BEST " + fmtRunTime(metaSummaryBest()), "#d8f2ff", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 254, "PRESS 1 / R TO RETRY   ·   3 FOR STAGE SELECT", "#b8e8c4", { font: "13px Georgia, serif" });
   const ptr = levelUpPointer();
   const rb = { x: VIEW_W / 2 - 120, y: 280, w: 240, h: 46 };
   const rhov = ptr.active && ptInRect(ptr.x, ptr.y, rb);
@@ -8392,7 +8763,9 @@ function drawDryaDeathChoice() {
 // ======================= Stage Select Menu (bare URL, no ?stage=) =======================
 function stepStageSelect() {
   trackLevelUpPointer();
+  if (mode === "shop") { stepMetaShop(); return; }
   if (mode !== "select") return;
+  if (input.pressed("shop")) { metaOpenShop(); return; }
   if (input.pressed("pick1")) { navigateToStage("nave"); return; }
   if (input.pressed("pick2")) { navigateToStage("cloister"); return; }
   if (input.pressed("pick3")) { navigateToStage("conservatory"); return; }
@@ -8401,6 +8774,7 @@ function stepStageSelect() {
   if (input.pressed("confirm")) { navigateToStage(STAGE_SELECT_CARDS[selectCursor].id); return; }
   if (selectPointer.clicked) {
     const c = selectPointer.clicked; selectPointer.clicked = null;
+    if (ptInRect(c.x, c.y, META_SELECT_BTN)) { metaOpenShop(); return; }
     const hit = stageSelectCardAt(c.x, c.y);
     if (hit >= 0) { selectCursor = hit; navigateToStage(STAGE_SELECT_CARDS[hit].id); return; }
   }
@@ -8470,6 +8844,18 @@ function renderStageSelect() {
       nameTag(ctx, px + pw / 2, py + ph / 2 + 1, "PLAY STAGE " + sc.roman + "  [" + sc.stageNum + "]", isSel ? "#fff0b8" : pal.btnText, { font: "bold 11px Georgia, serif" });
     }
 
+    // Permanent upgrades entry (top-right) and banked gold (top-left)
+    const ub = META_SELECT_BTN;
+    const uHov = ptr.active && ptInRect(ptr.x, ptr.y, ub);
+    drawRect(ctx, ub.x, ub.y, ub.w, ub.h, uHov ? "#4a0e1e" : "#2b0712");
+    drawStrokeRect(ctx, ub.x, ub.y, ub.w, ub.h, { color: uHov ? "#ffe27a" : "#c9a24a", width: 1.8 });
+    if (IMG.goldCoin) { const ci = IMG.goldCoin; const iw = ci.naturalWidth || ci.width, ih = ci.naturalHeight || ci.height; drawSprite(ctx, ci, ub.x + 20, ub.y + ub.h / 2, { h: 24, w: 24 * (iw / ih) }); }
+    nameTag(ctx, ub.x + 38, ub.y + ub.h / 2 + 1, "UPGRADES  [U]", "#ffe27a", { font: "bold 14px Georgia, serif", align: "left" });
+    drawRect(ctx, 30, 28, 150, 40, "rgba(22, 8, 12, 0.92)");
+    drawStrokeRect(ctx, 30, 28, 150, 40, { color: "#c9a24a", width: 1.6 });
+    if (IMG.goldCoin) { const ci = IMG.goldCoin; const iw = ci.naturalWidth || ci.width, ih = ci.naturalHeight || ci.height; drawSprite(ctx, ci, 50, 48, { h: 24, w: 24 * (iw / ih) }); }
+    nameTag(ctx, 68, 49, "GOLD " + metaReadGold(), "#ffd166", { font: "bold 14px Georgia, serif", align: "left" });
+
     // Footer controls hint
     nameTag(ctx, VIEW_W / 2, 509, "CLICK A STAGE   ·   PRESS 1 / 2 / 3   ·   ARROWS + ENTER TO PLAY", "#d8bfa0", { font: "12px Georgia, serif" });
   });
@@ -8486,7 +8872,7 @@ if (STAGE_SELECT_MODE) {
     mode = "select";
     loop.on("input", () => { input.step(); });
     loop.on("logic", () => { stepStageSelect(); });
-    loop.on("render", () => { renderStageSelect(); });
+    loop.on("render", () => { if (mode === "shop") drawMetaShop(); else renderStageSelect(); });
     loop.start();
   }).catch((err) => { mode = "error"; console.error("[booba survivors] stage select fatal:", err); });
 } else loadAssets(ART).then((imgs) => {
@@ -8505,6 +8891,7 @@ if (STAGE_SELECT_MODE) {
   cam.jumpTo(hero.x, hero.y - HERO_H * 0.35);
   prevCamX = cam.x; prevCamY = cam.y;
   mode = "play";
+  metaApplyVitality();
   spawnEnforcerPreviews();
   if (BOSS_PARAM === "final") spawnCrimsonGorgon({ preview: true, reason: "param" });
   loop.on("input", () => { input.step(); });
@@ -8562,6 +8949,7 @@ function rangeReport() {
 }
 if (typeof window !== "undefined") {
   window.__booba = {
+    metaState() { return metaStateSnapshot(); },
     stageInfo() {
       const f = IS_CLOISTER ? (HD_SRC.floorCloisterHd || IMG.floorCloisterHd) : (HD_SRC.floorStoneA || IMG.floorStoneA);
       const h = IS_CLOISTER ? IMG.vespera : null;
@@ -8847,7 +9235,7 @@ if (typeof window !== "undefined") {
       };
     },
     // Debug-only: deal damage to one enemy by id through the normal hurtEnemy path (armor, suppression, popups included).
-    hurtEnemyById(id, dmg, src) { const e = enemies.find((q) => q.id === String(id) && !q.dead); if (!e) return null; const before = e.hp; hurtEnemy(e, Number(dmg) || 1, 0, 0, src === undefined ? "cleave" : String(src)); return { before, after: e.hp, dealt: before - e.hp, dead: e.dead, src: src === undefined ? "cleave" : String(src) }; },
+    hurtEnemyById(id, dmg, src) { const e = enemies.find((q) => q.id === String(id) && !q.dead); if (!e) return null; const before = e.hp; if (IS_CLOISTER) damageCloisterEnemy(e, Number(dmg) || 1, e.x, e.y + 1, 0, src === undefined ? "lance" : String(src)); else if (IS_CONSERVATORY) damageDryaEnemy(e, Number(dmg) || 1, e.x, e.y + 1, 0, src === undefined ? "whip" : String(src)); else hurtEnemy(e, Number(dmg) || 1, 0, 0, src === undefined ? "cleave" : String(src)); return { before, after: e.hp, dealt: before - e.hp, dead: e.dead, src: src === undefined ? "cleave" : String(src) }; },
     setEnemyHp(id, hp) { const e = enemies.find((q) => q.id === String(id) && !q.dead); if (!e) return null; const cur = e.hp; if (Number(hp) < cur) return window.__booba.hurtEnemyById(id, cur - Number(hp)); healEnemy(e, Number(hp) - cur); return { before: cur, after: e.hp }; },
     spawnEnforcer(id) { const d = ENFORCER_DEFS[String(id)] || enforcerByParam(id) || ENFORCER_DEFS.iron_golem; const e = spawnEnforcer(d.id, { again: true }); return e ? e.id : null; },
     // Read-only defense snapshot: role base stats, crowd cap, wave multiplier, repeat Enforcer counters, live enemies.
@@ -9789,12 +10177,16 @@ function drawConservatoryVictoryOverlay() {
   const sy = py + 140;
   drawRect(ctx, px + 36, sy - 22, pw - 72, 46, "rgba(6, 26, 14, 0.85)");
   drawStrokeRect(ctx, px + 36, sy - 22, pw - 72, 46, { color: "#4d9e6a", width: 1.2 });
-  nameTag(ctx, VIEW_W / 2 - 140, sy - 6, "TIME", "#e8c36a", { font: "bold 10px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2 - 140, sy + 11, mm + ":" + String(ss).padStart(2, "0"), "#ecfff2", { font: "bold 16px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, sy - 6, "LEVEL", "#e8c36a", { font: "bold 10px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2, sy + 11, "LV " + xs.level, "#ecfff2", { font: "bold 16px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2 + 140, sy - 6, "KILLS", "#e8c36a", { font: "bold 10px Georgia, serif" });
-  nameTag(ctx, VIEW_W / 2 + 140, sy + 11, String(conservatoryRun.kills), "#ecfff2", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 184, sy - 6, "TIME", "#e8c36a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 184, sy + 11, mm + ":" + String(ss).padStart(2, "0"), "#ecfff2", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 92, sy - 6, "LEVEL", "#e8c36a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 - 92, sy + 11, "LV " + xs.level, "#ecfff2", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy - 6, "KILLS", "#e8c36a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, sy + 11, String(conservatoryRun.kills), "#ecfff2", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 92, sy - 6, "GOLD", "#e8c36a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 92, sy + 11, String(metaSummaryGold()), "#ecfff2", { font: "bold 16px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 184, sy - 6, "BEST", "#e8c36a", { font: "bold 10px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2 + 184, sy + 11, fmtRunTime(metaSummaryBest()), "#ecfff2", { font: "bold 16px Georgia, serif" });
   const cleared = getClearedStages();
   const cCount = STAGE_ORDER.filter((id) => cleared[id]).length;
   nameTag(ctx, VIEW_W / 2, py + 194, cCount === 3 ? "★  I. SCARLET NAVE   ·   II. GLACIAL CLOISTER   ·   III. CONSERVATORY  ★" : "STAGE III CONQUERED  (" + cCount + " / 3 STAGES CLEARED)", "#ffd166", { font: "bold 11px Georgia, serif" });

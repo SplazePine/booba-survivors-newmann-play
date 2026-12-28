@@ -89,6 +89,7 @@ export const SCARLET_NAVE = Object.freeze({
     rune: "./assets/rune-circle.png",
     aura: "./assets/aura-ring.png",
     gemGreen: "./assets/xp-gem-green.png",
+    goldCoin: "./assets/gold-coin.png",
     gemPurple: "./assets/xp-gem-purple.png",
     gemGold: "./assets/xp-gem-gold.png",
     heal: "./assets/heal-chalice.png",

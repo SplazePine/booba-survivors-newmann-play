@@ -108,6 +108,7 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
     blightedAcolyte: "./assets/blighted-acolyte.png?v=conservatorymobs1",
     blightedStalker: "./assets/blighted-stalker.png?v=conservatorymobs1",
     gemGreen: "./assets/xp-gem-green.png",
+    goldCoin: "./assets/gold-coin.png",
     gemPurple: "./assets/xp-gem-purple.png",
     gemGold: "./assets/xp-gem-gold.png",
     healChalice: "./assets/heal-chalice.png",
