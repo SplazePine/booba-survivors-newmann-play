@@ -25,6 +25,8 @@ import {
 import * as SPRITE_HELPERS from "./vendor/newmann.js";
 // Stage registry & resolver: every stage supplies its own declarative config (map, floor, abyss, perimeter, hero, enemies, enforcers, boss, traps, simps, music).
 import { STAGES, resolveStageConfig, SCARLET_NAVE } from "./stages/index.js";
+// Crimson voice lines (2026-12-28): single-slot voice channel, so no two voice lines ever overlap.
+import { createVoiceChannel } from "./audio/voice-channel.js";
 
 const VIEW_W = 960, VIEW_H = 540;
 const params = new URLSearchParams(location.search);
@@ -301,12 +303,14 @@ function lootOpenChest(c) {
       const nm = String(evo.name || evo.id).toUpperCase();
       lootStageBanner("EVOLVED · " + nm);
       lootNotice("CHEST OPENED", "EVOLUTION: " + nm, "#ffd166");
+      voiceMedium();
       if (!IS_CLOISTER && !IS_CONSERVATORY) rebuildSigils();
       return;
     }
   }
   loot.rewards++; loot.lastReward = { kind: "levelup" };
   lootNotice("CHEST OPENED", "FREE LEVEL-UP", "#ffe27a");
+  voiceMedium();
   lootGrantFreeLevel();
 }
 function lootGemList() {
@@ -325,6 +329,7 @@ function lootUseMagnet() {
   for (const g of lootGemListAll()) g.lootPull = true;
   for (const g of meta.drops) g.lootPull = true;
   lootNotice("GEM MAGNET", "ALL GEMS AND GOLD DRAWN IN", "#9eeeff");
+  voiceMedium();
 }
 function lootPullStep(dt) {
   if (loot.magnetT <= 0) return;
@@ -372,6 +377,7 @@ function lootUseBlast() {
       if (e.dead || e.hp < before) killed++;
     }
   }
+  voiceMedium();
   lootNotice("SCREEN-CLEARING BLAST", "ENEMIES ON SCREEN STRUCK", "#ff8a6a");
 }
 function lootStep(dt) {
@@ -1456,6 +1462,7 @@ function spawnCrimsonGorgon(opts) {
   combat.finalSpawned = true;
   combat.finalSpawnReason = (opts && opts.reason) || (preview ? "param" : "gate");
   banner("THE CRIMSON GORGON AWAKENS", 4.0, "STAGE I BOSS · STONE GLARE & CURSED SPEAR");
+  voiceHigh("boss-intro");
   ringFx(boss.x, boss.y, 20, 170, 0.55, "#c8102e", 4);
   sparkBurst(boss.x, boss.y - 90, 20, ["#ff4d6d", "#ffd166", "#8e0b24"], { speed: 180, life: 0.6 });
   return boss;
@@ -1614,6 +1621,7 @@ function killEnemy(e) {
   if (e.xp > 0) dropGem(e.x, e.y, e.xp);
   if (e.isBoss) { for (let i = 0; i < 4; i++) dropGem(e.x + (E.rng() - 0.5) * 60, e.y + (E.rng() - 0.5) * 40, 5); dropHeal(e.x, e.y); }
   else if (E.rng() < 0.035) dropHeal(e.x, e.y);
+  if (e.role === "final") voiceHigh("victory"); else voiceKillCallout();
   if (e.role === "final") { despawnGorgonVipers(); combat.victory = true; combat.victoryTime = combat.time; combat.petrifyT = 0; markStageCleared("nave"); mode = "victory"; banner("THE CRIMSON GORGON SLAIN", 5, "STAGE I · SCARLET NAVE CLEARED"); ringFx(e.x, e.y - 40, 20, 240, 0.7, "#ffd166", 4); sparkBurst(e.x, e.y - 80, 28, ["#ffd166", "#ff4d6d", "#fff1c8"], { speed: 210, life: 0.75 }); }
   if (e.enforcer) { const st = enforcerState[e.enforcer.id]; st.defeated = true; st.defeatedCount++; if (e.enforcer.onDefeated) e.enforcer.onDefeated(e); }
 }
@@ -2031,6 +2039,7 @@ function pickCard(i) {
   const t = tierOf(id === "sanguine_nova" ? "cleave" : id === "covenant_halo" ? "sigil" : id === "crimson_barrage" ? "bolt" : id);
   if (TIER_NAMES[id]) banner(TIER_NAMES[id][t] + "  LV " + t, 1.8);
   else if (c.kind === "evolution") banner(String(c.name || "EVOLVED"), 2.2);
+  voiceMedium();
   combat.cards = null;
   combat.levelQueue = Math.max(0, combat.levelQueue - 1);
   mode = "play";
@@ -2097,6 +2106,32 @@ const luPointer = { downMode: null, clicked: null };
 // Each stage plays its own theme: Stage 2 / Stage 3 supply their music factory in STAGE.music (2026-12-28).
 const music = (typeof STAGE.music === "function" ? STAGE.music : CFG.music)(createAudio);
 const musicPointer = { downOnButton: false };
+// ---------- Crimson voice lines (Stage 1 only) ----------
+// High: stage start, Simp CONSUME / LET THEM SIMP, Gorgon boss intro, victory (interrupt any line).
+// Medium: level-up pick, chest, evolution, gem magnet, blast (only when idle, ~2 s sim cooldown).
+// Low: kill callouts (25% seeded roll, ~6 s sim cooldown, only when idle).
+const VOICE_STAGE1 = !STAGE_SELECT_MODE && STAGE.id === "nave";
+const voice = createVoiceChannel({
+  stageId: STAGE.id, enabled: VOICE_STAGE1, volume: 0.9,
+  clock: () => voiceClock, rng: mulberry32((SEED ^ 0x5bd1e995) >>> 0),
+});
+voice.register("crimson", ["stage-start", "kill-1", "kill-2", "kill-3", "powerup-1", "powerup-2", "boss-intro", "victory", "simp-consume", "simp-summon"]);
+const CRIMSON_KILLS = ["kill-1", "kill-2", "kill-3"];
+const CRIMSON_POWERUPS = ["powerup-1", "powerup-2"];
+function voiceHigh(id) { if (VOICE_STAGE1) voice.high(id); }
+function voiceMedium() { if (VOICE_STAGE1) voice.medium(CRIMSON_POWERUPS); }
+function voiceKillCallout() { if (VOICE_STAGE1) voice.low(CRIMSON_KILLS, 0.25); }
+let voiceOverStopped = false;
+// Voice cooldowns use a clock that keeps counting fixed steps while level-up / Simp / pause screens freeze combat.time.
+let voiceClock = 0;
+let voiceSimpOverLevelUp = false;
+function voiceLifecycle(dt) {
+  if (!VOICE_STAGE1) return;
+  voiceClock += dt > 0 ? dt : 0;
+  voice.update();
+  if (mode === "over") { if (!voiceOverStopped) { voice.stop(); voiceOverStopped = true; } }
+  else voiceOverStopped = false;
+}
 // The engine pointer comes back in CSS pixels of the displayed canvas, so rescale it to the logical 960x540 view
 // (the canvas is scaled uniformly to fit the window / fullscreen).
 function levelUpPointer() {
@@ -2245,6 +2280,7 @@ function retryRun() {
   if (BOSS_PARAM === "final") spawnCrimsonGorgon({ preview: true, reason: "param" });
   metaResetRun();
   metaApplyVitality();
+  if (VOICE_STAGE1) { voice.reset(); voiceHigh("stage-start"); }
 }
 // A revive spot is safe when it is walkable floor, clear of every open pit (lip included) and off every spike grate.
 function reviveSpotSafe(x, y) {
@@ -3104,6 +3140,7 @@ function step(dt) {
   tick++;
   metaTick();
   music.update(mode, dt);
+  voiceLifecycle(dt);
   stepCombatInput();
   if (stepPauseMenu()) return;
   if (mode === "pause" || mode === "levelup" || mode === "over" || mode === "simp" || mode === "victory") return;
@@ -4070,6 +4107,7 @@ function chooseSimp(i) {
     sparkBurst(s.x, s.y - SIMP_CAPTIVE_H * 0.5, 18, ["#ff3a6a", "#c8102e", "#ff9ec4"], { speed: 150, life: 0.6 });
     ringFx(s.x, s.y, 10, 70, 0.45, "#ff3a6a", 3);
     simpState.lastChoice = { simp: s.id, choice: "consume", text };
+    voiceHigh("simp-consume");
   } else {
     s.fate = "ally";
     const b = SIMP_BUFFS[s.buff];
@@ -4078,10 +4116,13 @@ function chooseSimp(i) {
     popup(hero.x, hero.y - HERO_H - 8, "SIMP: " + b.name, "#ff9ec4");
     sparkBurst(ax, ay - SIMP_ALLY_H * 0.5, 14, ["#ff9ec4", "#e8c36a", "#ff3a6a"], { speed: 130, life: 0.55 });
     simpState.lastChoice = { simp: s.id, choice: "ally", buff: s.buff };
+    voiceHigh("simp-summon");
   }
   simpState.active = null;
   luPointer.clicked = null;
   mode = "play";
+  // A debug placement opened this Simp over a pending level-up screen: put the level-up back.
+  if (voiceSimpOverLevelUp) { voiceSimpOverLevelUp = false; if (combat.cards) mode = "levelup"; else if (combat.levelQueue > 0) openLevelUp(); }
 }
 // Simp choice layout: two gothic cards side by side, same frame style as the level-up cards.
 const SC_CARD = Object.freeze({ x0: 176, y: 104, w: 290, h: 344, gap: 28 });
@@ -9377,6 +9418,7 @@ if (STAGE_SELECT_MODE) {
   loop.on("logic", (e) => { step(e.dt); });
   loop.on("render", (e) => { render(e ? e.alpha : 1); });
   loop.start();
+  voiceHigh("stage-start");
 }).catch((err) => { mode = "error"; console.error("[booba survivors] fatal:", err); });
 
 // ======================= Display: fit the 960x540 logical view to the window + fullscreen (F / button) =======================
@@ -9428,6 +9470,7 @@ function rangeReport() {
 }
 if (typeof window !== "undefined") {
   window.__booba = {
+    voiceState() { return voice.state(); },
     metaState() { return metaStateSnapshot(); },
     pauseState() { return pauseStateSnapshot(); },
     lootState() { return lootStateSnapshot(); },
@@ -9633,7 +9676,7 @@ if (typeof window !== "undefined") {
       };
     },
     trapDefs() { return { spikes: SPIKE_TRAP_DEFS.map((d) => ({ ...d, walkable: isWalkableAt(d.x, d.y), room2: (roomAt(d.x, d.y) || {}).id })), darts: DART_TRAP_DEFS.map((d) => ({ ...d, walkable: isWalkableAt(d.x, d.y), room2: (roomAt(d.x, d.y) || {}).id, len: dartLaneEnd(d.x, d.y, d.dx, d.dy) })) }; },
-    placeHero(x, y) { hero.x = x; hero.y = y; hero.px = x; hero.py = y; hero.vx = 0; hero.vy = 0; cam.jumpTo(x, y - HERO_H * 0.35); return { x: hero.x, y: hero.y, walkable: isWalkableAt(x, y) }; },
+    placeHero(x, y) { hero.x = x; hero.y = y; hero.px = x; hero.py = y; hero.vx = 0; hero.vy = 0; cam.jumpTo(x, y - HERO_H * 0.35); if (VOICE_STAGE1 && mode === "levelup") { for (const s of captiveSimps) { if (!s.freed && Math.hypot(hero.x - s.x, hero.y - s.y) <= SIMP_RESCUE_R) { voiceSimpOverLevelUp = true; openSimpChoice(s); break; } } } return { x: hero.x, y: hero.y, walkable: isWalkableAt(x, y) }; },
     snapshot() {
       const st = loop.stats || {};
       const room = roomAt(hero.x, hero.y);
