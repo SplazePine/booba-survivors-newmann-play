@@ -2183,7 +2183,6 @@ function stepCombatInput() {
     return;
   }
   victoryPointer.clicked = null;
-  if (input.pressed("pause") && (mode === "play" || mode === "pause")) mode = mode === "play" ? "pause" : "play";
   if (DEBUG_TIERS && mode === "play") {
     for (let n = 1; n <= 3; n++) if (input.pressed("pick" + n)) applyForcedTier(n);
     for (let n = 4; n <= 6; n++) if (input.pressed("tier" + n)) applyForcedTier(n);
@@ -3105,6 +3104,7 @@ function step(dt) {
   metaTick();
   music.update(mode, dt);
   stepCombatInput();
+  if (stepPauseMenu()) return;
   if (mode === "pause" || mode === "levelup" || mode === "over" || mode === "simp" || mode === "victory") return;
   hero.px = hero.x; hero.py = hero.y;
   prevCamX = cam.x; prevCamY = cam.y;
@@ -3863,8 +3863,9 @@ function render(alpha) {
   drawLootNotice();
   if (mode !== "over") drawSimpHud();
   drawMusicButton();
+  drawPauseHudButton();
   if (mode === "levelup") drawLevelUpCards();
-  else if (mode === "pause") drawOverlayPanel("PAUSED", ["PRESS P OR ESC TO RESUME"], "#ffd166");
+  else if (mode === "pause") drawPauseMenu();
   else if (mode === "over") { drawDeathChoice(); }
   else if (mode === "victory") { drawVictoryOverlay(); }
   else if (mode === "simp") drawSimpChoice();
@@ -5266,6 +5267,7 @@ function stepCloister(dt) {
     }
     return;
   }
+  if (stepPauseMenu()) return;
   if (cloister.hitstopT > 0) {
     cloister.hitstopT = Math.max(0, cloister.hitstopT - dt);
     return;
@@ -5893,6 +5895,8 @@ function renderCloister(alpha) {
     else if (mode === "over") { drawCloisterDeathChoice(); }
     else if (mode === "simp") drawCloisterSimpChoice();
     else if (mode === "victory") { drawCloisterVictoryOverlay(); }
+    drawPauseHudButton();
+    if (mode === "pause") drawPauseMenu();
   });
   stats.frames++;
   stats.drawCount = draws;
@@ -7224,6 +7228,7 @@ function stepConservatory(dt) {
     }
     return;
   }
+  if (stepPauseMenu()) return;
   if (conservatoryRun.hitstopT > 0) {
     conservatoryRun.hitstopT = Math.max(0, conservatoryRun.hitstopT - dt);
     return;
@@ -7966,6 +7971,8 @@ function renderConservatory(alpha) {
     if (mode === "over") { drawDryaDeathChoice(); }
     if (mode === "simp") drawConservatorySimpChoice();
     if (mode === "victory") { drawConservatoryVictoryOverlay(); }
+    drawPauseHudButton();
+    if (mode === "pause") drawPauseMenu();
   });
   stats.frames++;
   stats.drawCount = draws;
@@ -9114,6 +9121,221 @@ function renderStageSelect() {
   stats.frames++;
 }
 
+
+// ======================= Pause Menu (2026-12-28) =======================
+// Escape / P (or the HUD [P] PAUSE hint) pauses active gameplay only (mode "play"). While mode === "pause" every stage's
+// step returns right after handling the menu input, so the timer, enemies, spawns, projectiles, hazards and damage stay frozen.
+// RESUME returns to the exact same state; RESTART STAGE uses the stage's own fresh-run retry; STAGE SELECT goes back to the menu.
+const pauseMenu = { sel: 0, hover: -1, downTarget: null, openedAtTick: 0 };
+const PAUSE_HUD_BTN = Object.freeze({ x: 690, y: 506, w: 104, h: 26 });
+const PAUSE_PANEL = Object.freeze({ x: 60, y: 18, w: 840, h: 480 });
+const PAUSE_ITEMS = Object.freeze([
+  Object.freeze({ id: "resume", label: "RESUME" }),
+  Object.freeze({ id: "restart", label: "RESTART STAGE" }),
+  Object.freeze({ id: "select", label: "STAGE SELECT" }),
+]);
+function pauseButtonRect(i) { return { x: 96 + i * 262, y: 428, w: 244, h: 42 }; }
+function pauseStageCard() { return STAGE_SELECT_CARDS.find((c) => c.id === STAGE.id) || STAGE_SELECT_CARDS[0]; }
+function pauseLevel() {
+  if (IS_CLOISTER) return cloister.xp ? cloister.xp.snapshot().level : 1;
+  if (IS_CONSERVATORY) return conservatoryRun.xp ? conservatoryRun.xp.snapshot().level : 1;
+  return xpSys.snapshot().level;
+}
+function pauseKills() { return IS_CLOISTER ? cloister.kills : IS_CONSERVATORY ? conservatoryRun.kills : combat.kills; }
+function pauseTimeText(t) { const s = Math.max(0, Math.floor(t)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function pauseWeapons() {
+  const out = [];
+  if (IS_CLOISTER) {
+    const order = (VESPERA_CFG && VESPERA_CFG.weaponOrder) || ["lance", "ring", "nova"];
+    const names = (VESPERA_CFG && VESPERA_CFG.tierNames) || {};
+    for (const id of order) {
+      const lv = cloisterWeaponLevel(id), tier = cloisterWeaponTier(id), evolved = cloisterWeaponEvolved(id);
+      out.push({ id, name: (names[id] && names[id][lv > 0 ? tier : 1]) || id.toUpperCase(), level: lv, evolved, owned: lv > 0 });
+    }
+    const passNames = { might: "ABSOLUTE ZERO", haste: "WINTER'S VEIL", magnet: "MIRROR RESONANCE", heart: "GLACIAL PLATE", ward: "CRYO WARD", permafrost: "PERMAFROST SIGIL" };
+    if (cloister.wp) for (const id of Object.keys(passNames)) { const lv = cloister.wp.getPassiveLevel(id) || 0; if (lv > 0) out.push({ id, name: passNames[id], level: lv, evolved: false, owned: true, passive: true }); }
+  } else if (IS_CONSERVATORY) {
+    const order = (DRYA_CFG && DRYA_CFG.weaponOrder) || ["whip", "seeds", "spores"];
+    const names = (DRYA_CFG && DRYA_CFG.tierNames) || {};
+    for (const id of order) {
+      const lv = dryaWeaponLevel(id), tier = dryaWeaponTier(id), evolved = dryaWeaponEvolved(id);
+      out.push({ id, name: (names[id] && names[id][lv > 0 ? tier : 1]) || id.toUpperCase(), level: lv, evolved, owned: lv > 0 });
+    }
+    const passNames = { sap: "LIVING SAP", growth: "WILD GROWTH", vines: "WINDRUNNER VINES", venom: "NIGHTSHADE VENOM", ward: "BRIAR WARD", barbs: "BARBED BRIARS", pollen: "GOLDEN POLLEN", bloom: "BLOOM CANOPY" };
+    if (conservatoryKit.wp) for (const id of Object.keys(passNames)) { const lv = conservatoryKit.wp.getPassiveLevel(id) || 0; if (lv > 0) out.push({ id, name: passNames[id], level: lv, evolved: false, owned: true, passive: true }); }
+  } else {
+    for (const id of ["cleave", "sigil", "bolt"]) {
+      const t = tierOf(id);
+      out.push({ id, name: TIER_NAMES[id][t > 0 ? t : 1], level: t > 0 ? wp.getWeaponLevel(id) : 0, evolved: t >= 6, owned: t > 0 });
+    }
+  }
+  return out;
+}
+function pauseSummary() {
+  const card = pauseStageCard();
+  const ranks = metaReadUpgrades();
+  return {
+    stage: card.title, heroine: card.heroine, stageId: STAGE.id,
+    level: pauseLevel(), time: +combat.time.toFixed(2), timeText: pauseTimeText(combat.time), kills: pauseKills(),
+    runGold: meta.runGold, bankGold: metaReadGold(),
+    weapons: pauseWeapons(),
+    upgrades: { vitality: ranks.vitality, might: ranks.might, swift: ranks.swift, magnet: ranks.magnet, wisdom: ranks.wisdom },
+  };
+}
+function pauseStateSnapshot() {
+  const buttons = {};
+  PAUSE_ITEMS.forEach((it, i) => { buttons[it.id] = pauseButtonRect(i); });
+  return {
+    mode, paused: mode === "pause", available: !STAGE_SELECT_MODE, selected: pauseMenu.sel,
+    time: +combat.time.toFixed(2), summary: STAGE_SELECT_MODE ? null : pauseSummary(), buttons,
+    hudButton: { ...PAUSE_HUD_BTN }, panel: { ...PAUSE_PANEL },
+  };
+}
+function pauseOpen() {
+  if (STAGE_SELECT_MODE || mode !== "play") return false;
+  mode = "pause";
+  pauseMenu.sel = 0; pauseMenu.hover = -1; pauseMenu.downTarget = null; pauseMenu.openedAtTick = tick;
+  luPointer.clicked = null;
+  return true;
+}
+function pauseResume() { if (mode !== "pause") return false; mode = "play"; pauseMenu.downTarget = null; luPointer.clicked = null; return true; }
+function pauseRestart() {
+  pauseMenu.downTarget = null; pauseMenu.sel = 0;
+  mode = "play";
+  if (IS_CLOISTER) retryCloisterRun();
+  else if (IS_CONSERVATORY) retryConservatoryRun();
+  else retryRun();
+  mode = "play";
+  return true;
+}
+function pauseActivate(i) {
+  const it = PAUSE_ITEMS[i];
+  if (!it) return;
+  if (it.id === "resume") pauseResume();
+  else if (it.id === "restart") pauseRestart();
+  else if (it.id === "select") navigateToStageSelect();
+}
+function pauseTargetAt(x, y) {
+  for (let i = 0; i < PAUSE_ITEMS.length; i++) if (ptInRect(x, y, pauseButtonRect(i))) return "btn" + i;
+  if (ptInRect(x, y, PAUSE_HUD_BTN)) return "hud";
+  return null;
+}
+// Called once per logic tick on each stage, after the pointer trackers. Returns true when the simulation must not advance.
+function stepPauseMenu() {
+  if (STAGE_SELECT_MODE) return false;
+  const p = levelUpPointer();
+  if (p.justDown) pauseMenu.downTarget = (mode === "pause" || mode === "play") ? pauseTargetAt(p.x, p.y) : null;
+  let released = null;
+  if (p.justUp) { const t = pauseMenu.downTarget; pauseMenu.downTarget = null; if (t && t === pauseTargetAt(p.x, p.y)) released = t; }
+  if (mode === "pause") {
+    if (input.pressed("pause")) { pauseResume(); return true; }
+    if (input.pressed("up")) pauseMenu.sel = (pauseMenu.sel + PAUSE_ITEMS.length - 1) % PAUSE_ITEMS.length;
+    if (input.pressed("down")) pauseMenu.sel = (pauseMenu.sel + 1) % PAUSE_ITEMS.length;
+    if (p.active) {
+      pauseMenu.hover = -1;
+      for (let i = 0; i < PAUSE_ITEMS.length; i++) if (ptInRect(p.x, p.y, pauseButtonRect(i))) pauseMenu.hover = i;
+    } else pauseMenu.hover = -1;
+    if (released && released.startsWith("btn")) { const i = Number(released.slice(3)); pauseMenu.sel = i; pauseActivate(i); return true; }
+    if (released === "hud") { pauseResume(); return true; }
+    if (input.pressed("confirm")) { pauseActivate(pauseMenu.sel); return true; }
+    return true;
+  }
+  if (mode === "play") {
+    if (released === "hud") { pauseOpen(); return true; }
+    if (input.pressed("pause")) { pauseOpen(); return true; }
+  }
+  return false;
+}
+function drawPauseHudButton() {
+  if (STAGE_SELECT_MODE || mode !== "play") return;
+  const b = PAUSE_HUD_BTN;
+  const p = levelUpPointer();
+  const hov = p.active && ptInRect(p.x, p.y, b);
+  drawRect(ctx, b.x, b.y, b.w, b.h, "rgba(12, 4, 8, 0.78)");
+  drawStrokeRect(ctx, b.x, b.y, b.w, b.h, { color: hov ? "#e8c36a" : "#8a6a2e", width: 1.5 });
+  // pause glyph: two gold bars
+  drawRect(ctx, b.x + 12, b.y + 7, 3.5, 12, "#e8c36a");
+  drawRect(ctx, b.x + 18.5, b.y + 7, 3.5, 12, "#e8c36a");
+  nameTag(ctx, b.x + 30, b.y + b.h / 2 + 1, "[P] PAUSE", "#e8c36a", { font: "bold 12px Georgia, serif", align: "left" });
+}
+function drawPauseMenu() {
+  if (mode !== "pause") return;
+  const P = PAUSE_PANEL;
+  const sm = pauseSummary();
+  drawRect(ctx, 0, 0, VIEW_W, VIEW_H, "rgba(4, 2, 4, 0.70)");
+  drawRect(ctx, P.x, P.y, P.w, P.h, "rgba(12, 6, 10, 0.97)");
+  drawStrokeRect(ctx, P.x, P.y, P.w, P.h, { color: "#c9a24a", width: 2.2 });
+  drawStrokeRect(ctx, P.x + 5, P.y + 5, P.w - 10, P.h - 10, { color: "rgba(201, 162, 74, 0.38)", width: 1 });
+  nameTag(ctx, VIEW_W / 2, 50, "PAUSED", "#ffe27a", { font: "bold 30px Georgia, serif" });
+  nameTag(ctx, VIEW_W / 2, 80, sm.stage + "   ·   " + sm.heroine, "#f2d49b", { font: "bold 15px Georgia, serif" });
+  drawRect(ctx, P.x + 30, 96, P.w - 60, 1.5, "rgba(201, 162, 74, 0.55)");
+  // Three columns: run stats | weapons | permanent upgrades
+  const cols = [84, 356, 628];
+  const colW = 248;
+  const heads = ["RUN STATS", "WEAPONS & EVOLUTIONS", "PERMANENT UPGRADES"];
+  for (let c = 0; c < 3; c++) {
+    drawRect(ctx, cols[c], 108, colW, 304, "rgba(20, 8, 13, 0.92)");
+    drawStrokeRect(ctx, cols[c], 108, colW, 304, { color: "#8a6a2e", width: 1.3 });
+    nameTag(ctx, cols[c] + colW / 2, 126, heads[c], "#c9a24a", { font: "bold 13px Georgia, serif" });
+    drawRect(ctx, cols[c] + 14, 140, colW - 28, 1, "rgba(201, 162, 74, 0.4)");
+  }
+  const statRows = [
+    ["STAGE", sm.stage.replace(/^THE /, "")],
+    ["HEROINE", sm.heroine],
+    ["LEVEL", String(sm.level)],
+    ["TIME", sm.timeText],
+    ["KILLS", String(sm.kills)],
+    ["GOLD (RUN)", String(sm.runGold)],
+    ["GOLD (TOTAL)", String(sm.bankGold)],
+  ];
+  statRows.forEach((r, i) => {
+    const y = 164 + i * 34;
+    nameTag(ctx, cols[0] + 16, y, r[0], "#d8bfa0", { font: "bold 12px Georgia, serif", align: "left" });
+    // Long stage names (OVERGROWN CONSERVATORY) use a smaller face so they never run into the STAGE label.
+    const vf = r[0] === "STAGE" && r[1].length > 14 ? "bold 11px Georgia, serif" : "bold 13px Georgia, serif";
+    nameTag(ctx, cols[0] + colW - 16, y, r[1], "#ffe27a", { font: vf, align: "right" });
+  });
+  const ws = sm.weapons.slice(0, 9);
+  ws.forEach((w, i) => {
+    const y = 160 + i * 28;
+    const x0 = cols[1];
+    if (!w.owned) {
+      nameTag(ctx, x0 + 16, y, w.name, "#7a6a58", { font: "bold 12px Georgia, serif", align: "left" });
+      nameTag(ctx, x0 + colW - 16, y, "LOCKED", "#6a5a4a", { font: "bold 11px Georgia, serif", align: "right" });
+      return;
+    }
+    nameTag(ctx, x0 + 16, y, w.name, w.passive ? "#d8bfa0" : "#f2d49b", { font: "bold 12px Georgia, serif", align: "left" });
+    nameTag(ctx, x0 + colW - 16, y, w.evolved ? "EVOLVED" : "LV " + w.level, w.evolved ? "#ff9fbe" : "#ffe27a", { font: "bold 12px Georgia, serif", align: "right" });
+  });
+  META_UPGRADES.forEach((u, i) => {
+    const y = 168 + i * 46;
+    const x0 = cols[2];
+    const rank = sm.upgrades[u.id] || 0;
+    const icon = IMG[u.icon];
+    drawRect(ctx, x0 + 12, y - 16, 32, 32, "#080408");
+    if (icon) {
+      const iw = icon.naturalWidth || icon.width, ih = icon.naturalHeight || icon.height;
+      const sc = Math.min(28 / iw, 28 / ih);
+      drawSprite(ctx, icon, x0 + 28, y, { w: iw * sc, h: ih * sc });
+    }
+    drawStrokeRect(ctx, x0 + 12, y - 16, 32, 32, { color: "#8a6a2e", width: 1 });
+    nameTag(ctx, x0 + 54, y - 7, u.name, rank > 0 ? "#ffe27a" : "#b8a488", { font: "bold 13px Georgia, serif", align: "left" });
+    nameTag(ctx, x0 + colW - 16, y - 7, "RANK " + rank + " / " + u.costs.length, rank > 0 ? "#ffe27a" : "#9a8a70", { font: "bold 11px Georgia, serif", align: "right" });
+    nameTag(ctx, x0 + 54, y + 9, rank > 0 ? "NOW " + u.desc(rank) : "NO BONUS", rank > 0 ? "#f2d49b" : "#7a6a58", { font: "11px Georgia, serif", align: "left" });
+  });
+  const ptr = levelUpPointer();
+  for (let i = 0; i < PAUSE_ITEMS.length; i++) {
+    const r = pauseButtonRect(i);
+    const sel = i === pauseMenu.sel;
+    const hov = ptr.active && ptInRect(ptr.x, ptr.y, r);
+    drawRect(ctx, r.x, r.y, r.w, r.h, sel || hov ? "#4a0e1e" : "#2b0712");
+    drawStrokeRect(ctx, r.x, r.y, r.w, r.h, { color: sel ? "#ffe27a" : hov ? "#e8c36a" : "#c9a24a", width: sel ? 2.4 : 1.6 });
+    if (sel) drawStrokeRect(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, { color: "rgba(255, 226, 122, 0.45)", width: 1 });
+    nameTag(ctx, r.x + r.w / 2, r.y + r.h / 2 + 1, PAUSE_ITEMS[i].label, sel || hov ? "#fff0b8" : "#ffe27a", { font: "bold 16px Georgia, serif" });
+  }
+  nameTag(ctx, VIEW_W / 2, 484, "UP / DOWN OR W / S TO CHOOSE   ·   ENTER / SPACE TO SELECT   ·   ESC / P TO RESUME", "#d8bfa0", { font: "11px Georgia, serif" });
+}
+
 // ======================= Boot =======================
 if (STAGE_SELECT_MODE) {
   loadAssets(STAGE_SELECT_ART).then((imgs) => {
@@ -9202,6 +9424,7 @@ function rangeReport() {
 if (typeof window !== "undefined") {
   window.__booba = {
     metaState() { return metaStateSnapshot(); },
+    pauseState() { return pauseStateSnapshot(); },
     lootState() { return lootStateSnapshot(); },
     lootSpawn(kind, x, y) { const k = String(kind); if (!["chest", "magnet", "blast"].includes(k)) return null; lootDropItem(k, Number(x), Number(y)); return loot.items[loot.items.length - 1].uid; },
     stageInfo() {

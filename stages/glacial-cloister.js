@@ -126,6 +126,11 @@ export const GLACIAL_CLOISTER = Object.freeze({
     // Pickups & Vespera Gothic Level-Up Card Strips
     gemGreen: "./assets/xp-gem-green.png",
     goldCoin: "./assets/gold-coin.png",
+    upgradeVitality: "./assets/upgrade-vitality.png",
+    upgradeMight: "./assets/upgrade-might.png",
+    upgradeSwift: "./assets/upgrade-swift.png",
+    upgradeMagnet: "./assets/upgrade-magnet.png",
+    upgradeWisdom: "./assets/upgrade-wisdom.png",
     treasureChest: "./assets/chest.png",
     magnetPickup: "./assets/magnet-pickup.png",
     blastPickup: "./assets/blast-pickup.png",
