@@ -3,6 +3,8 @@ const DR = (id, label, atSec, minLive, maxLive, cooldown, maxActiveByRole, respa
 });
 
 // Stage 3: The Overgrown Conservatory — declarative stage configuration.
+// Pure data + stage music factory; zero raw canvas, clock, RNG, or dynamic imports.
+import { createOvergrownConservatoryMusic } from "../audio/overgrown-conservatory-theme.js";
 // Mirrors GLACIAL_CLOISTER's schema so each layer (abyss, perimeter, hero combat kit & HUD, enemies,
 // traps, simps, enforcers, and Stage 3's boss) lights up step-by-step on top of the shared core.
 // Step 1 (2026-12-26): moss-obsidian conservatory stone floor + Drya + Wrought-Iron Briar Balustrade perimeter
@@ -547,5 +549,5 @@ export const OVERGROWN_CONSERVATORY = Object.freeze({
     captiveH: 92,
     allyH: 96,
   }),
-  music: null,      // Audio always done last per owner preference
+  music: createOvergrownConservatoryMusic,   // Stage 3 theme "Sunken Ziggurat Canopy" (2026-12-28)
 });

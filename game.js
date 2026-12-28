@@ -2094,7 +2094,8 @@ function stepCombat(dt) {
 // Level-up card click: the engine Input System v1.1 reports the pointer in canvas pixels (already scaled to the 960x540 view).
 // A click counts when the press started and ended on the level-up screen. Tracked only for UI, never read by the simulation.
 const luPointer = { downMode: null, clicked: null };
-const music = CFG.music(createAudio);
+// Each stage plays its own theme: Stage 2 / Stage 3 supply their music factory in STAGE.music (2026-12-28).
+const music = (typeof STAGE.music === "function" ? STAGE.music : CFG.music)(createAudio);
 const musicPointer = { downOnButton: false };
 // The engine pointer comes back in CSS pixels of the displayed canvas, so rescale it to the logical 960x540 view
 // (the canvas is scaled uniformly to fit the window / fullscreen).
@@ -5233,6 +5234,7 @@ function reviveCloisterRun() {
 function stepCloister(dt) {
   tick++;
   metaTick();
+  music.update(mode, dt);   // Stage 2 theme: start, M mute, pause suspend, level-up duck, game-over fade
   // Stage 2 never ran the pointer tracker, so card / death-screen clicks were never recorded.
   trackMusicPointer();
   trackLevelUpPointer();
@@ -5895,6 +5897,7 @@ function renderCloister(alpha) {
     else if (mode === "over") { drawCloisterDeathChoice(); }
     else if (mode === "simp") drawCloisterSimpChoice();
     else if (mode === "victory") { drawCloisterVictoryOverlay(); }
+    drawMusicButton();
     drawPauseHudButton();
     if (mode === "pause") drawPauseMenu();
   });
@@ -7198,6 +7201,7 @@ const conservatory = { floorTiles: 0 };
 function stepConservatory(dt) {
   tick++;
   metaTick();
+  music.update(mode, dt);   // Stage 3 theme: start, M mute, pause suspend, level-up duck, game-over fade
   trackMusicPointer();
   trackLevelUpPointer();
   if (mode === 'levelup') {
@@ -7971,6 +7975,7 @@ function renderConservatory(alpha) {
     if (mode === "over") { drawDryaDeathChoice(); }
     if (mode === "simp") drawConservatorySimpChoice();
     if (mode === "victory") { drawConservatoryVictoryOverlay(); }
+    drawMusicButton();
     drawPauseHudButton();
     if (mode === "pause") drawPauseMenu();
   });

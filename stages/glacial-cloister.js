@@ -1,4 +1,6 @@
 // Stage 2: The Glacial Cloister — declarative stage configuration.
+// Pure data + stage music factory; zero raw canvas, clock, RNG, or dynamic imports.
+import { createGlacialCloisterMusic } from "../audio/glacial-cloister-theme.js";
 // Mirrors SCARLET_NAVE's schema so each layer (abyss, perimeter, hero combat kit & HUD, enemies,
 // traps, simps, enforcers, and Stage 2's Gorgon sister) lights up step-by-step on top of the shared core.
 // Step 1 (2026-12-26): HD glacial tile floor + Vespera + obsidian-and-silver frost-lantern balustrade perimeter
@@ -581,5 +583,5 @@ export const GLACIAL_CLOISTER = Object.freeze({
     captiveH: 92,
     allyH: 96,
   }),
-  music: null,      // Audio always done last per owner preference
+  music: createGlacialCloisterMusic,   // Stage 2 theme "Frozen Cathedral Chasm" (2026-12-28)
 });
