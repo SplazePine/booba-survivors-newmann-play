@@ -128,3 +128,8 @@
 ## Canvas Menu & Focus-Navigation Widget (`ui-system`)
 **Requested:** 2026-12-27 (during Stage Select & Progression).
 **Why:** `ui-system-v3.1.js` currently focuses on DOM HTML string building (`renderDom`, `createInspector`, `createToasts`), whereas Booba Survivors' menus (Stage Select, Level-Up, Simp Choice, Death Choice, Victory) are rendered on the HD-scaled 960×540 canvas via Sprite System draw helpers so they scale uniformly in fullscreen. A declarative canvas menu / card-grid focus & hit-test helper in `ui-system` would let games build gothic multi-card menus with keyboard/pointer focus without hand-coding hit rects.
+
+## Treasure chests & rare pickups pass (2026-12-28)
+- **Map-wide magnet pull:** gameplay-presets `magneticPickup` only pulls pickups inside `pullRadius`, and the gem magnet needs to draw every XP gem and loose gold coin on the whole map. The magnet pull is stepped in `game.js` (`lootPullStep`) so gems fly in from any distance. A `pullRadius: Infinity` (or `mapWide: true`) option on `magneticPickup` would keep this inside the engine helper.
+- **Canvas reward notice:** UI System `createToasts` builds DOM toasts, while Booba Survivors draws its HUD on the HD canvas. The chest / pickup reward notice is a small canvas panel drawn with Sprite System `drawRect`, `drawStrokeRect` and `nameTag`. A canvas toast helper with fade timing would make short reward notices reusable.
+- **Chest / rare-drop table:** the engine has no drop-table helper for guaranteed drops (Enforcer chest) plus rare capped drops with a minimum gap. Drop rules and the seeded `mulberry32` stream live in `game.js`.

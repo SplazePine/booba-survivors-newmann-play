@@ -16,7 +16,7 @@ import {
   createSwarmDirector, createSpatialHashGrid, createPool,
   createWeaponProgression, resolveWeaponStats, resolveVisualProfile,
   stepBehaviors, hopBob, swingCurve,
-  createAudio, createSave,
+  createAudio, createSave, mulberry32,
   // Crimson combo animation (2026-12-25): sprite-mesh swing follow-through + hit recoil.
   createMeshGrid, resetMesh, drawDeformedSprite, applyHitRecoil, applySwingFollowThrough, applyBendSway, applyJellyBounce, applyCageOffsets, MESH_PRESETS,
   // Crimson socketed sword (?v=crimsonsockets1, 2026-12-26): Sprite Mesh Deformer v1.1 hand socket + Sprite System v2.8 socketed child.
@@ -121,6 +121,7 @@ function metaDropGold(e) {
 }
 function metaStepGold(dt) {
   meta.bob += dt;
+  lootStep(dt);
   if (mode !== "play" || !meta.drops.length) return;
   const pull = 120 * META.pickupMul;
   magneticPickup({ x: hero.x, y: hero.y - 18 }, meta.drops, { pullRadius: pull, collectRadius: 30, dt, accel: 900, maxSpeed: 520, removeCollected: false,
@@ -205,10 +206,244 @@ function metaEndRun() {
 function metaResetRun() {
   meta.runGold = 0; meta.bankedThisRun = 0; meta.drops.length = 0; meta.ended = false; meta.summary = null; meta.xpCarry = 0; meta.dmgCarry = 0;
   meta.smallKills = 0; meta.goldPopups = 0;
+  lootResetRun();
+}
+
+// ======================= Treasure Chests & Rare Pickups (2026-12-28) =======================
+// Each Enforcer kill drops one chest; walking over it opens it. If an evolution is available the chest grants that
+// evolution (through the weapon progression's own triggerEvolution, same rules as the level-up cards); otherwise it
+// grants one free level-up through the existing level-up card flow. Regular enemies occasionally drop a rare pickup:
+// a gem magnet (pulls in every XP gem and loose gold coin on the map) or a screen-clearing blast (kills regular enemies
+// on screen; Enforcers and Gorgons take only a small hit). Rare drops use their own engine seeded RNG (mulberry32) so the
+// existing spawn / heal / card RNG streams are untouched. Gold economy, upgrades and the Might carry are unchanged.
+const lootRng = mulberry32(((SEED >>> 0) ^ 0x5bd1e995) >>> 0);
+const LOOT_RARE_CHANCE = 0.012;       // per regular-enemy kill
+const LOOT_RARE_CAP = 6;              // at most this many rare pickups dropped per run
+const LOOT_RARE_MIN_GAP = 20;         // regular kills between two rare drops
+const LOOT_CHEST_RADIUS = 36;
+const LOOT_PICKUP_RADIUS = 30;
+const LOOT_MAGNET_SEC = 1.3;
+const LOOT_BLAST_REG_DMG = 60;        // regular enemies on screen: killed (or heavily damaged if very tough)
+const LOOT_BLAST_BIG_FRAC = 0.03;     // Enforcers / Gorgons: 3% of max HP ...
+const LOOT_BLAST_BIG_CAP = 40;        // ... capped, and never lethal
+const LOOT_NOTICE_SEC = 2.6;
+const loot = {
+  items: [], fx: [], bob: 0, uid: 0,
+  notice: null, noticeT: 0,
+  magnetT: 0,
+  chestsDropped: 0, chestsOpened: 0, rewards: 0, lastReward: null,
+  regularKills: 0, sinceRare: 999, rareDropped: 0, magnetsDropped: 0, blastsDropped: 0,
+  magnetsCollected: 0, blastsCollected: 0, blastHits: { regular: 0, big: 0 },
+};
+function lootResetRun() {
+  loot.items.length = 0; loot.fx.length = 0; loot.notice = null; loot.noticeT = 0; loot.magnetT = 0;
+  loot.chestsDropped = 0; loot.chestsOpened = 0; loot.rewards = 0; loot.lastReward = null;
+  loot.regularKills = 0; loot.sinceRare = 999; loot.rareDropped = 0; loot.magnetsDropped = 0; loot.blastsDropped = 0;
+  loot.magnetsCollected = 0; loot.blastsCollected = 0; loot.blastHits = { regular: 0, big: 0 };
+}
+function lootIsBig(e) { return !!(e && (e.enforcer || e.role === "final" || e.isBoss)); }
+function lootDropItem(kind, x, y) {
+  loot.items.push({ uid: ++loot.uid, kind, x, y, bob: (loot.uid * 1.9) % 6.28, age: 0 });
+}
+// The chest lands LOOT_CHEST_OFFSET px from the Enforcer's corpse, on walkable ground, so the XP gems it drops are not
+// picked up together with the chest (the chest reward stays a single reward).
+const LOOT_CHEST_OFFSET = 150;
+function lootChestSpot(x, y) {
+  for (const d of [LOOT_CHEST_OFFSET, 120, 180, 90]) {
+    for (const [dx, dy] of [[d, 0], [-d, 0], [0, d], [0, -d], [d * 0.7, d * 0.7], [-d * 0.7, d * 0.7], [d * 0.7, -d * 0.7], [-d * 0.7, -d * 0.7]]) {
+      const cx = x + dx, cy = y + dy;
+      try { if (isWalkableAt(cx, cy)) return { x: cx, y: cy }; } catch (err) { return { x: cx, y: cy }; }
+    }
+  }
+  return { x: x + LOOT_CHEST_OFFSET, y };
+}
+function lootOnKill(e) {
+  if (STAGE_SELECT_MODE || !e) return;
+  if (e.enforcer) { const spot = lootChestSpot(e.x, e.y); lootDropItem("chest", spot.x, spot.y); loot.chestsDropped++; return; }
+  if (e.role === "final" || e.isBoss) return;
+  loot.regularKills++; loot.sinceRare++;
+  if (loot.rareDropped >= LOOT_RARE_CAP || loot.sinceRare < LOOT_RARE_MIN_GAP) { lootRng(); return; }
+  if (lootRng() < LOOT_RARE_CHANCE) {
+    const kind = lootRng() < 0.5 ? "magnet" : "blast";
+    lootDropItem(kind, e.x, e.y - 4);
+    loot.rareDropped++; loot.sinceRare = 0;
+    if (kind === "magnet") loot.magnetsDropped++; else loot.blastsDropped++;
+  }
+}
+function lootWp() {
+  if (IS_CLOISTER) return cloister.wp;
+  if (IS_CONSERVATORY) return conservatoryKit.wp;
+  return wp;
+}
+function lootNotice(title, sub, color) { loot.notice = { title, sub: sub || "", color: color || "#ffe27a" }; loot.noticeT = LOOT_NOTICE_SEC; }
+function lootStageBanner(text) {
+  try {
+    if (IS_CLOISTER) cloisterBanner(text, 2.2);
+    else if (IS_CONSERVATORY) dryaBanner(text, 2.2);
+    else banner(text, 2.2);
+  } catch (err) { /* banner is cosmetic */ }
+}
+function lootGrantFreeLevel() {
+  if (IS_CLOISTER) { cloister.levelQueue++; if (cloister.levelQueue > 0 && !cloister.cards && mode === "play") openCloisterLevelUp(); }
+  else if (IS_CONSERVATORY) { conservatoryRun.levelQueue++; if (conservatoryRun.levelQueue > 0 && !conservatoryRun.cards && mode === "play") openDryaLevelUp(); }
+  else { combat.levelQueue++; if (combat.levelQueue > 0 && !combat.cards && mode === "play") openLevelUp(); }
+}
+function lootOpenChest(c) {
+  loot.chestsOpened++;
+  const w = lootWp();
+  let evo = null;
+  try { const el = w && typeof w.getEligibleEvolutions === "function" ? w.getEligibleEvolutions() : []; if (el && el.length) evo = el[0]; } catch (err) { evo = null; }
+  if (evo) {
+    let ok = false;
+    try { w.triggerEvolution(evo.id); ok = w.isEvolved(evo.baseWeapon); } catch (err) { ok = false; }
+    if (ok) {
+      loot.rewards++; loot.lastReward = { kind: "evolution", id: evo.id, name: evo.name || evo.id };
+      const nm = String(evo.name || evo.id).toUpperCase();
+      lootStageBanner("EVOLVED · " + nm);
+      lootNotice("CHEST OPENED", "EVOLUTION: " + nm, "#ffd166");
+      if (!IS_CLOISTER && !IS_CONSERVATORY) rebuildSigils();
+      return;
+    }
+  }
+  loot.rewards++; loot.lastReward = { kind: "levelup" };
+  lootNotice("CHEST OPENED", "FREE LEVEL-UP", "#ffe27a");
+  lootGrantFreeLevel();
+}
+function lootGemList() {
+  if (IS_CLOISTER) return cloister.gems.filter((g) => g.kind !== "heal");
+  if (IS_CONSERVATORY) return conservatoryRun.gems.filter((g) => g.kind !== "heal");
+  return gems;
+}
+function lootGemListAll() {
+  if (IS_CLOISTER) return cloister.gems;
+  if (IS_CONSERVATORY) return conservatoryRun.gems;
+  return gems;
+}
+function lootUseMagnet() {
+  loot.magnetsCollected++;
+  loot.magnetT = LOOT_MAGNET_SEC;
+  for (const g of lootGemListAll()) g.lootPull = true;
+  for (const g of meta.drops) g.lootPull = true;
+  lootNotice("GEM MAGNET", "ALL GEMS AND GOLD DRAWN IN", "#9eeeff");
+}
+function lootPullStep(dt) {
+  if (loot.magnetT <= 0) return;
+  loot.magnetT = Math.max(0, loot.magnetT - dt);
+  const tx = hero.x, ty = hero.y - 18;
+  const pull = (g) => {
+    if (!g.lootPull) return;
+    const dx = tx - g.x, dy = ty - g.y, d = Math.hypot(dx, dy);
+    if (d < 24) return;
+    const spd = 520 + d * 1.6;
+    const step = Math.min(d - 20, spd * dt);
+    g.x += (dx / d) * step; g.y += (dy / d) * step;
+  };
+  for (const g of lootGemListAll()) if (!g.collected) pull(g);
+  for (const g of meta.drops) if (!g.collected) pull(g);
+  if (loot.magnetT <= 0) { for (const g of lootGemListAll()) g.lootPull = false; for (const g of meta.drops) g.lootPull = false; }
+}
+function lootOnScreen(e) {
+  const vx = cam.x - VIEW_W / 2, vy = cam.y - VIEW_H / 2;
+  return e.x >= vx - 20 && e.x <= vx + VIEW_W + 20 && e.y >= vy - 20 && e.y <= vy + VIEW_H + 40;
+}
+function lootBlastDamage(e, amount, lethalOk) {
+  if (!e || e.dead || !(amount > 0)) return;
+  if (!lethalOk && e.hp - amount < 1) amount = Math.max(0, e.hp - 1);
+  if (!(amount > 0)) return;
+  if (IS_CLOISTER) damageCloisterEnemy(e, amount, e.x, e.y + 1, 0, "trap");
+  else if (IS_CONSERVATORY) damageDryaEnemy(e, amount, e.x, e.y + 1, 0, "trap");
+  else hurtEnemy(e, amount, 0, 0, "trap");
+}
+function lootUseBlast() {
+  loot.blastsCollected++;
+  loot.fx.push({ x: hero.x, y: hero.y - 20, t: 0, dur: 0.7 });
+  let killed = 0;
+  for (const e of enemies.slice()) {
+    if (e.dead || !lootOnScreen(e)) continue;
+    if (lootIsBig(e)) {
+      const amt = Math.max(1, Math.min(LOOT_BLAST_BIG_CAP, Math.round((e.maxHp || e.hp) * LOOT_BLAST_BIG_FRAC)));
+      lootBlastDamage(e, amt, false);
+      loot.blastHits.big++;
+    } else {
+      const before = e.hp;
+      const amt = Math.max(LOOT_BLAST_REG_DMG, Math.ceil(before * 0.6));
+      lootBlastDamage(e, amt, true);
+      loot.blastHits.regular++;
+      if (e.dead || e.hp < before) killed++;
+    }
+  }
+  lootNotice("SCREEN-CLEARING BLAST", "ENEMIES ON SCREEN STRUCK", "#ff8a6a");
+}
+function lootStep(dt) {
+  loot.bob += dt;
+  if (loot.noticeT > 0) { loot.noticeT -= dt; if (loot.noticeT <= 0) loot.notice = null; }
+  for (let i = loot.fx.length - 1; i >= 0; i--) { loot.fx[i].t += dt; if (loot.fx[i].t >= loot.fx[i].dur) loot.fx.splice(i, 1); }
+  if (mode !== "play") return;
+  lootPullStep(dt);
+  for (let i = loot.items.length - 1; i >= 0; i--) {
+    const it = loot.items[i];
+    it.age += dt;
+    const d = Math.hypot(hero.x - it.x, (hero.y - 10) - it.y);
+    const r = it.kind === "chest" ? LOOT_CHEST_RADIUS : LOOT_PICKUP_RADIUS;
+    if (d > r) continue;
+    loot.items.splice(i, 1);
+    if (it.kind === "chest") { lootOpenChest(it); if (mode !== "play") break; }
+    else if (it.kind === "magnet") lootUseMagnet();
+    else if (it.kind === "blast") { lootUseBlast(); if (mode !== "play") break; }
+  }
+}
+const LOOT_ART = Object.freeze({ chest: "treasureChest", magnet: "magnetPickup", blast: "blastPickup" });
+const LOOT_SIZE = Object.freeze({ chest: 46, magnet: 40, blast: 38 });
+function drawLootItems(vx, vy) {
+  for (const it of loot.items) {
+    const img = IMG[LOOT_ART[it.kind]];
+    if (!img) continue;
+    if (!inView(it.x - 40, it.y - 60, it.x + 40, it.y + 20, vx, vy, 40)) continue;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const h = LOOT_SIZE[it.kind];
+    const bob = bobOffset(loot.bob * 3 + it.bob, 1, 3);
+    const pulse = it.kind === "chest" ? 1 : 1 + 0.05 * Math.sin(loot.bob * 5 + it.bob);
+    drawSprite(ctx, img, it.x, it.y - h * 0.45 + bob, { h: h * pulse, w: h * pulse * (iw / ih) });
+  }
+  const fx = IMG.blastFx;
+  for (const f of loot.fx) {
+    if (!fx) continue;
+    const p = clamp(f.t / f.dur, 0, 1);
+    const size = lerp(160, 1180, Math.sqrt(p));
+    drawSprite(ctx, fx, f.x, f.y, { w: size, h: size, alpha: Math.max(0, 1 - p * p) });
+  }
+}
+const LOOT_NOTICE_RECT = Object.freeze({ x: 300, y: 432, w: 360, h: 50 });
+function drawLootNotice() {
+  if (!loot.notice || loot.noticeT <= 0 || mode === "levelup") return;
+  const r = LOOT_NOTICE_RECT;
+  const a = Math.min(1, loot.noticeT / 0.4, (LOOT_NOTICE_SEC - loot.noticeT) / 0.2 + 0.001);
+  const img = loot.lastReward && loot.notice.title === "CHEST OPENED" ? IMG.treasureChest : null;
+  drawRect(ctx, r.x, r.y, r.w, r.h, "rgba(9, 4, 9, " + (0.84 * a).toFixed(3) + ")");
+  drawStrokeRect(ctx, r.x, r.y, r.w, r.h, { color: "#c9a24a", width: 1.4 });
+  nameTag(ctx, r.x + r.w / 2, r.y + 17, loot.notice.title, loot.notice.color, { font: "bold 15px Georgia, serif" });
+  nameTag(ctx, r.x + r.w / 2, r.y + 36, loot.notice.sub, "#f2e2c4", { font: "bold 12px Georgia, serif" });
+}
+function lootStateSnapshot() {
+  const gl = lootGemList();
+  return {
+    items: loot.items.map((it) => ({ uid: it.uid, kind: it.kind, x: +it.x.toFixed(1), y: +it.y.toFixed(1) })),
+    chests: loot.items.filter((it) => it.kind === "chest").map((it) => ({ uid: it.uid, x: +it.x.toFixed(1), y: +it.y.toFixed(1) })),
+    chestsDropped: loot.chestsDropped, chestsOpened: loot.chestsOpened, rewards: loot.rewards, lastReward: loot.lastReward,
+    rareDropped: loot.rareDropped, magnetsDropped: loot.magnetsDropped, blastsDropped: loot.blastsDropped,
+    magnetsCollected: loot.magnetsCollected, blastsCollected: loot.blastsCollected, magnetT: +loot.magnetT.toFixed(2),
+    blastHits: { ...loot.blastHits }, notice: loot.notice ? { ...loot.notice } : null, noticeRect: { ...LOOT_NOTICE_RECT },
+    gems: gl.filter((g) => !g.collected).map((g, i) => { if (!g.lootUid) g.lootUid = "g" + (++loot.uid); return { uid: g.lootUid, x: +g.x.toFixed(1), y: +g.y.toFixed(1) }; }),
+    gold: meta.drops.filter((g) => !g.collected).map((g) => { if (!g.lootUid) g.lootUid = "c" + (++loot.uid); return { uid: g.lootUid, x: +g.x.toFixed(1), y: +g.y.toFixed(1), value: g.value }; }),
+    enemies: enemies.filter((e) => !e.dead).map((e) => ({ id: e.id, role: e.role, big: lootIsBig(e), enforcer: !!e.enforcer, x: +e.x.toFixed(1), y: +e.y.toFixed(1), hp: e.hp, maxHp: e.maxHp })),
+    eligibleEvolutions: (() => { try { const w = lootWp(); return w ? w.getEligibleEvolutions().map((r) => r.id) : []; } catch (err) { return []; } })(),
+  };
 }
 // Called once per logic tick on every stage: banks gold exactly once per ending, applies vitality on a fresh run.
 function metaTick() {
   if (STAGE_SELECT_MODE) return;
+  // Gem magnet pull runs here (once per tick on every stage) so it keeps drawing gems in while a level-up screen pauses the stage.
+  if (loot.magnetT > 0 && mode === "levelup") lootPullStep(1 / 60);
   if (mode === "over" || mode === "victory") {
     if (!meta.ended) metaEndRun();
     else metaBankRun();
@@ -1374,6 +1609,7 @@ function killEnemy(e) {
   e.dead = true; e.dying = 0.22;
   combat.kills++;
   metaDropGold(e);
+  lootOnKill(e);
   sparkBurst(e.x, e.y - e.info.h * 0.4, e.isBoss ? 22 : 8, ["#ff4d6d", "#a30f2c", "#6e0b1e"], { speed: 120, life: 0.55, grav: -40, up: 30 });
   if (e.xp > 0) dropGem(e.x, e.y, e.xp);
   if (e.isBoss) { for (let i = 0; i < 4; i++) dropGem(e.x + (E.rng() - 0.5) * 60, e.y + (E.rng() - 0.5) * 40, 5); dropHeal(e.x, e.y); }
@@ -3613,6 +3849,7 @@ function render(alpha) {
     drawBoltList();
     drawTrapDarts();
     drawFxLite();
+    drawLootItems(vx, vy);
   });
   drawPopups(ctx, popupScreen, { font: "bold 14px Georgia, serif", stroke: "#1a0509", rise: 34 });
   popupScreen.length = 0;
@@ -3623,6 +3860,7 @@ function render(alpha) {
   drawSimpDots();
   drawCombatHud();
   drawMetaGoldHud();
+  drawLootNotice();
   if (mode !== "over") drawSimpHud();
   drawMusicButton();
   if (mode === "levelup") drawLevelUpCards();
@@ -4407,6 +4645,7 @@ function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
     e.dead = true;
     cloister.kills++;
     metaDropGold(e);
+  lootOnKill(e);
     spawnCloisterFrostBurst(e.x, e.y - e.info.h * 0.45, 15, 1.3);
     // Drop XP gem (and occasional Frost Elixir heal chalice)
     const xpVal = e.info.xp || 1;
@@ -5637,6 +5876,7 @@ function renderCloister(alpha) {
       drawCloisterOrbs(a, vx, vy);
       drawCloisterMotes(vx, vy);
       drawCloisterTrapDarts(a, vx, vy);
+      drawLootItems(vx, vy);
       if (cloister.popups.length) drawPopups(ctx, cloister.popups);
     });
     drawCloisterMinimap(hx, hy);
@@ -5645,6 +5885,7 @@ function renderCloister(alpha) {
     if (CL_BOSS_CFG) drawCloisterBossDots();
     drawCloisterHud();
     drawMetaGoldHud();
+  drawLootNotice();
     drawCloisterEnforcerHudBar();
     if (CL_BOSS_CFG) drawCloisterBossHudBar();
     if (mode !== "over") drawCloisterSimpHud();
@@ -7252,6 +7493,7 @@ function damageDryaEnemy(e, dmg, fromX, fromY, knockback, src) {
     e.dead = true;
     conservatoryRun.kills++;
     metaDropGold(e);
+  lootOnKill(e);
     spawnDryaBurst(e.x, e.y - hh * 0.45, 15, 1.3);
     const xpVal = (e.info && e.info.xp) || 1;
     const gemKey = xpVal >= 5 ? 'gemGold' : xpVal >= 2 ? 'gemPurple' : 'gemGreen';
@@ -7707,10 +7949,12 @@ function renderConservatory(alpha) {
       drawConservatoryOrbs(a, vx, vy);
       drawDryaMotes();
       drawConservatoryTrapDarts(a, vx, vy);
+      drawLootItems(vx, vy);
       if (conservatoryRun.popups.length) drawPopups(ctx, conservatoryRun.popups);
     });
     drawConservatoryHud();
     drawMetaGoldHud();
+  drawLootNotice();
     drawConservatoryMinimap(hx, hy);
     drawConservatorySimpDots();
     if (CV_ENF_CFG) drawConservatoryEnforcerDots();
@@ -8958,6 +9202,8 @@ function rangeReport() {
 if (typeof window !== "undefined") {
   window.__booba = {
     metaState() { return metaStateSnapshot(); },
+    lootState() { return lootStateSnapshot(); },
+    lootSpawn(kind, x, y) { const k = String(kind); if (!["chest", "magnet", "blast"].includes(k)) return null; lootDropItem(k, Number(x), Number(y)); return loot.items[loot.items.length - 1].uid; },
     stageInfo() {
       const f = IS_CLOISTER ? (HD_SRC.floorCloisterHd || IMG.floorCloisterHd) : (HD_SRC.floorStoneA || IMG.floorStoneA);
       const h = IS_CLOISTER ? IMG.vespera : null;

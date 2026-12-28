@@ -1,7 +1,7 @@
 {
   "format": "sprite-maker-recipe/1",
   "name": "booba-survivors-assets",
-  "note": "Booba Survivors assets: hero adopted from Splaze's crimson-blade-v4-nobg.png; enemies and bosses cut via Critter Maker v1.2; static props, pickups and VFX cut from their raw sources via Sprite Maker v1.2 cutProp; all processed via Sprite Maker v1.2. Section 4 art pass: 7 level-up card portraits generated with Grok Imagine (grok-imagine-image), cropped and box-resized to 432x324 via Sprite Maker v1.2. v2 (Splaze: bigger booba) regenerated all 7 portraits. Section 4 animated cards: the 7 still card portraits were replaced by 7 animated strips extracted from Grok Imagine Video (grok-imagine-video) loops, adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame. Chapter II Vespera art pack: hero sprite, animated profile strip and 6 animated ice weapon/evolution card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Stage 2 Glacial Cloister: ice floor, crystal obelisk, frost lantern, frost-rune seal and 3 animated Vespera ice passive card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Chapter II Frostspire Conclave roster: 6 enemy/boss sprites (Rime-Husk Thrall, Glacial Golem, Mirror-Seer, Shardslayer, High Cryo-Warden, The Mirror Queen) generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp + trim and adopted via Sprite Maker v1.2. Stage 3 Overgrown Conservatory: moss-veined glasshouse floor, briar pillar, spore lantern and World-Root seal generated with Grok Imagine image generation (built-in generator after the xAI API returned a 403 credit limit), cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. Chapter III Blighted Order roster: 6 enemy/boss sprites (Blight-Spore Husk, Ironbark Hulk, Venom-Bloom Acolyte, Razor-Mantis Stalker, High Rot-Alchemist, The Rot-Mother) generated with built-in image generator, cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. v1.9 polish: Crimson Scarlet Nave dedicated gothic wall, breakable barricade and pillar tiles generated with the built-in image generator and processed via Sprite Maker v1.2. Velvet stanchions (Splaze picked Option 3: antique gold gothic museum stanchions + sagging crimson velvet ropes): 3 Grok Imagine sprites on pure black (built-in generator) cut via Sprite Maker v1.2 cutProp (black background, tolerance 6, feather 6, interior holes kept) + trim; rope-only spans cropped from the horizontal and vertical segment sources via Sprite Maker crop + cutProp so each post is placed once with no double-post seams. Conservatory pack/receipt/lock adopt steps marked text:true so the recipe replays. Enforcer pass: Iron Golem Enforcer and shattered abyss pit crater generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp on pure black (exterior-only flood, cleanHoles false so the pit's black shaft stays opaque) + trim and adopted via Sprite Maker v1.2. Trap pass (2026-12-25): 5 Scarlet Nave trap sprites (spike grate idle / warn / active, gargoyle dart emitter, gothic dart bolt) generated with Grok Imagine (built-in GenerateImage) and cut out via Sprite Maker v1.2 cutProp + trim. Gold abyss pass (2026-12-25): parallax gold treasure hoard tile generated with Grok Imagine (built-in GenerateImage) and made seamless via Sprite Maker v1.2 seamless offset-crossfade; Iron Golem crater with gold peeking below generated with Grok Imagine as an edit of the crater source and cut via cutProp + trim; carved slate stone underside ledge generated with Grok Imagine and cropped via Sprite Maker crop. Gold abyss v2 depth pass (2026-12-25): high-altitude coin-sea base (offset-crossfade seamless) plus three cut treasure landmark clusters. Long-spike pass (2026-12-25): a Grok Imagine row of long dark iron spikes with crimson tips (built-in GenerateImage) cut via Sprite Maker v1.2 cutProp + trim; game.js draws it in two rows rising out of the stationary idle grate while a spike trap is active. One long spike is cropped from that row via Sprite Maker crop + cutProp + trim and drawn as individual tall blades. Simps pass (2026-12-25): captive Simp and freed Simp companion sprites generated with Grok Imagine (built-in GenerateImage) on flat white, cut via Sprite Maker v1.2 cutProp + trim + defringe; two animated Simp choice card strips (Consume, Let Them Simp) extracted from Grok Imagine Video loops (12 frames of 480x360, 5760x360) and adopted via Sprite Maker v1.2. Stage 3 Simp cards bounce (2026-12-27): the two Briarbound Simp rescue card strips were replaced by the bouncier animation Splaze approved (stage3-simp-cards-v2.gif), adopted via Sprite Maker v1.2. Stage 3 Conservatory Enforcers (2026-12-27): Rootbreaker Colossus, Verdant Cantor and the root-torn sinkhole pit generated with Grok Imagine (built-in GenerateImage), cut out via Sprite Maker v1.2 cutProp + trim and adopted via Sprite Maker v1.2. Permanent upgrades pass (2026-12-28): gold coin and five upgrade icons (Vitality, Might, Swift, Magnet, Wisdom) generated with Grok Imagine (built-in GenerateImage) on flat magenta, cut via Sprite Maker v1.2 cutProp (tolerance 90, feather 50, despill true, cleanHoles true) + trim.",
+  "note": "Booba Survivors assets: hero adopted from Splaze's crimson-blade-v4-nobg.png; enemies and bosses cut via Critter Maker v1.2; static props, pickups and VFX cut from their raw sources via Sprite Maker v1.2 cutProp; all processed via Sprite Maker v1.2. Section 4 art pass: 7 level-up card portraits generated with Grok Imagine (grok-imagine-image), cropped and box-resized to 432x324 via Sprite Maker v1.2. v2 (Splaze: bigger booba) regenerated all 7 portraits. Section 4 animated cards: the 7 still card portraits were replaced by 7 animated strips extracted from Grok Imagine Video (grok-imagine-video) loops, adopted via Sprite Maker v1.2; game.js ping-pongs the 12 frames with drawSpriteFrame. Chapter II Vespera art pack: hero sprite, animated profile strip and 6 animated ice weapon/evolution card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Stage 2 Glacial Cloister: ice floor, crystal obelisk, frost lantern, frost-rune seal and 3 animated Vespera ice passive card strips generated with Grok Imagine (grok-imagine-image + grok-imagine-video) and adopted via Sprite Maker v1.2. Chapter II Frostspire Conclave roster: 6 enemy/boss sprites (Rime-Husk Thrall, Glacial Golem, Mirror-Seer, Shardslayer, High Cryo-Warden, The Mirror Queen) generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp + trim and adopted via Sprite Maker v1.2. Stage 3 Overgrown Conservatory: moss-veined glasshouse floor, briar pillar, spore lantern and World-Root seal generated with Grok Imagine image generation (built-in generator after the xAI API returned a 403 credit limit), cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. Chapter III Blighted Order roster: 6 enemy/boss sprites (Blight-Spore Husk, Ironbark Hulk, Venom-Bloom Acolyte, Razor-Mantis Stalker, High Rot-Alchemist, The Rot-Mother) generated with built-in image generator, cut out via Sprite Maker v1.2 cut-prop and adopted via Sprite Maker v1.2. v1.9 polish: Crimson Scarlet Nave dedicated gothic wall, breakable barricade and pillar tiles generated with the built-in image generator and processed via Sprite Maker v1.2. Velvet stanchions (Splaze picked Option 3: antique gold gothic museum stanchions + sagging crimson velvet ropes): 3 Grok Imagine sprites on pure black (built-in generator) cut via Sprite Maker v1.2 cutProp (black background, tolerance 6, feather 6, interior holes kept) + trim; rope-only spans cropped from the horizontal and vertical segment sources via Sprite Maker crop + cutProp so each post is placed once with no double-post seams. Conservatory pack/receipt/lock adopt steps marked text:true so the recipe replays. Enforcer pass: Iron Golem Enforcer and shattered abyss pit crater generated with Grok Imagine (grok-imagine-image), cut out via Sprite Maker v1.2 cutProp on pure black (exterior-only flood, cleanHoles false so the pit's black shaft stays opaque) + trim and adopted via Sprite Maker v1.2. Trap pass (2026-12-25): 5 Scarlet Nave trap sprites (spike grate idle / warn / active, gargoyle dart emitter, gothic dart bolt) generated with Grok Imagine (built-in GenerateImage) and cut out via Sprite Maker v1.2 cutProp + trim. Gold abyss pass (2026-12-25): parallax gold treasure hoard tile generated with Grok Imagine (built-in GenerateImage) and made seamless via Sprite Maker v1.2 seamless offset-crossfade; Iron Golem crater with gold peeking below generated with Grok Imagine as an edit of the crater source and cut via cutProp + trim; carved slate stone underside ledge generated with Grok Imagine and cropped via Sprite Maker crop. Gold abyss v2 depth pass (2026-12-25): high-altitude coin-sea base (offset-crossfade seamless) plus three cut treasure landmark clusters. Long-spike pass (2026-12-25): a Grok Imagine row of long dark iron spikes with crimson tips (built-in GenerateImage) cut via Sprite Maker v1.2 cutProp + trim; game.js draws it in two rows rising out of the stationary idle grate while a spike trap is active. One long spike is cropped from that row via Sprite Maker crop + cutProp + trim and drawn as individual tall blades. Simps pass (2026-12-25): captive Simp and freed Simp companion sprites generated with Grok Imagine (built-in GenerateImage) on flat white, cut via Sprite Maker v1.2 cutProp + trim + defringe; two animated Simp choice card strips (Consume, Let Them Simp) extracted from Grok Imagine Video loops (12 frames of 480x360, 5760x360) and adopted via Sprite Maker v1.2. Stage 3 Simp cards bounce (2026-12-27): the two Briarbound Simp rescue card strips were replaced by the bouncier animation Splaze approved (stage3-simp-cards-v2.gif), adopted via Sprite Maker v1.2. Stage 3 Conservatory Enforcers (2026-12-27): Rootbreaker Colossus, Verdant Cantor and the root-torn sinkhole pit generated with Grok Imagine (built-in GenerateImage), cut out via Sprite Maker v1.2 cutProp + trim and adopted via Sprite Maker v1.2. Permanent upgrades pass (2026-12-28): gold coin and five upgrade icons (Vitality, Might, Swift, Magnet, Wisdom) generated with Grok Imagine (built-in GenerateImage) on flat magenta, cut via Sprite Maker v1.2 cutProp (tolerance 90, feather 50, despill true, cleanHoles true) + trim. Treasure chests and rare pickups pass (2026-12-28): treasure chest, gem magnet pickup, blast pickup and blast effect generated with Grok Imagine (built-in GenerateImage) on flat magenta, cut via Sprite Maker v1.2 cutProp (tolerance 90, feather 50, despill true, cleanHoles true) + trim.",
   "sources": [
     {
       "id": "src.hero",
@@ -1665,6 +1665,30 @@
       "path": "sources/upgrade-wisdom-raw.jpg",
       "sha256": "fa4fbe1a8d8aa8d504e736aa66005f8e654d8f99e7935c7b0748e671378a34b2",
       "description": "Grok Imagine (built-in GenerateImage) Wisdom upgrade icon: antique tome with gold filigree and emerald gem, isolated on flat solid magenta chroma-key background; cut via Sprite Maker v1.2 cutProp (tolerance 90, feather 50, despill true, cleanHoles true) + trim"
+    },
+    {
+      "id": "src.treasureChest",
+      "path": "sources/chest-raw.jpg",
+      "sha256": "5fbb4ac5f3b2aa1a76421c525e221ec82e472a6a573e177d74085af6eb91a559",
+      "description": "Grok Imagine (built-in GenerateImage) gothic treasure chest with gold bands and ruby lock, Enforcer chest drop, isolated on flat solid magenta chroma-key background; cut via Sprite Maker v1.2 cutProp (tolerance 90, feather 50, despill true, cleanHoles true) + trim"
+    },
+    {
+      "id": "src.magnetPickup",
+      "path": "sources/magnet-pickup-raw.jpg",
+      "sha256": "814bd94de9b1d7c2a4a4d42c069b88917c43f2ccfbdbf289cdb5fce77f9228c4",
+      "description": "Grok Imagine (built-in GenerateImage) gem magnet rare pickup: ornate gold horseshoe magnet holding emerald and violet soul gems, isolated on flat solid magenta chroma-key background; cut via Sprite Maker v1.2 cutProp (tolerance 90, feather 50, despill true, cleanHoles true) + trim"
+    },
+    {
+      "id": "src.blastPickup",
+      "path": "sources/blast-pickup-raw.jpg",
+      "sha256": "20d406c1df78c079a3c3439a7a8b75a06f797ef50b4fe428879a18585d412949",
+      "description": "Grok Imagine (built-in GenerateImage) screen-clearing blast rare pickup: obsidian reliquary orb in gold filigree with crimson core, isolated on flat solid magenta chroma-key background; cut via Sprite Maker v1.2 cutProp (tolerance 90, feather 50, despill true, cleanHoles true) + trim"
+    },
+    {
+      "id": "src.blastFx",
+      "path": "sources/blast-fx-raw.jpg",
+      "sha256": "3e82facfcf8ba2afeec64a147a0397186891fd5445b3d3ba2ee4bbd67a89b77d",
+      "description": "Grok Imagine (built-in GenerateImage) screen-clearing blast effect: circular crimson and gold shockwave, isolated on flat solid magenta chroma-key background; cut via Sprite Maker v1.2 cutProp (tolerance 90, feather 50, despill true, cleanHoles true) + trim"
     }
   ],
   "steps": [
@@ -7273,6 +7297,146 @@
         "padding": 2,
         "alphaMin": 8
       }
+    },
+    {
+      "id": "decode.treasureChest",
+      "op": "decode",
+      "in": [
+        "src.treasureChest"
+      ],
+      "out": "treasureChest.dec"
+    },
+    {
+      "id": "cutProp.treasureChest",
+      "op": "cutProp",
+      "in": [
+        "treasureChest.dec"
+      ],
+      "out": "treasureChest.cut",
+      "params": {
+        "tolerance": 90,
+        "feather": 50,
+        "despill": true,
+        "cleanHoles": true,
+        "padding": 2
+      }
+    },
+    {
+      "id": "trim.treasureChest",
+      "op": "trim",
+      "in": [
+        "treasureChest.cut"
+      ],
+      "out": "treasureChest",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.magnetPickup",
+      "op": "decode",
+      "in": [
+        "src.magnetPickup"
+      ],
+      "out": "magnetPickup.dec"
+    },
+    {
+      "id": "cutProp.magnetPickup",
+      "op": "cutProp",
+      "in": [
+        "magnetPickup.dec"
+      ],
+      "out": "magnetPickup.cut",
+      "params": {
+        "tolerance": 90,
+        "feather": 50,
+        "despill": true,
+        "cleanHoles": true,
+        "padding": 2
+      }
+    },
+    {
+      "id": "trim.magnetPickup",
+      "op": "trim",
+      "in": [
+        "magnetPickup.cut"
+      ],
+      "out": "magnetPickup",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.blastPickup",
+      "op": "decode",
+      "in": [
+        "src.blastPickup"
+      ],
+      "out": "blastPickup.dec"
+    },
+    {
+      "id": "cutProp.blastPickup",
+      "op": "cutProp",
+      "in": [
+        "blastPickup.dec"
+      ],
+      "out": "blastPickup.cut",
+      "params": {
+        "tolerance": 90,
+        "feather": 50,
+        "despill": true,
+        "cleanHoles": true,
+        "padding": 2
+      }
+    },
+    {
+      "id": "trim.blastPickup",
+      "op": "trim",
+      "in": [
+        "blastPickup.cut"
+      ],
+      "out": "blastPickup",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
+    },
+    {
+      "id": "decode.blastFx",
+      "op": "decode",
+      "in": [
+        "src.blastFx"
+      ],
+      "out": "blastFx.dec"
+    },
+    {
+      "id": "cutProp.blastFx",
+      "op": "cutProp",
+      "in": [
+        "blastFx.dec"
+      ],
+      "out": "blastFx.cut",
+      "params": {
+        "tolerance": 90,
+        "feather": 50,
+        "despill": true,
+        "cleanHoles": true,
+        "padding": 2
+      }
+    },
+    {
+      "id": "trim.blastFx",
+      "op": "trim",
+      "in": [
+        "blastFx.cut"
+      ],
+      "out": "blastFx",
+      "params": {
+        "padding": 2,
+        "alphaMin": 8
+      }
     }
   ],
   "outputs": [
@@ -8739,6 +8903,26 @@
     {
       "file": "assets/upgrade-wisdom.png",
       "from": "upgradeWisdom",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/chest.png",
+      "from": "treasureChest",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/magnet-pickup.png",
+      "from": "magnetPickup",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/blast-pickup.png",
+      "from": "blastPickup",
+      "kind": "generated"
+    },
+    {
+      "file": "assets/blast-fx.png",
+      "from": "blastFx",
       "kind": "generated"
     }
   ],
