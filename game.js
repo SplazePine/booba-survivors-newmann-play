@@ -363,6 +363,7 @@ function lootUseBlast() {
   loot.blastsCollected++;
   loot.fx.push({ x: hero.x, y: hero.y - 20, t: 0, dur: 0.7 });
   let killed = 0;
+  if (VOICE_STAGE2) { cloisterBlastVoice = true; cloisterBlastKills = 0; }
   for (const e of enemies.slice()) {
     if (e.dead || !lootOnScreen(e)) continue;
     if (lootIsBig(e)) {
@@ -378,6 +379,12 @@ function lootUseBlast() {
     }
   }
   voiceMedium();
+  if (VOICE_STAGE2) {
+    cloisterBlastVoice = false;
+    // The pickup's medium line takes precedence over low-priority calls for its own kills.
+    for (let k = 0; k < cloisterBlastKills && !voice.busy(); k++) voice.low(VESPERA_KILLS, 0.25);
+    cloisterBlastKills = 0;
+  }
   lootNotice("SCREEN-CLEARING BLAST", "ENEMIES ON SCREEN STRUCK", "#ff8a6a");
 }
 function lootStep(dt) {
@@ -662,9 +669,11 @@ function stageSelectUrl() {
   return u.toString();
 }
 function navigateToStage(stageId) {
+  if (VOICE_ENABLED) voice.stop();
   if (typeof location !== "undefined" && location.assign) location.assign(stageLaunchUrl(stageId));
 }
 function navigateToStageSelect() {
+  if (VOICE_ENABLED) voice.stop();
   if (typeof location !== "undefined" && location.assign) location.assign(stageSelectUrl());
 }
 function ptInRect(x, y, r) {
@@ -2106,27 +2115,39 @@ const luPointer = { downMode: null, clicked: null };
 // Each stage plays its own theme: Stage 2 / Stage 3 supply their music factory in STAGE.music (2026-12-28).
 const music = (typeof STAGE.music === "function" ? STAGE.music : CFG.music)(createAudio);
 const musicPointer = { downOnButton: false };
-// ---------- Crimson voice lines (Stage 1 only) ----------
+// ---------- Heroine voice lines: Crimson on Stage 1, Vespera on Stage 2 ----------
 // High: stage start, Simp CONSUME / LET THEM SIMP, Gorgon boss intro, victory (interrupt any line).
 // Medium: level-up pick, chest, evolution, gem magnet, blast (only when idle, ~2 s sim cooldown).
 // Low: kill callouts (25% seeded roll, ~6 s sim cooldown, only when idle).
 const VOICE_STAGE1 = !STAGE_SELECT_MODE && STAGE.id === "nave";
+const VOICE_STAGE2 = !STAGE_SELECT_MODE && STAGE.id === "cloister";
+const VOICE_ENABLED = VOICE_STAGE1 || VOICE_STAGE2;
 const voice = createVoiceChannel({
-  stageId: STAGE.id, enabled: VOICE_STAGE1, volume: 0.9,
+  stageId: STAGE.id, enabled: VOICE_ENABLED, volume: 0.9,
   clock: () => voiceClock, rng: mulberry32((SEED ^ 0x5bd1e995) >>> 0),
 });
-voice.register("crimson", ["stage-start", "kill-1", "kill-2", "kill-3", "powerup-1", "powerup-2", "boss-intro", "victory", "simp-consume", "simp-summon"]);
+if (VOICE_STAGE2) voice.register("vespera", ["stage-start", "kill-1", "kill-2", "kill-3", "kill-4", "powerup-1", "powerup-2", "boss-intro", "victory", "simp-consume", "simp-summon"]);
+else voice.register("crimson", ["stage-start", "kill-1", "kill-2", "kill-3", "powerup-1", "powerup-2", "boss-intro", "victory", "simp-consume", "simp-summon"]);
+const VESPERA_KILLS = ["kill-1", "kill-2", "kill-3", "kill-4"];
 const CRIMSON_KILLS = ["kill-1", "kill-2", "kill-3"];
 const CRIMSON_POWERUPS = ["powerup-1", "powerup-2"];
 function voiceHigh(id) { if (VOICE_STAGE1) voice.high(id); }
-function voiceMedium() { if (VOICE_STAGE1) voice.medium(CRIMSON_POWERUPS); }
+function voiceMedium() { if (VOICE_ENABLED) voice.medium(CRIMSON_POWERUPS); }
+function cloisterVoiceHigh(id) { if (VOICE_STAGE2) voice.high(id); }
+function cloisterVoiceKill() {
+  if (!VOICE_STAGE2) return;
+  if (cloisterBlastVoice) { cloisterBlastKills++; return; }
+  voice.low(VESPERA_KILLS, 0.25);
+}
 function voiceKillCallout() { if (VOICE_STAGE1) voice.low(CRIMSON_KILLS, 0.25); }
 let voiceOverStopped = false;
 // Voice cooldowns use a clock that keeps counting fixed steps while level-up / Simp / pause screens freeze combat.time.
 let voiceClock = 0;
 let voiceSimpOverLevelUp = false;
+let cloisterBlastVoice = false;
+let cloisterBlastKills = 0;
 function voiceLifecycle(dt) {
-  if (!VOICE_STAGE1) return;
+  if (!VOICE_ENABLED) return;
   voiceClock += dt > 0 ? dt : 0;
   voice.update();
   if (mode === "over") { if (!voiceOverStopped) { voice.stop(); voiceOverStopped = true; } }
@@ -4610,7 +4631,7 @@ function findCloisterSpawnPoint() {
   return null;
 }
 function stepCloisterSpawns(dt) {
-  if (!VESPERA_ENEMIES) return;
+  if (!VESPERA_ENEMIES || NO_SPAWN) return;
   const ring = cloisterRingForTime(combat.time);
   if (!ring) return;
   const gorgonAlive = !!(CL_BOSS_CFG && clActiveGorgon());
@@ -4700,6 +4721,7 @@ function damageCloisterEnemy(e, dmg, srcX, srcY, kbForce, src) {
     if (e.enforcer && CL_ENF_CFG) clOnEnforcerDefeated(e);
     if (e.role === "gorgon_viper" && CL_BOSS_CFG) clBoss.events.viperKills++;
     if (e.role === "final" && CL_BOSS_CFG) clOnGorgonDefeated(e);
+    else cloisterVoiceKill();
   }
 }
 
@@ -4718,6 +4740,7 @@ function hurtCloisterHero(rawDmg, srcX, srcY) {
   spawnCloisterFrostBurst(hero.x, hero.y - VESPERA_H * 0.45, 10, 1.1);
   if (hero.hp <= 0) {
     mode = "over";
+    if (VOICE_STAGE2) { voice.stop(); voiceOverStopped = true; }
     luPointer.clicked = null;
     deathPointer.clicked = null;
   }
@@ -5193,6 +5216,7 @@ function pickCloisterCard(i) {
   if (c.kind === "evolution") cloisterBanner("EVOLVED · " + String(c.name || id).toUpperCase(), 2.2);
   else if (tierNames[id] && t > 0) cloisterBanner(tierNames[id][t] + "  LV " + t, 1.8);
   else cloisterBanner(String((CLOISTER_CARD_INFO[id] && CLOISTER_CARD_INFO[id].name) || c.name || id).toUpperCase(), 1.6);
+  voiceMedium();
   cloister.cards = null;
   cloister.levelQueue = Math.max(0, cloister.levelQueue - 1);
   luPointer.clicked = null;
@@ -5242,6 +5266,7 @@ function retryCloisterRun() {
   resetCloisterEnforcers();
   resetCloisterBoss();
   mode = "play";
+  if (VOICE_STAGE2) { voiceSimpOverLevelUp = false; voiceOverStopped = false; voice.reset(); cloisterVoiceHigh("stage-start"); }
   cloisterBanner("THE GLACIAL CLOISTER · FRESH RUN", 1.8);
   spawnCloisterBossPreview();
   metaResetRun();
@@ -5276,6 +5301,7 @@ function stepCloister(dt) {
   tick++;
   metaTick();
   music.update(mode, dt);   // Stage 2 theme: start, M mute, pause suspend, level-up duck, game-over fade
+  voiceLifecycle(dt);
   // Stage 2 never ran the pointer tracker, so card / death-screen clicks were never recorded.
   trackMusicPointer();
   trackLevelUpPointer();
@@ -6144,6 +6170,7 @@ function chooseCloisterSimp(i) {
     cloisterPopup(hero.x, hero.y - VESPERA_H - 8, text, "#9ef0ff");
     spawnCloisterFrostBurst(s.x, s.y - CL_SIMPS_CFG.captiveH * 0.5, 18, 1.1);
     clSimp.lastChoice = { simp: s.id, choice: "consume", text };
+    cloisterVoiceHigh("simp-consume");
   } else {
     s.fate = "ally";
     const b = CL_SIMP_BUFFS[s.buff];
@@ -6152,10 +6179,13 @@ function chooseCloisterSimp(i) {
     cloisterPopup(hero.x, hero.y - VESPERA_H - 8, "SIMP: " + b.name, "#bfefff");
     spawnCloisterFrostBurst(ax, ay - CL_SIMPS_CFG.allyH * 0.5, 14, 1.0);
     clSimp.lastChoice = { simp: s.id, choice: "ally", buff: s.buff };
+    cloisterVoiceHigh("simp-summon");
   }
   clSimp.active = null;
   luPointer.clicked = null; simpPointer.clicked = null;
   mode = "play";
+  // A debug placement opened this Simp over a pending level-up screen: put the level-up back.
+  if (VOICE_STAGE2 && voiceSimpOverLevelUp) { voiceSimpOverLevelUp = false; if (cloister.cards) mode = "levelup"; else if (cloister.levelQueue > 0) openCloisterLevelUp(); }
   return true;
 }
 function stepCloisterSimpChoice() {
@@ -6391,6 +6421,7 @@ function bootCloister() {
   loop.on("logic", (e) => { stepCloister(e.dt); });
   loop.on("render", (e) => { renderCloister(e ? e.alpha : 1); });
   loop.start();
+  if (!(CL_BOSS_CFG && clActiveGorgon())) cloisterVoiceHigh("stage-start");
 }
 
 
@@ -6812,6 +6843,7 @@ function spawnGlacialGorgon(opts) {
   clBoss.spawned = true;
   clBoss.reason = (opts && opts.reason) || (preview ? "param" : "gate");
   cloisterBanner(CL_BOSS_CFG.spawnBanner + "  -  " + CL_BOSS_CFG.spawnSub, 4.0);
+  cloisterVoiceHigh("boss-intro");
   spawnCloisterFrostBurst(boss.x, boss.y - 90, 22, 1.6);
   return boss;
 }
@@ -6890,6 +6922,7 @@ function clOnGorgonDefeated(e) {
   combat.victoryTime = combat.time;
   markStageCleared("cloister");
   mode = "victory";
+  cloisterVoiceHigh("victory");
   cloisterBanner(CL_BOSS_CFG.slainBanner, 5);
   spawnCloisterFrostBurst(e.x, e.y - 80, 28, 1.8);
 }
@@ -9676,7 +9709,7 @@ if (typeof window !== "undefined") {
       };
     },
     trapDefs() { return { spikes: SPIKE_TRAP_DEFS.map((d) => ({ ...d, walkable: isWalkableAt(d.x, d.y), room2: (roomAt(d.x, d.y) || {}).id })), darts: DART_TRAP_DEFS.map((d) => ({ ...d, walkable: isWalkableAt(d.x, d.y), room2: (roomAt(d.x, d.y) || {}).id, len: dartLaneEnd(d.x, d.y, d.dx, d.dy) })) }; },
-    placeHero(x, y) { hero.x = x; hero.y = y; hero.px = x; hero.py = y; hero.vx = 0; hero.vy = 0; cam.jumpTo(x, y - HERO_H * 0.35); if (VOICE_STAGE1 && mode === "levelup") { for (const s of captiveSimps) { if (!s.freed && Math.hypot(hero.x - s.x, hero.y - s.y) <= SIMP_RESCUE_R) { voiceSimpOverLevelUp = true; openSimpChoice(s); break; } } } return { x: hero.x, y: hero.y, walkable: isWalkableAt(x, y) }; },
+    placeHero(x, y) { hero.x = x; hero.y = y; hero.px = x; hero.py = y; hero.vx = 0; hero.vy = 0; cam.jumpTo(x, y - HERO_H * 0.35); if (VOICE_STAGE1 && mode === "levelup") { for (const s of captiveSimps) { if (!s.freed && Math.hypot(hero.x - s.x, hero.y - s.y) <= SIMP_RESCUE_R) { voiceSimpOverLevelUp = true; openSimpChoice(s); break; } } } if (VOICE_STAGE2 && mode === "levelup" && CL_SIMPS_CFG) { for (const s of clCaptiveSimps) { if (!s.freed && Math.hypot(hero.x - s.x, hero.y - s.y) <= CL_SIMPS_CFG.rescueR) { voiceSimpOverLevelUp = true; openCloisterSimpChoice(s); break; } } } return { x: hero.x, y: hero.y, walkable: isWalkableAt(x, y) }; },
     snapshot() {
       const st = loop.stats || {};
       const room = roomAt(hero.x, hero.y);
